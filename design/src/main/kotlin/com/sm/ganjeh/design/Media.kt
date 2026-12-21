@@ -269,7 +269,8 @@ fun <K : Any> Modifier.dragSelect(s: Scroller, sel: Selection<K>, keys: List<K>)
                 while (true) {
                     val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
                     val c = e.changes.find { it.id == d.id } ?: return@withTimeoutOrNull true
-                    if (!c.pressed || c.isConsumed || e.changes.size > 1 || (c.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
+                    // the row below takes the very first event (the down) for itself: that one does not count
+                    if (!c.pressed || c.isConsumed && c.previousPressed || e.changes.size > 1 || (c.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
                 }
                 @Suppress("UNREACHABLE_CODE") true
             }
