@@ -32,6 +32,7 @@ import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Icon
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -133,7 +134,9 @@ object Home {
 
     suspend fun refreshTrash() { _trash.value = FileOps.trashItems().let { l -> l.size to l.sumOf { it.size.coerceAtLeast(0) } } }
 
-    suspend fun refreshRecent() = withContext(Io.disk) { runCatching { _recent.value = Finder.recent(30) }.onFailure { warn("recent", it); if (_recent.value == null) _recent.value = emptyList() } }
+    suspend fun refreshRecent() = withContext(Io.disk) {
+        try { _recent.value = Finder.recent(30) } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { warn("recent", e); if (_recent.value == null) _recent.value = emptyList() }
+    }
 
     suspend fun refreshTypes() = withContext(Io.disk) {
         try {

@@ -149,7 +149,7 @@ private fun build(node: DiskNode, w: Float, h: Float, pens: Pens): Scene {
             val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) pens.fit(Fmt.size(k?.size ?: n.restSize), pens.sub, bw) else null
             val path = if (k == null) n.path + "/\u0000" else k.path
             out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, if (k == null) Kind.OTHER else kindOf(k), level, l, t, rr, b, title, sub)
-            if (open) lay(k!!, l + 2 * pens.dp, t + pens.head, bw - 4 * pens.dp, bh - pens.head - 2 * pens.dp, 1)
+            if (open) lay(k, l + 2 * pens.dp, t + pens.head, bw - 4 * pens.dp, bh - pens.head - 2 * pens.dp, 1)
         }
     }
     if (w > 0 && h > 0) lay(node, 0f, 0f, w, h, 0)
@@ -403,7 +403,7 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
         for (g in groups.orEmpty()) if (g.all { it.path in sel }) sel.set(keeper(g).path, false)
     }
     Column(Modifier.fillMaxSize()) {
-        Swap(if (groups == null || groups.isEmpty() && c?.done != true) 0 else if (groups.isEmpty()) 1 else 2) { ph ->
+        Swap(if (groups == null || groups.isEmpty() && !c.done) 0 else if (groups.isEmpty()) 1 else 2) { ph ->
             when (ph) {
                 0 -> Column(Modifier.padding(pad)) { Loading(); Bar(c?.progress ?: -1f, Modifier.padding(horizontal = 40.dp)) }
                 1 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.check, tr("فایل تکراری نیست", "No duplicate files")) }

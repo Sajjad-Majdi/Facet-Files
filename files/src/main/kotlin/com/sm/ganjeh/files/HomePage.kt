@@ -65,7 +65,6 @@ import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.Glyph
-import com.sm.ganjeh.design.Head
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Line
@@ -132,7 +131,7 @@ fun HomePage() {
             val v = volumes
             if (v == null) item("vol", wide) { Box(Modifier.animateItem().padding(4.dp).fillMaxWidth().height(150.dp).shimmer(S.card)) }
             else items(v, { "v" + it.path }, { GridItemSpan(maxLineSpan) }) { x -> Storage(x, types[x.path], Modifier.animateItem()) }
-            item("fh", wide) { Head(tr("پوشه‌ها", "Folders"), Modifier.animateItem().padding(top = 4.dp)) }
+            item("fh", wide) { Title(tr("پوشه‌ها", "Folders"), Modifier.animateItem()) }
             items(shelves.orEmpty(), { it.path }) { x -> Tile(x, Modifier.animateItem()) }
             item("trash", wide) {
                 val t = trash
@@ -148,7 +147,7 @@ fun HomePage() {
 
 @Composable
 private fun Recent(list: List<Found>?, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
-    Head(tr("تازه‌ها", "New"))
+    Title(tr("تازه‌ها", "New"))
     val row = rememberLazyListState()
     val last = remember { arrayOfNulls<Any>(1) }
     SideEffect { if (last[0] !== list) { if (last[0] != null && row.firstVisibleItemIndex == 0) row.requestScrollToItem(0); last[0] = list } }
@@ -159,6 +158,10 @@ private fun Recent(list: List<Found>?, modifier: Modifier) = Column(modifier.fil
 }
 
 private val RECENT = 92.dp
+
+/** The head of a group, in line with the title of the page. */
+@Composable
+private fun Title(text: String, modifier: Modifier = Modifier) = Txt(text, modifier.padding(start = 4.dp, top = 8.dp, bottom = 6.dp), T.strong, C.dim)
 
 @Composable
 private fun New(x: Found, all: List<Found>, modifier: Modifier) {
@@ -189,7 +192,7 @@ private fun New(x: Found, all: List<Found>, modifier: Modifier) {
 private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
     val desk = LocalDesk.current
     val p = C
-    Column(modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 2.dp).drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(S.card.toPx())); }) {
+    Column(modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 2.dp).drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(S.card.toPx())) }) {
         Row(
             Modifier.fillMaxWidth().tap(S.card, .015f) { desk.stack.push(Place.Folder(v.path)) }.heightIn(min = 60.dp).padding(start = 14.dp, end = 6.dp),
             Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
