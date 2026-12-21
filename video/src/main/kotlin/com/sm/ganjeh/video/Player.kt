@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
@@ -193,6 +194,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
     LaunchedEffect(desk.key, desk.touched) { if (desk.key) { delay(2600); desk.key = false } }
     LaunchedEffect(desk.shown, desk.locked, act.small) { act.bars(desk.shown && !desk.locked && !act.small) }
 
+    // locked means locked: back only shows the way out
+    BackHandler(desk.locked) { desk.key = true; desk.touched++ }
+
     // the picture goes to its place; the first time at once
     LaunchedEffect(win, cin.aspect, cin.setup.mode, cin.setup.zoom, cin.setup.x, cin.setup.y, act.small) { zoom.settle(win, act.small) }
     LaunchedEffect(Unit) { snapshotFlow { floatArrayOf(zoom.sx.value, zoom.sy.value, zoom.x.value, zoom.y.value) }.collect { stage.place(it[0], it[1], it[2], it[3]) } }
@@ -211,7 +215,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
             Shade(up)
             Waiting(cin, Modifier.align(Alignment.Center))
             Scrub(cin, desk)
-            cin.fault?.let { Broken(act, cin, it, Modifier.align(Alignment.Center)) }
+            var broken by remember { mutableStateOf(Fault.BAD) }
+            cin.fault?.let { broken = it }
+            AnimatedVisibility(cin.fault != null, Modifier.align(Alignment.Center), M.popIn, M.popOut) { Broken(act, cin, broken) }
 
             Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe).padding(top = 64.dp, start = 12.dp, end = 12.dp).widthIn(max = 440.dp)) { ToastStrip() }
             AnimatedVisibility(
@@ -595,7 +601,7 @@ private fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Row(
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         val n = cin.name
         SwapText(n.title, style = T.strong)
-        if (n.isEpisode) SwapText(partName(n) + if (n.episodeTitle.isNotEmpty()) "  •  " + n.episodeTitle else "", style = T.small, color = p.dim)
+        AnimatedVisibility(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(partName(n) + if (n.episodeTitle.isNotEmpty()) "  •  " + n.episodeTitle else "", style = T.small, color = p.dim) }
     }
     IconBtn(Ic.pip, tr("پنجره کوچک", "Small window"), color = p.text) { act.shrink() }
     IconBtn(Ic.headphones, tr("فقط صدا", "Sound only"), color = p.text) { act.listen() }
@@ -642,7 +648,7 @@ private fun Panel(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifi
                 Slot(alone || cin.next != null) { if (alone) IconBtn(Ic.forward, tr("۱۰ ثانیه جلو", "Forward 10 seconds"), color = p.text) { cin.jump(10_000) } else IconBtn(Ic.next, tr("بعدی", "Next"), color = p.text) { cin.next() } }
             }
             Row(Modifier.align(Alignment.CenterEnd)) {
-                if (act.landscape && cin.audios.size > 1) IconBtn(Ic.audioTrack, tr("صدا", "Sound"), color = p.text) { desk.leaf = Leaf.SOUND }
+                AnimatedVisibility(act.landscape && cin.audios.size > 1, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.audioTrack, tr("صدا", "Sound"), color = p.text) { desk.leaf = Leaf.SOUND } }
                 IconBtn(if (cin.subNow.isEmpty()) Ic.captionsOff else Ic.captions, tr("زیرنویس", "Subtitles"), color = p.text, onLong = { cin.sub(if (cin.subNow.isEmpty()) "" else "off") }) { desk.leaf = Leaf.SUBS }
                 IconBtn(Ic.more, tr("بیشتر", "More"), color = p.text) { desk.leaf = Leaf.MORE }
             }
@@ -774,12 +780,10 @@ private fun Next(cin: Cinema) {
 }
 
 @Composable
-private fun Broken(act: PlayerActivity, cin: Cinema, f: Fault, modifier: Modifier) {
+private fun Broken(act: PlayerActivity, cin: Cinema, f: Fault) {
     val p = C
-    val t = remember { Animatable(0f) }
-    LaunchedEffect(f) { t.animateTo(1f, M.move()) }
     Column(
-        modifier.graphicsLayer { alpha = t.value.coerceIn(0f, 1f); scaleX = .9f + .1f * t.value; scaleY = scaleX }.padding(20.dp).widthIn(max = 420.dp).pane(S.shapeSheet).padding(20.dp),
+        Modifier.padding(20.dp).widthIn(max = 420.dp).pane(S.shapeSheet).padding(20.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
     ) {
         Glyph(if (f == Fault.LINK) Ic.globe else Ic.warning, size = 34.dp, color = p.danger)

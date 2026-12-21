@@ -223,11 +223,21 @@ private fun SubTime(cin: Cinema, desk: Desk) {
 /** All lines of the subtitle: find one and go there, or say "this is what I hear now". */
 @Composable
 private fun ColumnScope.LinesPage(cin: Cinema) {
-    val p = C
     LaunchedEffect(cin.subNow) { if (cin.cues == null) cin.readInside() }
-    val t = cin.cues ?: cin.inside
-    if (t == null) { Loading(); return }
-    if (t.isEmpty) { Empty(Ic.captions, tr("این زیرنویس متن خواندنی ندارد", "This subtitle has no text to read")); return }
+    Turning(cin.cues ?: cin.inside) { t ->
+        if (t == null) Loading() else if (t.isEmpty) Empty(Ic.captions, tr("این زیرنویس متن خواندنی ندارد", "This subtitle has no text to read")) else Lines(cin, t)
+    }
+}
+
+/** What was being read gives way to what was found. */
+@Composable
+private fun <X> ColumnScope.Turning(x: X, content: @Composable ColumnScope.(X) -> Unit) = AnimatedContent(
+    x, Modifier.weight(1f, false), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)).using(SizeTransform(false) { _, _ -> M.size }) }, label = "",
+) { Column { content(it) } }
+
+@Composable
+private fun ColumnScope.Lines(cin: Cinema, t: SubTrack) {
+    val p = C
     val close = LocalClose.current
     var sync by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()
@@ -299,11 +309,10 @@ private fun ColumnScope.FilesPage(cin: Cinema) {
             here to runCatching { Finder.files("", Sieve(setOf(Kind.SUBTITLE)), 200) { true } }.getOrDefault(emptyList()).map { File(it.path) }.filter { it.path !in have && it.exists() }
         }
     }
-    val l = found
-    when {
-        l == null -> Loading()
-        l.first.isEmpty() && l.second.isEmpty() -> Empty(Ic.captions, tr("فایل زیرنویسی در گوشی نیست", "There is no subtitle file on this phone"))
-        else -> LazyColumn(Modifier.weight(1f, false)) {
+    Turning(found) { l ->
+        if (l == null) Loading()
+        else if (l.first.isEmpty() && l.second.isEmpty()) Empty(Ic.captions, tr("فایل زیرنویسی در گوشی نیست", "There is no subtitle file on this phone"))
+        else LazyColumn(Modifier.weight(1f, false)) {
             fun part(name: String, list: List<File>) {
                 if (list.isEmpty()) return
                 item(name) { Head(name, Modifier.animateItem()) }

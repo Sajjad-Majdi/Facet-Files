@@ -46,6 +46,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import com.sm.ganjeh.core.Core
@@ -100,6 +102,23 @@ class Stage(c: Context) : FrameLayout(c) {
     }
 }
 
+/** The player as headsets and watches see it: "next" and "previous" are the episodes. */
+@OptIn(UnstableApi::class)
+private class Remote(val cin: Cinema) : ForwardingPlayer(cin.player) {
+    override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+        .addIf(Player.COMMAND_SEEK_TO_NEXT, cin.next != null).addIf(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM, cin.next != null)
+        .addIf(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM, cin.prev != null).build()
+    override fun isCommandAvailable(c: Int) = availableCommands.contains(c)
+    override fun hasNextMediaItem() = cin.next != null
+    override fun hasPreviousMediaItem() = cin.prev != null
+    override fun seekToNext() = cin.next()
+    override fun seekToNextMediaItem() = cin.next()
+    override fun seekToPreviousMediaItem() = cin.prev()
+
+    /** Back to the start first, as every player does. */
+    override fun seekToPrevious() { if (cin.pos > 5000 || cin.prev == null) cin.seek(0) else cin.prev() }
+}
+
 /** The film window. Player and surface come first; the controls are built after the first picture (or when it takes too long). */
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
@@ -152,7 +171,7 @@ class PlayerActivity : ComponentActivity() {
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
             override fun surfaceDestroyed(h: SurfaceHolder) = Unit
         })
-        session = runCatching { MediaSession.Builder(this, cinema.player).setId("film${System.nanoTime()}").build() }.onFailure { warn("film session", it) }.getOrNull()
+        session = runCatching { MediaSession.Builder(this, Remote(cinema)).setId("film${System.nanoTime()}").build() }.onFailure { warn("film session", it) }.getOrNull()
         ContextCompat.registerReceiver(this, commands, IntentFilter(COMMAND), ContextCompat.RECEIVER_NOT_EXPORTED)
         light = systemLight()
     }
@@ -177,6 +196,12 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); cinema.hearVolume(); cinema.wake() }
 
+    override fun onPause() {
+        super.onPause()
+        // "resumed at … / start over" means nothing any more in the window behind
+        if (isFinishing) Toaster.clear(Toaster.now)
+    }
+
     override fun onStop() {
         super.onStop()
         if (!isChangingConfigurations) cinema.rest()
@@ -198,9 +223,6 @@ class PlayerActivity : ComponentActivity() {
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
         when (code) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> { cinema.hearVolume(); cinema.loudStep(code == KeyEvent.KEYCODE_VOLUME_UP); keyed++ }
-            KeyEvent.KEYCODE_SPACE -> cinema.toggle()
-            KeyEvent.KEYCODE_DPAD_LEFT -> cinema.jump(-10_000)
-            KeyEvent.KEYCODE_DPAD_RIGHT -> cinema.jump(10_000)
             else -> return super.onKeyDown(code, e)
         }
         return true

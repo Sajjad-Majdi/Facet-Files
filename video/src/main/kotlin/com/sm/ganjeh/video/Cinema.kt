@@ -608,6 +608,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         if (!id.startsWith("f:")) { set(null); return null }
         return scope.launch {
             val f = File(id.substring(2))
+            // these count in pictures: the film must tell its rate first
+            if (f.extension.equals("sub", true)) withTimeoutOrNull(4000) { while (player.videoFormat == null) delay(60) }
             val fps = player.videoFormat?.frameRate?.takeIf { it > 0 }?.toDouble() ?: 0.0
             val t = withContext(Io.disk) {
                 runCatching { if (f.length() > 12 shl 20) null else Subtitles.parse(f.name, f.readBytes(), fps) }.onFailure { warn("subtitle ${f.path}", it) }.getOrNull()
