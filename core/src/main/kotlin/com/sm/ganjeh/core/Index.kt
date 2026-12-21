@@ -188,10 +188,12 @@ object Index {
     private fun List<Song>.sortedSongs() = sortedByDescending { it.added }
 
     private const val PIC_SEL = "media_type IN (1,3)"
-    private const val SONG_SEL = "media_type = 2"
+    // songs have their own table: album ids are not in the files table
+    private const val SONG_SEL = "_id > 0"
+    private val sounds: Uri = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
     private fun query(cols: Array<String>, sel: String): Cursor? =
-        Core.app.contentResolver.query(external, cols, Bundle().apply { putString("android:query-arg-sql-selection", sel) }, null)
+        Core.app.contentResolver.query(if (sel.startsWith(SONG_SEL)) sounds else external, cols, Bundle().apply { putString("android:query-arg-sql-selection", sel) }, null)
 
     private fun ids(sel: String): LongArray = query(arrayOf("_id"), sel)?.use { c ->
         LongArray(c.count) { c.moveToNext(); c.getLong(0) }.also { it.sort() }
