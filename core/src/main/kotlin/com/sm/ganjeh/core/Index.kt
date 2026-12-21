@@ -144,7 +144,8 @@ object Index {
         try {
             val v = MediaStore.getVersion(c)
             val g = MediaStore.getGeneration(c, MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            val full = _pics.value == null || v != version || removable()
+            // an empty library is never trusted: right after access is given the phone may still answer with nothing
+            val full = _pics.value.isNullOrEmpty() || v != version || removable()
             if (!full && g == gen) return
             if (full) {
                 _pics.value = queryPics(null).sortedPics()
@@ -315,6 +316,7 @@ object Index {
     private fun write() {
         val p = _pics.value ?: return
         val s = _songs.value ?: return
+        if (p.isEmpty() && s.isEmpty()) { file.delete(); return }
         val dirs = LinkedHashMap<String, Int>()
         val words = LinkedHashMap<String, Int>()
         fun d(x: String) = dirs.getOrPut(x) { dirs.size }
