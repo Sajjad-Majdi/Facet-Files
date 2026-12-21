@@ -637,6 +637,51 @@ class FileOpsTest {
         assertEquals(0, r.journalFile.length())
     }
 
+    // ---- the word about moved things ----
+
+    @Test fun tellsWhatMoved() {
+        tree()
+        File("$a/to").mkdir()
+        fun told(op: Op, vararg p: Pair<String, String>) {
+            r.moves.clear()
+            r.wait(op)
+            assertEquals(if (p.isEmpty()) emptyList<Any>() else listOf(p.toSet()), r.moves.toList())
+        }
+        val same = ops.move(listOf("$a/t"), "$a/to")
+        told(same, "/volA/t" to "/volA/to/t")
+        told(same.undo()!!, "/volA/to/t" to "/volA/t")
+        val over = ops.move(listOf("$a/t/one.txt", "$a/t/sub"), b)
+        told(over, "/volA/t/one.txt" to "/volB/one.txt", "/volA/t/sub" to "/volB/sub")
+        told(over.undo()!!, "/volB/one.txt" to "/volA/t/one.txt", "/volB/sub" to "/volA/t/sub")
+        val copy = ops.copy(listOf("$a/t"), b)
+        told(copy)
+        told(copy.undo()!!)
+        val names = ops.renameMany(listOf("$a/t/one.txt" to "z.txt", "$a/t/z.txt" to "one.txt", "$a/t" to "u"))
+        told(names, "/volA/t/one.txt" to "/volA/u/z.txt", "/volA/t/z.txt" to "/volA/u/one.txt", "/volA/t" to "/volA/u")
+        told(names.undo()!!, "/volA/u/z.txt" to "/volA/t/one.txt", "/volA/u/one.txt" to "/volA/t/z.txt", "/volA/u" to "/volA/t")
+        val trash = ops.trash(listOf("$a/t/one.txt"))
+        told(trash)
+        r.file("$a/t/one.txt")
+        told(trash.undo()!!, "/volA/t/one.txt" to "/volA/t/one (2).txt")
+        val edit = ops.replace("$a/t/one.txt", r.file("$b/cache"))
+        told(edit)
+        told(edit.undo()!!)
+    }
+
+    @Test fun tellsOnlyWhatReallyMoved() {
+        for (i in 1..3) r.file("$a/t/$i", 1000 + i)
+        r.fs.hook = { what, p -> if (what == "read" && p == "$a/t/2") throw IOException("EIO") }
+        r.done(ops.move(listOf("$a/t"), b))
+        assertEquals(setOf("/volA/t/1" to "/volB/t/1", "/volA/t/3" to "/volB/t/3"), r.moves.single())
+        r.fs.hook = { _, _ -> }
+        r.moves.clear()
+        val op = ops.move(listOf("$a/t"), b)
+        r.answer(op, Choice.Merge)
+        r.done(op)
+        assertEquals(setOf("/volA/t/2" to "/volB/t/2", "/volA/t" to "/volB/t"), r.moves.single())
+        r.intact()
+    }
+
     // ---- queue ----
 
     @Test fun shortWorkDoesNotWaitForLongWork() {
