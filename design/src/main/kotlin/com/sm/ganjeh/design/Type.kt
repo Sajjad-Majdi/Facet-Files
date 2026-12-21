@@ -98,7 +98,9 @@ fun Txt(
     /** cut long file names in the middle, so that the ending stays readable */
     middle: Boolean = false,
 ) = BasicText(
-    text, modifier, style.merge(color = color, textAlign = align),
+    text, modifier,
+    // one line starts at its icon in both languages; longer Persian text is right aligned
+    style.merge(color = color, textAlign = if (align == TextAlign.Unspecified && lines == 1) TextAlign.Left else align),
     overflow = if (middle && lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, maxLines = lines,
 )
 

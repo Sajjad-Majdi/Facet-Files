@@ -1,0 +1,5 @@
+HSPLcom/sm/ganjeh/**;->**(**)**
+Lcom/sm/ganjeh/**;
+HSPLandroidx/compose/foundation/lazy/**;->**(**)**
+HSPLandroidx/compose/animation/**;->**(**)**
+HSPLandroidx/compose/foundation/text/BasicText**;->**(**)**

@@ -188,7 +188,7 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.check(t: Float, p: Palette,
     val r = size.minDimension / 2
     val a = t.coerceIn(0f, 1f)
     if (onPicture) drawCircle(Color.Black.copy(alpha = .28f * (1 - a)), r * .86f)
-    drawCircle(if (onPicture) Color.White else p.faint, r * .86f, style = Stroke(r * .14f), alpha = (1 - a) * .9f)
+    drawCircle(if (onPicture) Color.White else p.faint, r * .86f, style = Stroke(r * .13f), alpha = (1 - a) * (if (onPicture) .9f else .5f))
     if (a > 0f) {
         drawCircle(p.accent, r * (.4f + .6f * t))
         val m = androidx.compose.ui.graphics.Path().apply {

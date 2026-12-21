@@ -229,7 +229,7 @@ fun Page(
             Column(
                 Modifier.fillMaxWidth().drawBehind {
                     // content fades out under the title instead of being cut
-                    val solid = (1f - 16.dp.toPx() / size.height).coerceIn(0f, 1f)
+                    val solid = (1f - 10.dp.toPx() / size.height).coerceIn(0f, 1f)
                     drawRect(Brush.verticalGradient(0f to p.bg, solid to p.bg.copy(alpha = .97f), 1f to p.bg.copy(alpha = 0f)))
                 }.then(if (pool) Modifier.lightPoolOnly(p) { 1f + pull.value } else Modifier).statusBarsPadding().padding(bottom = 10.dp),
             ) {
