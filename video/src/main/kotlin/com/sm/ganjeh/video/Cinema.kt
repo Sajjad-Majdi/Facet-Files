@@ -41,6 +41,7 @@ import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.text.CueDecoder
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Io
@@ -139,8 +140,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             }.toTypedArray()
         },
         DefaultMediaSourceFactory(
-            DefaultDataSource.Factory(c, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(12_000).setReadTimeoutMs(15_000)),
-        ),
+            DefaultDataSource.Factory(c, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(8000).setReadTimeoutMs(10_000)),
+        ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1)), // a dead link says so within some seconds
     )
         .setLoadControl(
             DefaultLoadControl.Builder().setBufferDurationsMsForLocalPlayback(3000, 25_000, 100, 400).setBufferDurationsMsForStreaming(30_000, 60_000, 800, 2500).build(),
