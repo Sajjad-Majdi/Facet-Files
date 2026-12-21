@@ -41,6 +41,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -231,6 +232,8 @@ private class ClipCell(val pic: Pic, val index: Int) : Cell { override val key: 
 /** Heads, shows, films and clips in one scroller. [cols] 1 = rows with details. [clips] = the list the clip cells come from. */
 @Composable
 private fun Wall(room: Room, cells: List<Cell>, cols: Int, clips: List<Pic>, pad: PaddingValues, onStep: ((Int) -> Unit)?) {
+    // other tiles start where the last ones stood
+    var at by rememberSaveable { mutableIntStateOf(0) }
     AnimatedContent(
         cols, Modifier.fillMaxSize().then(if (onStep != null) Modifier.pinchSteps(onStep) else Modifier),
         {
@@ -238,7 +241,8 @@ private fun Wall(room: Room, cells: List<Cell>, cols: Int, clips: List<Pic>, pad
             (fadeIn(M.slowFade) + scaleIn(M.settle(), if (near) .86f else 1.14f)).togetherWith(fadeOut(M.fade) + scaleOut(M.settle(), if (near) 1.14f else .86f))
         }, label = "",
     ) { n ->
-        val state = rememberLazyGridState()
+        val state = rememberLazyGridState(at)
+        LaunchedEffect(state, n == cols) { if (n == cols) snapshotFlow { state.firstVisibleItemIndex }.collect { at = it } }
         val scroller = rememberScroller(state)
         val keys = remember(cells) { cells.mapNotNull { if (it is FilmCell || it is ClipCell) it.key else null } }
         ToTop(scroller)
@@ -317,10 +321,12 @@ private fun Home(room: Room?, sort: Int) {
         },
         under = { Tabs(listOf(tr("همه", "All"), tr("پوشه‌ها", "Folders")), tab) { tab = it } },
     ) { pad ->
+        val places = rememberSaveableStateHolder()
         AnimatedContent(
             if (room == null) -1 else if (room.shelf.isEmpty) -2 else tab, Modifier.fillMaxSize(), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "",
         ) { t ->
-            when (t) {
+            // each tab keeps its scroll place
+            places.SaveableStateProvider(t) { when (t) {
                 -1 -> Reading(pad)
                 -2 -> Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding()), Alignment.Center) {
                     Empty(Ic.video, tr("ویدیویی در گوشی نیست", "There are no videos on this phone"), action = tr("باز کردن پیوند", "Open a link")) { link = true }
@@ -331,7 +337,7 @@ private fun Home(room: Room?, sort: Int) {
                     Wall(room, cells, cols, spread, pad, ::step)
                 }
                 else -> if (room != null) Folders(room, pad)
-            }
+            } }
         }
     }
     if (link) LinkSheet { link = false }
@@ -388,6 +394,20 @@ private fun Folders(room: Room, pad: PaddingValues) {
     }
 }
 
+/** Reading, nothing here, or the things themselves; one fades into the other. */
+@Composable
+private fun Filled(room: Room?, cells: List<Cell>?, pad: PaddingValues, none: String, content: @Composable (Room, List<Cell>) -> Unit) = AnimatedContent(
+    if (room == null || cells == null) 0 else if (cells.isEmpty()) 1 else 2, Modifier.fillMaxSize(), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "",
+) {
+    // the page that leaves keeps its last look
+    var last by remember { mutableStateOf(cells) }
+    if (!cells.isNullOrEmpty()) last = cells
+    val l = last
+    if (it == 0) Reading(pad)
+    else if (it == 1) Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(Ic.video, none) }
+    else if (room != null && l != null) content(room, l)
+}
+
 @Composable
 private fun FolderPage(room: Room?, dir: String, sort: Int, back: () -> Unit) {
     val cols by columns.flow.collectAsStateWithLifecycle()
@@ -405,12 +425,7 @@ private fun FolderPage(room: Room?, dir: String, sort: Int, back: () -> Unit) {
         dir.substringAfterLast('/'), onBack = back,
         actions = { if (room != null) IconBtn(Ic.folder, tr("نمایش در فایل‌ها", "Show in files")) { room.go.folder(dir) }; SortButton(sort) },
     ) { pad ->
-        val l = cells
-        when {
-            room == null || l == null -> Reading(pad)
-            l.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(Ic.video, tr("ویدیویی در این پوشه نیست", "There are no videos in this folder")) }
-            else -> Wall(room, l, cols, emptyList(), pad, ::step)
-        }
+        Filled(room, cells, pad, tr("ویدیویی در این پوشه نیست", "There are no videos in this folder")) { r, l -> Wall(r, l, cols, emptyList(), pad, ::step) }
     }
 }
 
@@ -432,12 +447,7 @@ private fun ClipsPage(room: Room?, kind: Int, back: () -> Unit) {
         }
     }
     Page(clipName(kind), onBack = back) { pad ->
-        val l = cells
-        when {
-            room == null || l == null -> Reading(pad)
-            l.isEmpty() -> Box(Modifier.fillMaxSize(), Alignment.Center) { Empty(Ic.video, tr("ویدیویی اینجا نیست", "There are no videos here")) }
-            else -> Wall(room, l, 3, list ?: emptyList(), pad, null)
-        }
+        Filled(room, cells, pad, tr("ویدیویی اینجا نیست", "There are no videos here")) { r, l -> Wall(r, l, 3, list ?: emptyList(), pad, null) }
     }
 }
 
