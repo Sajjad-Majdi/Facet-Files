@@ -70,7 +70,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -335,7 +334,6 @@ private fun Board(w: Work, cutting: Boolean) {
     Spacer(
         Modifier.fillMaxSize()
             .semantics { contentDescription = tr("عکس", "Photo") }
-            .onSizeChanged { val pad = 2 * 22 * 2.75f; w.areaW = max(1f, it.width - pad); w.areaH = max(1f, it.height - pad) }
             .pointerInput(w) {
                 w.areaW = size.width - 44.dp.toPx()
                 w.areaH = size.height - 40.dp.toPx()

@@ -204,6 +204,9 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     private val leaves = HashMap<Pic, Leaf>()
     val cur: Leaf? get() = list.getOrNull(index)?.let(leaves::get)
     private var job: Job? = null
+
+    /** Opening and closing: a finger does not stop them. */
+    private var door: Job? = null
     private var looping = false
 
     /** Animated pictures ask for frames through this. */
@@ -266,7 +269,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     fun open(from: Rect?) {
         hide()
         cell = wall?.rectOf(wallAt) ?: from
-        run { animate(0f, 1f, animationSpec = spring(.9f, 330f, .0008f)) { v, _ -> grow = v }; grow = 1f }
+        door = scope.launch { animate(0f, 1f, animationSpec = spring(.9f, 330f, .0008f)) { v, _ -> grow = v }; grow = 1f }
     }
 
     /** Goes back into its cell, or fades when that is not on screen. */
@@ -276,7 +279,13 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         hide()
         bars = true
         cell = wall?.rectOf(wallAt)
-        run {
+        shut(v)
+    }
+
+    private fun shut(v: Float = 0f) {
+        job?.cancel()
+        door?.cancel()
+        door = scope.launch {
             animate(grow, 0f, min(0f, -v / 4000), spring(1f, 420f, .002f)) { x, _ -> grow = x }
             grow = 0f
             wall?.hole = NONE
@@ -296,7 +305,14 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     fun remove(p: Pic) {
         val i = list.indexOf(p)
         if (i < 0) return
-        if (list.size == 1) { goneAt = i; run { animate(0f, 1f, animationSpec = M.slowFade) { v, _ -> gone = v }; onClosed() }; return }
+        if (list.size == 1) {
+            goneAt = i
+            leaving = true
+            cell = null
+            wall?.hole = NONE
+            scope.launch { animate(0f, 1f, animationSpec = M.slowFade) { v, _ -> gone = v }; shut() }
+            return
+        }
         if (i != index) { list = list - p; page = page.coerceAtMost(list.lastIndex.toFloat()); return }
         val to = if (i < list.lastIndex) i + 1 else i - 1
         goneAt = i
@@ -398,7 +414,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
                 le = cx - pw / 2 * s; ri = cx + pw / 2 * s; to = cy - ph / 2 * s; bo = cy + ph / 2 * s
                 a *= g.coerceIn(0f, 1f)
             }
-            if (l.draw(c, le, to, ri, bo, a, now, d == 0 && zoom > 1.01f, job?.isActive != true || grow == 1f)) fading = true
+            if (l.draw(c, le, to, ri, bo, a, now, d == 0 && zoom > 1.01f, grow == 1f)) fading = true
         }
         if (fading && !looping) { looping = true; scope.launch { withFrameNanos { }; looping = false; tick++ } }
     }
