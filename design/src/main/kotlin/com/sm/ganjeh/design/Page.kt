@@ -81,6 +81,9 @@ class Shell {
     /** While set, the dock is the selection bar. */
     var selection by mutableStateOf<SelectionUi?>(null)
 
+    /** The folder on screen in the Files pane, where the tray can be put down; null = none (set by the pane). */
+    var folder by mutableStateOf<String?>(null)
+
     /** The active pane icon was tapped again: the page scrolls to its top. */
     var toTop by mutableIntStateOf(0)
 

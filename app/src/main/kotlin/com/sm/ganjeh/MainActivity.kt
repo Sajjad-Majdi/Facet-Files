@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
         Index.start()
         if (begun) return
         begun = true
-        Core.scope.launch { Thumbs.warm(); FileOps.cleanTrash(Prefs.trashDays.value) }
+        Core.scope.launch { Thumbs.warm(); offerShortcuts(); FileOps.cleanTrash(Prefs.trashDays.value) }
         Music.restore()
     }
 

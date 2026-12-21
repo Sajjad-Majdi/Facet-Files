@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
@@ -251,35 +250,53 @@ fun <K : Any> Modifier.dragSelect(s: Scroller, sel: Selection<K>, keys: List<K>)
             sel.setAll(before + r.map { all[it] })
             buzz.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
-        fun end() { job?.cancel(); job = null; start = -1 }
-        detectDragGesturesAfterLongPress(
-            { o ->
-                map = HashMap<K, Int>(all.size * 2).apply { all.forEachIndexed { i, k -> put(k, i) } }
-                pos = o
-                start = map[s.keyAt(o) as? K] ?: -1
-                if (start >= 0) {
-                    before = sel.toSet()
-                    last = -1
-                    buzz.performHapticFeedback(HapticFeedbackType.LongPress)
-                    update()
-                }
-            },
-            { end() }, { end() },
-        ) { c, d ->
-            if (start < 0) return@detectDragGesturesAfterLongPress
-            c.consume()
-            pos += d
+        fun begin(o: Offset): Boolean {
+            map = HashMap<K, Int>(all.size * 2).apply { all.forEachIndexed { i, k -> put(k, i) } }
+            pos = o
+            start = map[s.keyAt(o) as? K] ?: return false
+            before = sel.toSet()
+            last = -1
+            buzz.performHapticFeedback(HapticFeedbackType.LongPress)
             update()
-            val edge = 90.dp.toPx()
-            val v = if (pos.y < edge * 1.6f) (pos.y - edge * 1.6f) / 6 else if (pos.y > size.height - edge * 1.6f) (pos.y - size.height + edge * 1.6f) / 6 else 0f
-            if (v == 0f) { job?.cancel(); job = null } else if (job?.isActive != true) job = scope.launch {
-                while (isActive) {
-                    val y = pos.y
-                    val w = if (y < edge * 1.6f) (y - edge * 1.6f) / 6 else (y - size.height + edge * 1.6f) / 6
-                    s.by(w)
-                    update()
-                    androidx.compose.runtime.withFrameNanos { }
+            return true
+        }
+        // Everything is watched in the first pass, before the rows see it: after the long press the finger belongs to the selection,
+        // so letting go never counts as a tap on the row.
+        val first = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+        awaitEachGesture {
+            val d = awaitFirstDown(false, first)
+            val early = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                    val c = e.changes.find { it.id == d.id } ?: return@withTimeoutOrNull true
+                    if (!c.pressed || c.isConsumed || e.changes.size > 1 || (c.position - d.position).getDistance() > viewConfiguration.touchSlop) return@withTimeoutOrNull true
                 }
+                @Suppress("UNREACHABLE_CODE") true
+            }
+            if (early != null || !begin(d.position)) return@awaitEachGesture
+            try {
+                while (true) {
+                    val e = awaitPointerEvent(first)
+                    e.changes.forEach { it.consume() }
+                    val c = e.changes.find { it.id == d.id } ?: break
+                    if (!c.pressed) break
+                    if (c.position == pos) continue
+                    pos = c.position
+                    update()
+                    val edge = 90.dp.toPx() * 1.6f
+                    val near = pos.y < edge || pos.y > size.height - edge
+                    if (!near) { job?.cancel(); job = null } else if (job?.isActive != true) job = scope.launch {
+                        while (isActive) {
+                            val y = pos.y
+                            s.by(if (y < edge) (y - edge) / 6 else ((y - size.height + edge) / 6).coerceAtLeast(0f))
+                            update()
+                            androidx.compose.runtime.withFrameNanos { }
+                        }
+                    }
+                }
+            } finally {
+                job?.cancel()
+                job = null
             }
         }
     }
