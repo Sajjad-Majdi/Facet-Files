@@ -90,6 +90,8 @@ internal class Rig : AutoCloseable {
     val b = "$base/volB"
     val fs = TestFs(base)
     val scanned: MutableList<String> = Collections.synchronizedList(ArrayList())
+    /** What each operation told about moved things. */
+    val moves: MutableList<Set<Pair<String, String>>> = Collections.synchronizedList(ArrayList())
     val journalFile = File(dir, "journal")
     var ops = newOps()
     var last: Op? = null
@@ -106,6 +108,7 @@ internal class Rig : AutoCloseable {
         it.fs = with
         it.roots = { listOf(a, b) }
         it.media = { p -> scanned += p }
+        it.moved = { p -> moves += p.map { (x, y) -> x.removePrefix(base) to y.removePrefix(base) }.toSet() }
         it.journal = Journal(journalFile)
     }
 

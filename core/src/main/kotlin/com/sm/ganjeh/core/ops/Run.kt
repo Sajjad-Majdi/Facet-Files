@@ -55,6 +55,8 @@ internal class Run(private val ops: Ops, private val op: Op) {
     private val results = ArrayList<String>()
     private val seen = LinkedHashSet<String>()
     private var trashed = false
+    /** Old and new places, for [Ops.moved]. */
+    private val moves = ArrayList<Pair<String, String>>()
 
     private var moving = false
     /** Answers that hold "for all": one for files, one for folders. */
@@ -89,6 +91,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
         }
         ops.journal.tidy()
         if (trashed) ops.trashChanged()
+        try { if (moves.isNotEmpty()) ops.moved(moves) } catch (e: RuntimeException) { Log.w("ganjeh", "moved", e) }
         try { if (seen.isNotEmpty()) seen.chunked(200).forEach(ops.media) } catch (e: RuntimeException) { Log.w("ganjeh", "media scan", e) }
         val sum = Summary(files, bytes, skipped, failed, failedCount, results)
         if (op.kind != OpKind.Undo) op.undo = undo
@@ -313,6 +316,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
             throw e
         }
         if (tree == null) undo += Undo.Moved(src.path, target)
+        moves += src.path to target
         note(src.path, target)
         done(target.takeIf { tree == null })
         return true
@@ -321,12 +325,14 @@ internal class Run(private val ops: Ops, private val op: Op) {
     private fun putDir(src: Src, target: String, merge: Boolean, replace: Entry?, tree: Undo.Made?): Boolean {
         if (!merge && renamed(src, target, replace, tree)) return true
         val kids = src.children() // before anything is made: an unreadable folder changes nothing
+        val mark = moves.size
         if (merge) {
             var all = true
             for (c in kids) all = put(c, target, c.name, null) && all
             if (moving && all) {
                 fs.delete(src.path) // fails when something new came in, and that is right
                 undo += Undo.Gone(src.path)
+                moves += src.path to target
                 note(src.path)
             }
             return all
@@ -344,7 +350,11 @@ internal class Run(private val ops: Ops, private val op: Op) {
         try {
             all = kids.fold(true) { ok, c -> put(c, target, c.name, made) && ok }
             quiet { fs.setModified(target, src.modified) }
-            if (moving && all) fs.delete(src.path)
+            if (moving && all) {
+                fs.delete(src.path)
+                moves.subList(mark, moves.size).clear() // the folder stands for its files
+                moves += src.path to target
+            }
             if (all) (step as? Undo.Moved)?.partial = false
             if (all && kids.isEmpty()) files++
         } finally {
@@ -375,6 +385,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
             placed = true
             ops.journal.partDone(tmp)
             if (moving) dropSource(src, target, t)
+            if (moving) moves += src.path to target
             if (tree == null) undo += if (moving) Undo.Moved(src.path, target) else Undo.Made(target, false)
             else if (!moving) tree.add(target)
         } catch (e: Exception) {
@@ -490,6 +501,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
         filesTotal = 1
         total = if (sameVolume(e.path, dir)) 0 else e.size
         put(FsSrc(fs, e), dir, nameOf(target), null)
+        moves.clear() // new content for an old place, nothing has moved
     }
 
     // ---- trash and delete ----
@@ -531,8 +543,13 @@ internal class Run(private val ops: Ops, private val op: Op) {
         } catch (x: CrossVolume) {
             // A folder of the volume can be mounted from elsewhere. Then it takes a verified copy.
             val was = moving
+            val mark = moves.size
             moving = true
-            val all = try { put(FsSrc(fs, e), box, nameOf(place), Undo.Made(box, true)) } finally { moving = was; if (fs.stat(place) == null) dropBox(box) }
+            val all = try { put(FsSrc(fs, e), box, nameOf(place), Undo.Made(box, true)) } finally {
+                moving = was
+                moves.subList(mark, moves.size).clear()
+                if (fs.stat(place) == null) dropBox(box)
+            }
             if (!all) throw OpError(Reason.NoTrash, e.path, x)
         } catch (x: Exception) {
             dropBox(box)
@@ -564,6 +581,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
         if (fs.stat(target) != null) target = "$dir/${freeIn(dir, item.name, item.isDir)}"
         fs.rename(item.path, target)
         trashed = true
+        if (target != item.original) moves += item.original to target
         dropBox("${Trash.base(root)}/$id")
         note(target)
         return target
@@ -658,7 +676,25 @@ internal class Run(private val ops: Ops, private val op: Op) {
             files = 0
             throw e
         }
-        for (s in todo) { note(s.from, s.to); results += s.to }
+        // Where a path is after all of it: a renamed parent folder counts too.
+        val byFrom = todo.associateBy { it.from }
+        fun now(path: String): String {
+            var d = parentOf(path)
+            while (d.length > 1) {
+                byFrom[d]?.let { return now(it.to) + path.substring(d.length) }
+                d = d.substringBeforeLast('/', "")
+            }
+            return path
+        }
+        // In an undo an earlier step can have moved it already: then its old path is the one before that.
+        val before = moves.toList()
+        for (s in todo) {
+            val to = now(s.to)
+            val old = before.filter { within(it.second, s.from) }.maxByOrNull { it.second.length }
+            moves += (if (old == null) s.from else old.first + s.from.substring(old.second.length)) to to
+            note(s.from, to)
+            results += to
+        }
     }
 
     private fun isHidden(path: String) = nameOf(path).startsWith(".rename-$run")
@@ -834,7 +870,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
 
     // ---- undo ----
 
-    fun undoAll(list: List<Undo>) {
+    fun undoAll(list: List<Undo>, tell: Boolean) {
         filesTotal = list.size
         for (u in list) if (u is Undo.Moved && !sameVolume(u.from, u.to)) fs.stat(u.to)?.let { measure(FsSrc(fs, it), null, 1) }
         forFiles = Choice.KeepBoth
@@ -855,6 +891,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
                     }
                 }
             } catch (e: Exception) { fail(u.paths.first(), e, u.paths.last()) }
+            if (!tell) moves.clear()
         }
     }
 

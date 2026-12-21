@@ -103,6 +103,14 @@ open class Ops {
     @Volatile var fs: Fs = NioFs()
     /** Gets old and new paths after a change, so that the media library stays right. */
     @Volatile var media: (List<String>) -> Unit = {}
+    /**
+     * Old path to new path of everything that lives elsewhere after an operation: moved, renamed, restored
+     * under another name, or put back by an undo. Not for copies, the trash and [replace]. Called once, on the
+     * thread of the operation and before it ends, also when only a part was done.
+     * A folder stands for everything in it. All pairs hold at the same time (names can swap): map each path
+     * once, and when several pairs fit, take the one with the longest old path.
+     */
+    @Volatile var moved: (List<Pair<String, String>>) -> Unit = {}
     /** The roots of the mounted volumes, for the trash. */
     @Volatile var roots: () -> List<String> = { emptyList() }
     @Volatile internal var journal = Journal(null)
@@ -188,7 +196,7 @@ open class Ops {
         val list = op.undo
         val paths = list.flatMap { it.paths }
         val heavy = list.any { it is Undo.Moved && fs.volume(it.from).root != fs.volume(it.to).root }
-        return add(OpKind.Undo, op.items, op.dest, heavy, paths) { undoAll(list) }
+        return add(OpKind.Undo, op.items, op.dest, heavy, paths) { undoAll(list, op.kind != OpKind.Replace) }
     }
 
     /** Everything in the trash of all volumes, newest first. */
