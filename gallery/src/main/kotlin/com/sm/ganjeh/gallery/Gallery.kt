@@ -1,15 +1,65 @@
 package com.sm.ganjeh.gallery
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Pic
+import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.core.thumb
 import com.sm.ganjeh.design.Empty
+import com.sm.ganjeh.design.Entry
+import com.sm.ganjeh.design.Go
 import com.sm.ganjeh.design.Ic
+import com.sm.ganjeh.design.IconBtn
+import com.sm.ganjeh.design.Loading
+import com.sm.ganjeh.design.LocalGo
+import com.sm.ganjeh.design.LocalShell
+import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.MenuButton
+import com.sm.ganjeh.design.Origin
 import com.sm.ganjeh.design.Page
+import com.sm.ganjeh.design.S
+import com.sm.ganjeh.design.Scroller
+import com.sm.ganjeh.design.Selection
+import com.sm.ganjeh.design.Stack
+import com.sm.ganjeh.design.StackHost
+import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.Tabs
+import com.sm.ganjeh.design.Thumb
+import com.sm.ganjeh.design.ToTop
+import com.sm.ganjeh.design.Txt
+import com.sm.ganjeh.design.origin
 import com.sm.ganjeh.design.paneName
+import com.sm.ganjeh.design.rememberStack
+import com.sm.ganjeh.design.tap
+import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** How the rest of the app sends the user into this pane. The pane takes the request and sets it back to null. */
 object GalleryDoor {
@@ -17,9 +67,113 @@ object GalleryDoor {
     var album by mutableStateOf<String?>(null)
 }
 
+/** The gallery: all pictures and the albums side by side, an album page over them. */
 @Composable
-fun GalleryPane(active: Boolean) = Page(paneName(1)) { Empty(Ic.image, "…") }
+fun GalleryPane(active: Boolean) {
+    val lib by Albums.library.collectAsStateWithLifecycle()
+    val stack = rememberStack("", { it }, { it })
+    val wall = rememberWallState(Marks.level.value)
+    LaunchedEffect(wall.level) { Marks.level.value = wall.level }
+    LaunchedEffect(GalleryDoor.album) {
+        val a = GalleryDoor.album ?: return@LaunchedEffect
+        if (stack.top.page != a) { stack.root(); stack.push(a) }
+        GalleryDoor.album = null
+    }
+    StackHost(stack, active) { page ->
+        when (page) {
+            "" -> Root(lib, wall, stack, active)
+            Albums.TRASH -> TrashPage(active, stack)
+            else -> AlbumPage(page, lib, active, stack)
+        }
+    }
+}
+
+/** A second tap on the pane icon: first to the top, then back to the first page. */
+@Composable
+internal fun Climb(s: Scroller, stack: Stack<String>, active: Boolean) {
+    if (!active) return
+    val shell = LocalShell.current
+    val seen = remember { shell.toTop }
+    LaunchedEffect(shell.toTop) { if (shell.toTop != seen && s.first == 0) stack.root() }
+    ToTop(s)
+}
+
+/** Shows [content] only when the wait is long enough to be noticed. */
+@Composable
+internal fun Late(content: @Composable () -> Unit) {
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(350); on = true }
+    AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { content() }
+}
+
+internal fun levels(s: WallState) = listOf(
+    Entry(tr("عکس کامل", "Whole photos"), Ic.image, s.level == Level.WHOLE) { s.zoomTo(Level.WHOLE) },
+    Entry(tr("روزها", "Days"), Ic.grid, s.level == Level.DAY) { s.zoomTo(Level.DAY) },
+    Entry(tr("ماه‌ها", "Months"), Ic.calendar, s.level == Level.MONTH) { s.zoomTo(Level.MONTH) },
+    Entry(tr("سال‌ها", "Years"), Ic.clock, s.level == Level.YEAR) { s.zoomTo(Level.YEAR) },
+)
+
+@Composable
+private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: Boolean) {
+    val go = LocalGo.current
+    val pager = rememberPagerState { 2 }
+    val scope = rememberCoroutineScope()
+    val sel = remember { Selection<Long>() }
+    var naming by remember { mutableStateOf(false) }
+    val tab = pager.targetPage
+    if (active && tab == 0) PickBar(sel, lib?.all.orEmpty(), go)
+    Page(
+        paneName(1),
+        actions = {
+            AnimatedVisibility(tab == 0, enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } }
+            AnimatedVisibility(tab == 1, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.plus, tr("آلبوم تازه", "New album")) { naming = true } }
+            IconBtn(Ic.settings, tr("تنظیمات", "Settings"), onClick = go::settings)
+        },
+        under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) } } },
+    ) { pad ->
+        HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !sel.active, key = { it }) { i ->
+            when {
+                lib == null -> Box(Modifier.padding(pad)) { Late { Loading() } }
+                i == 0 -> {
+                    Climb(wall, stack, active && tab == 0)
+                    if (lib.all.isEmpty()) Box(Modifier.fillMaxSize().padding(pad), Alignment.Center) { Empty(Ic.image, tr("هنوز عکسی نیست", "No photos yet")) }
+                    else PhotoWall(lib.all, pad, state = wall, sel = sel, head = { Memories(lib.memories, go) }) { n, r -> go.photos(lib.all, n, r) }
+                }
+
+                else -> AlbumsTab(lib, pad, stack, active && tab == 1)
+            }
+        }
+    }
+    if (naming) NameSheet(tr("آلبوم تازه", "New album"), "", tr("ساختن", "Create"), Acts.HOME, { naming = false }) { n -> Acts.newAlbum(n) { stack.push(it) } }
+}
+
+/** This day in earlier years: a card for each year. */
+@Composable
+private fun Memories(l: List<Memory>, go: Go) = AnimatedVisibility(l.isNotEmpty(), enter = M.growIn, exit = M.growOut) {
+    var last by remember { mutableStateOf(l) }
+    if (l.isNotEmpty()) last = l
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(last, { it.years }) { m ->
+            val at = remember { Origin() }
+            val text = if (Fmt.fa) "امروز، ${Fmt.num(m.years)} سال پیش" else if (m.years == 1) "Today, 1 year ago" else "Today, ${m.years} years ago"
+            Box(
+                Modifier.animateItem().origin(at).tap(S.card, .03f, label = text) { go.photos(m.pics, 0, at.rect) }.clip(S.shapeCard).size(150.dp, 104.dp),
+            ) {
+                Thumb(m.pics[0].thumb(), Modifier.fillMaxSize().under(), 150.dp, S.shapeCard, Kind.IMAGE)
+                Txt(text, Modifier.align(Alignment.BottomStart).padding(horizontal = 11.dp, vertical = 7.dp), T.small, Color.White)
+            }
+        }
+    }
+}
+
+/** A dark foot, so that white words on a picture can be read. */
+internal fun Modifier.under() = drawWithContent {
+    drawContent()
+    drawRect(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color.Black.copy(alpha = .62f)))
+}
 
 /** The photo viewer over everything of the window. Grows from [from] (root bounds) and calls [onClose] when it has left. */
 @Composable
-fun PhotoViewer(list: List<Pic>, index: Int, from: Rect?, onClose: () -> Unit) = Unit
+fun PhotoViewer(list: List<Pic>, index: Int, from: Rect?, onClose: () -> Unit) {
+    LaunchedEffect(Unit) { onClose() }
+}

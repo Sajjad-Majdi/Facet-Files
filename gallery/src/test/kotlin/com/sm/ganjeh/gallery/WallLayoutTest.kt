@@ -90,7 +90,7 @@ class WallLayoutTest {
             val part = .3f
             val scroll = l.scrollFor(i, part, fingers)
             val r = l.rowOf(i)
-            assertEquals(fingers.toDouble(), l.top[r] + part * l.high[r] - scroll, .01)
+            assertEquals(fingers.toDouble(), l.top[r] + part.toDouble() * l.high[r] - scroll, .01)
         }
     }
 

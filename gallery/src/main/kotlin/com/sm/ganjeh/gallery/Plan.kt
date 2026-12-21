@@ -18,7 +18,7 @@ internal object Level {
  * [was] = index of each item in the list before (-1 = new), [now] = index in this list of each item of the list before (-1 = gone).
  */
 internal class Plan private constructor(
-    val items: List<Pic>, val dated: Boolean, val width: Int, private val day: IntArray, private val today: Int, val levels: Array<WallLayout>,
+    val items: List<Pic>, val dated: Boolean, val width: Int, val dp: Float, val fa: Boolean, private val day: IntArray, private val today: Int, val levels: Array<WallLayout>,
     val was: IntArray?, val now: IntArray?,
 ) {
     private val titles = Array(levels.size) { arrayOfNulls<String>(levels[it].groupCount) }
@@ -33,11 +33,15 @@ internal class Plan private constructor(
         }.also { titles[level][g] = it }
     }
 
+    fun fits(items: List<Pic>, dated: Boolean, width: Int, dp: Float, fa: Boolean) =
+        this.items === items && this.dated == dated && this.width == width && this.dp == dp && this.fa == fa
+
     fun indexOf(id: Long): Int = items.indexOfFirst { it.id == id }
 
     companion object {
         fun make(items: List<Pic>, dated: Boolean, width: Int, dp: Float, before: Plan?): Plan {
             val n = items.size
+            val fa = Fmt.fa
             val zone = TimeZone.getDefault()
             val day = IntArray(n)
             val aspect = FloatArray(n)
@@ -76,7 +80,7 @@ internal class Plan private constructor(
                 now = IntArray(before.items.size) { -1 }
                 was = IntArray(n) { i -> (m[items[i].id] ?: -1).also { o -> if (o >= 0) now[o] = i } }
             }
-            return Plan(items, dated, width, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, levels, was, now)
+            return Plan(items, dated, width, dp, fa, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, levels, was, now)
         }
 
         private inline fun starts(n: Int, dated: Boolean, key: (Int) -> Int): IntArray {
