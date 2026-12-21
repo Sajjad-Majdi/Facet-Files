@@ -564,24 +564,29 @@ internal class Run(private val ops: Ops, private val op: Op) {
     private fun dropBox(box: String) = quiet {
         val rows = if (fs.stat(box) != null) fs.list(box) else return@quiet
         if (rows.any { !it.name.startsWith(Trash.INFO) }) return@quiet
-        for (r in rows) fs.delete(r.path)
-        fs.delete(box)
+        synchronized(Trash) { // no list writes a size into it meanwhile
+            for (r in fs.list(box)) if (r.name.startsWith(Trash.INFO)) fs.delete(r.path)
+            fs.delete(box)
+        }
     }
 
     private fun putBack(t: Undo.Trashed) {
-        if (unTrash(t.root, t.id) != null) undo.remove(t)
+        if (unTrash(t.root, t.id, t.path) != null) undo.remove(t)
     }
 
-    /** Back to the old place, or beside it when that is taken. */
-    private fun unTrash(root: String, id: String): String? {
-        val item = Trash.item(fs, root, id) ?: throw OpError(Reason.Missing, "trash $id")
-        val dir = parentOf(item.original)
+    /** Back to the old place, or beside it when that is taken. What has no known place goes to a folder with a clear name. */
+    private fun unTrash(root: String, id: String, from: String? = null): String? {
+        val item = Trash.item(fs, root, id, from) ?: throw OpError(Reason.Missing, "trash $id")
+        val home = item.original.ifEmpty { "$root/${Trash.FOUND}/${item.name}" }
+        val dir = parentOf(home)
         folders(dir)
-        var target = item.original
+        var target = home
         if (fs.stat(target) != null) target = "$dir/${freeIn(dir, item.name, item.isDir)}"
         fs.rename(item.path, target)
+        // the record stays until the thing is seen at its place
+        if (fs.stat(target)?.isDir != item.isDir) throw OpError(Reason.Damaged, "$target is not there after its way back from ${item.path}")
         trashed = true
-        if (target != item.original) moves += item.original to target
+        if (item.original.isNotEmpty() && target != home) moves += home to target
         dropBox("${Trash.base(root)}/$id")
         note(target)
         return target
@@ -879,7 +884,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
             try {
                 when (u) {
                     is Undo.Renamed -> renameAll(u.names.map { (from, to) -> to to nameOf(from) })
-                    is Undo.Trashed -> done(unTrash(u.root, u.id))
+                    is Undo.Trashed -> done(unTrash(u.root, u.id, u.path))
                     is Undo.Gone -> folders(u.dir)
                     is Undo.Made -> unmake(u)
                     is Undo.Moved -> {

@@ -22,7 +22,10 @@ import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Selection
 import com.sm.ganjeh.design.Stack
 import com.sm.ganjeh.design.Toaster
+import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.core.ops.FileOps
+import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.ops.Entry as Disk
 
 /** The pages of this pane. */
@@ -99,6 +102,19 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
     fun up(path: String) {
         val i = stack.list.indexOfLast { (it.page as? Place.Folder)?.path == path }
         if (i >= 0) { while (stack.list.lastIndex > i) stack.pop() } else stack.reset(listOf(Place.Home, Place.Folder(path)))
+    }
+
+    /** Out of the trash; the message says where it went and opens that folder. */
+    fun restore(ids: List<String>) {
+        FileOps.restore(ids).tell(quiet = true) { s ->
+            val first = s.results.firstOrNull() ?: return@tell
+            if (s.failedCount > 0) return@tell
+            val n = Fmt.count(s.results.size, "مورد", "item", "items")
+            val to = placeOf(first)
+            Toaster.show(
+                if (s.results.all { parentOf(it) == parentOf(first) }) tr("$n به «$to» برگشت", "$n restored to “$to”") else tr("$n برگشت", "$n restored"), tr("نمایش", "Show"),
+            ) { show(parentOf(first), first) }
+        }
     }
 
     /** The bar of selected things: tray, share, trash. */

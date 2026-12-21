@@ -42,7 +42,7 @@ class Probe : BroadcastReceiver() {
         if (!busy.compareAndSet(false, true)) { Log.e("probe", "FAIL already running"); return }
         if (i.hasExtra("log")) FileOps.fs = LogFs()
         Core.scope.launch(Dispatchers.IO) {
-            try { if (i.hasExtra("hunt")) hunt(i.getStringExtra("hunt")!!) else if (i.hasExtra("pull")) pull(sd!!) else { all(root, "$root/other"); if (sd != null) all(root, "$sd/GanjehProbe") } } catch (e: Throwable) { bad++; Log.e("probe", "FAIL crash", e) }
+            try { if (i.hasExtra("hunt")) hunt(i.getStringExtra("hunt")!!, i.getStringExtra("n")?.toInt() ?: 20) else if (i.hasExtra("pull")) pull(sd!!) else { all(root, "$root/other"); if (sd != null) all(root, "$sd/GanjehProbe") } } catch (e: Throwable) { bad++; Log.e("probe", "FAIL crash", e) }
             Log.i("probe", "END good=$good bad=$bad")
             busy.set(false)
         }
@@ -263,29 +263,80 @@ class Probe : BroadcastReceiver() {
         same("$n unzip one folder: content", want.filter { it.key.startsWith("/deep/") }.mapKeys { it.key.removePrefix("/deep") }, snap("$other/part/deep"))
     }
 
-    /** Which step makes a folder vanish after it came back from a hidden place? */
-    private suspend fun hunt(how: String) {
-        for (k in 1..6) {
-            val x = "$root/hunt$k"
-            make(x, 1)
+    /**
+     * Does a folder vanish after it came back from the trash? Every file has a name that was never used before, and nothing here deletes.
+     * [how]: words out of noscan (our media scan off), nolist (no trashItems() in between), pause (1.5 s in between), plain (renames
+     * without the engine), par (with plain: another thread lists the box and writes and renames a small file in it, as Trash.list did),
+     * rmbox (with plain: the record and the box go right after the way back),
+     * undo with trash, move or rename. Stops at the first failure and leaves everything as it is.
+     */
+    private suspend fun hunt(how: String, rounds: Int) = kotlinx.coroutines.coroutineScope {
+        val run = System.currentTimeMillis().toString(36)
+        val home = "$root-$run"
+        val box = "/storage/emulated/0/.ganjeh-trash"
+        val keep = FileOps.media
+        if ("noscan" in how) FileOps.media = {}
+        fun free() = File("/storage/emulated/0").usableSpace shr 10
+        fun ls(d: String) = File(d).list()?.sorted()?.joinToString(",") ?: "-"
+        rounds@ for (k in 1..rounds) {
+            val u = "q$run-$k"
+            val x = "$home/$u-box"
+            File("$x/$u-deep/$u-deeper").mkdirs()
+            for (i in 1..6) File("$x/$u-n$i.txt").writeText("round $k number $i")
+            File("$x/$u-deep/$u-a.bin").writeBytes(ByteArray(300_000) { (it * k).toByte() })
+            File("$x/$u-deep/$u-deeper/$u-b.bin").outputStream().use { o -> val b = ByteArray(1 shl 20) { (it + k).toByte() }; repeat(20) { o.write(b) }; o.fd.sync() }
             val want = snap(x)
-            if (how == "engine" || how == "noscan") {
-                val keep = FileOps.media
-                if (how == "noscan") FileOps.media = {}
-                val o = FileOps.trash(listOf(x)); o.end()
-                if (k % 2 == 0) delay(1500)
-                val e = FileOps.restore(listOf(FileOps.trashItems().first { it.original == x }.id)).end()
-                ok("hunt $how $k restore", e.fine()) { say(e) }
-                FileOps.media = keep
+            val before = free()
+            Log.i("probe", "round $how $k start $u free $before")
+            var where = ""
+            if ("plain" in how) {
+                val h = "$home/.hidden/$u"
+                File(h).mkdirs()
+                File("$h/.info").writeText("1")
+                where = "$h/$u-box"
+                ok("$how $k out", File(x).renameTo(File(where)))
+                val other = if ("par" in how) launch(Dispatchers.IO) {
+                    try {
+                        File(h).listFiles(); File(where).walkTopDown().sumOf { it.length() }
+                        File("$h/.info.new").writeText("2"); java.nio.file.Files.deleteIfExists(File("$h/.info").toPath()); File("$h/.info.new").renameTo(File("$h/.info"))
+                    } catch (_: java.io.IOException) { }
+                } else null
+                if ("pause" in how) delay(1500)
+                ok("$how $k back", File(where).renameTo(File(x)))
+                if ("rmbox" in how) { for (n in File(h).list() ?: emptyArray()) if (n.startsWith(".info")) File(h, n).delete(); File(h).delete() }
+                other?.join()
+            } else if ("undo" in how) {
+                // the step and its undo at once, as a quick thumb does it
+                val o = when {
+                    "move" in how -> { File("$home/to").mkdirs(); FileOps.move(listOf(x), "$home/to") }
+                    "rename" in how -> FileOps.rename(x, "$u-new")
+                    else -> FileOps.trash(listOf(x))
+                }
+                val e = o.end()
+                ok("$how $k there", e.fine() && !File(x).exists()) { say(e) }
+                if ("pause" in how) delay(1500)
+                val b = o.undo()!!.end()
+                ok("$how $k back", b.fine()) { say(b) }
             } else {
-                val h = "$root/.hidden$k"; File(h).mkdirs()
-                ok("out", File(x).renameTo(File("$h/x")))
-                if (k % 2 == 0) delay(1500)
-                ok("back", File("$h/x").renameTo(File(x)))
-                File(h).delete()
+                val had = File(box).list()?.toSet() ?: emptySet()
+                val t = FileOps.trash(listOf(x)).end()
+                ok("$how $k trash", t.fine()) { say(t) }
+                if ("pause" in how) delay(1500)
+                val id = if ("nolist" in how) (File(box).list()!!.toSet() - had).single { File("$box/$it/$u-box").exists() } else FileOps.trashItems().first { it.original == x }.id
+                where = "$box/$id"
+                val e = FileOps.restore(listOf(id)).end()
+                ok("$how $k restore", e.fine() && e.summary.results == listOf(x)) { say(e) + e.summary.results }
             }
-            for (t in listOf(0L, 300, 1500, 3000)) { delay(t); val n = if (File(x).exists()) snap(x) else emptyMap(); ok("hunt $how $k +$t", n == want) { "${n.size} of ${want.size}, box ${File(x).exists()}" } }
+            for (t in listOf(0L, 150, 1000)) {
+                delay(t)
+                val n = if (File(x).exists()) snap(x) else emptyMap()
+                if (n == want) { good++; continue }
+                val rows = Core.app.contentResolver.query(android.provider.MediaStore.Files.getContentUri("external"), arrayOf("_data"), "_data LIKE ?", arrayOf("%$u%"), null)?.use { c -> List(c.count) { c.moveToNext(); c.getString(0) } }
+                ok("$how $k +$t", false) { "GONE $u: ${n.size} of ${want.size}; free before $before now ${free()}; home: ${ls(home)}; was in $where: ${ls(where)}; rows: $rows" }
+                break@rounds
+            }
         }
+        FileOps.media = keep
     }
 
     /** A long copy to the card; the tester pulls the card out meanwhile. */

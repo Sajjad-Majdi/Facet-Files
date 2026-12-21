@@ -165,7 +165,7 @@ fun TrashPage() {
         sel, {
             listOf(
                 Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { ids().let { if (it.isNotEmpty()) ask = it } },
-                Entry(tr("برگرداندن", "Restore"), Ic.undo) { FileOps.restore(ids()).tell(); sel.clear() },
+                Entry(tr("برگرداندن", "Restore"), Ic.undo) { desk.restore(ids()); sel.clear() },
             )
         }, { if (sel.count < byPath.size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(byPath.keys) }) else emptyList() },
     )
@@ -177,7 +177,7 @@ fun TrashPage() {
             when (none) {
                 null -> Waiting(pad)
                 true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
-                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { placeOf(it.original) + left(it, keep) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
+                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { from(it) + left(it, keep) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
             }
         }
     }
@@ -191,6 +191,8 @@ fun TrashPage() {
     }
 }
 
+private fun from(t: TrashItem) = if (t.original.isEmpty()) tr("جای پیشین ناشناخته", "Old place unknown") else placeOf(t.original)
+
 private fun left(t: TrashItem, keep: Int): String = when (val d = t.daysLeft(keep)) {
     -1 -> ""
     0 -> "   " + tr("امروز پاک می‌شود", "goes today")
@@ -199,6 +201,7 @@ private fun left(t: TrashItem, keep: Int): String = when (val d = t.daysLeft(kee
 
 @Composable
 private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+    val desk = LocalDesk.current
     val close = LocalClose.current
     val x = remember(t) { Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -208,10 +211,10 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
             Txt(Fmt.size(t.size) + left(t, keep), style = T.small, color = C.dim)
         }
     }
-    Line(parentOf(t.original), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
+    Line(if (t.original.isEmpty()) from(t) else parentOf(t.original), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
     Buttons {
         Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
-        Btn(tr("برگرداندن", "Restore"), { FileOps.restore(listOf(t.id)).tell(); close() }, Modifier.weight(1f))
+        Btn(tr("برگرداندن", "Restore"), { desk.restore(listOf(t.id)); close() }, Modifier.weight(1f))
     }
 }
 
