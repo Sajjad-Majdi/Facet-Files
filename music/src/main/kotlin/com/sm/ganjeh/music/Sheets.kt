@@ -140,8 +140,10 @@ fun SleepSheet(onClose: () -> Unit) = Sheet(onClose, tr("زمان خواب", "Sl
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
         if (at == 0L) SwapText(tr("پایان این آهنگ", "End of this song"), style = T.big, color = C.accent)
         else {
+            // read from the right: the number stands before its word
+            AnimatedVisibility(left == null && Fmt.fa) { Txt("دقیقه", Modifier.padding(end = 8.dp), T.body, C.dim) }
             Rolling(if (left != null) Fmt.time(left + 999) else Fmt.num(pick.roundToInt()), style = T.big, color = if (left != null) C.accent else C.text)
-            AnimatedVisibility(left == null) { Txt(tr("دقیقه", "min"), Modifier.padding(start = 8.dp), T.body, C.dim) }
+            AnimatedVisibility(left == null && !Fmt.fa) { Txt("min", Modifier.padding(start = 8.dp), T.body, C.dim) }
         }
     }
     Slide(pick, { pick = (it / 5).roundToInt() * 5f; if (at != null) Music.sleep(pick.toInt()) }, Modifier.padding(horizontal = 12.dp), 5f..120f, label = tr("دقیقه", "Minutes"))
@@ -199,7 +201,7 @@ fun EqSheet(onClose: () -> Unit) {
     Sheet(
         onClose, tr("اکولایزر", "Equalizer"),
         actions = {
-            Row(Modifier.padding(end = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 SwapIcon(when (out) { "wire" -> Ic.headphones; "bluetooth" -> Ic.radio; else -> Ic.volume }, 18.dp)
                 SwapText(when (out) { "wire" -> tr("هدفون", "Headphones"); "bluetooth" -> tr("بلوتوث", "Bluetooth"); else -> tr("بلندگو", "Speaker") }, style = T.small, color = C.dim)
                 Switch(st.on, Modifier.padding(start = 10.dp).padding(end = 4.dp), tr("اکولایزر", "Equalizer")) { Eq.set(st.copy(on = it)) }

@@ -81,7 +81,7 @@ fun Modifier.grown(): Modifier = composed {
     val from = g.from
     if (from == null) this else {
         var here by remember { mutableStateOf(Rect.Zero) }
-        onGloballyPositioned { val r = it.boundsInRoot(); if (r.width > 0f && here == Rect.Zero) here = r }.graphicsLayer {
+        onGloballyPositioned { val r = it.boundsInRoot(); if (r.width > 0f) here = r }.graphicsLayer {
             val v = g.part()
             if (v < 1f && here.width > 0f) {
                 val r = lerp(from, here, v)

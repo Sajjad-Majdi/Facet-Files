@@ -3,8 +3,12 @@ package com.sm.ganjeh.music
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -32,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -124,10 +129,9 @@ fun NowPlaying(from: Rect?, onClose: () -> Unit) = Over {
 @Composable
 private fun coverPalette(s: Song, base: Palette): Palette {
     val dark = isDark()
-    val plain by rememberUpdatedState(base)
     var p by remember(dark) { mutableStateOf<Palette?>(null) }
-    LaunchedEffect(s.thumb(), dark, base) {
-        p = withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.let { Palette.of(it, dark) } }.getOrNull() } ?: plain
+    LaunchedEffect(s.thumb(), dark) {
+        p = withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.let { Palette.of(it, dark) } }.getOrNull() } ?: Palette.of(hueOf(s), dark, .9f)
     }
     return p ?: base
 }
@@ -220,7 +224,7 @@ private fun Stage(
     val top = WindowInsets.statusBars
     val bottom = WindowInsets.navigationBars
     // the room of the cover inside its layer, for the flight from the disc
-    val place = remember { arrayOf(Rect.Zero) }
+    val place = remember { mutableStateOf(Rect.Zero) }
     val fade = Modifier.graphicsLayer { alpha = smooth(.35f, .95f, part()); translationY = (1f - part()) * 60.dp.toPx() }
     Layout(
         {
@@ -266,7 +270,7 @@ private fun Stage(
         val coverW = if (wide) w / 2 else w
         val big = Rect(Offset((coverW - cover) / 2f, head + (if (wide) (roomH - cover) / 2 else gap / 2 + spare * 2 / 5).toFloat()), Size(cover.toFloat(), cover.toFloat()))
         val little = Rect(Offset(side.toFloat(), (if (wide) head + bar.height - sys else head + 4.dp.roundToPx()).toFloat()), Size(small.toFloat(), small.toFloat()))
-        place[0] = big
+        if (place.value != big) place.value = big
         val covers = m[1].measure(Constraints.fixed(coverW, cover))
         val wordsTop = little.bottom.roundToInt() + 10.dp.roundToPx()
         val text = m[3].measure(Constraints.fixed(coverW - 2 * 16.dp.roundToPx(), ((if (wide) end else keysY - 6.dp.roundToPx()) - wordsTop).coerceAtLeast(0)))
@@ -301,7 +305,7 @@ private fun disc(r: Rect): Rect {
 
 /** The covers of the queue side by side; the finger moves them, the song follows. */
 @Composable
-private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, place: Array<Rect>, words: Boolean, onWords: (Boolean) -> Unit) {
+private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, place: State<Rect>, words: Boolean, onWords: (Boolean) -> Unit) {
     val queue by Music.queue.collectAsStateWithLifecycle()
     val pager = rememberPagerState(now.index.coerceAtLeast(0)) { queue.size.coerceAtLeast(1) }
     var byHand by remember { mutableStateOf(false) }
@@ -320,7 +324,6 @@ private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, 
         }
     }
     val p = C
-    val buzz = 28.dp
     HorizontalPager(
         pager,
         Modifier.fillMaxSize().graphicsLayer {
@@ -328,12 +331,13 @@ private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, 
             val v = min(part(), 1f - turn())
             if (v >= 1f) return@graphicsLayer
             clip = true
-            val r = place[0]
+            val r = place.value
             val more = smooth(.8f, 1f, v) * r.left
-            val round = lerp(r.width / 2, S.sheet.toPx(), if (turn() > 0f) 1f else smooth(0f, .5f, part()))
+            // the small cover beside the name keeps corners that suit its size
+            val round = if (turn() > 0f) lerp(S.sheet.toPx(), S.small.toPx() * r.width / 54.dp.toPx(), turn()) else lerp(r.width / 2, S.sheet.toPx(), smooth(0f, .5f, part()))
             shape = GenericShape { _, _ -> addRoundRect(RoundRect(Rect(r.left - more, 0f, r.right + more, r.height), CornerRadius(round))) }
         },
-        contentPadding = with(LocalDensity.current) { PaddingValues(horizontal = place[0].left.toDp().coerceAtLeast(buzz)) }, pageSpacing = 14.dp, beyondViewportPageCount = 1,
+        contentPadding = with(LocalDensity.current) { PaddingValues(horizontal = place.value.left.toDp().coerceAtLeast(28.dp)) }, pageSpacing = 14.dp, beyondViewportPageCount = 1,
         userScrollEnabled = !words, key = { it },
     ) { i ->
         val s = queue.getOrNull(i) ?: now.song
@@ -344,13 +348,14 @@ private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, 
             },
             Alignment.Center,
         ) {
-            val side = with(LocalDensity.current) { place[0].width.toDp() }
             Box(
                 Modifier.fillMaxSize().shadow(18.dp, S.shapeSheet, ambientColor = p.scrim, spotColor = p.scrim)
                     .tap(S.sheet, .02f, label = if (words) tr("نمایش جلد", "Show the cover") else tr("نمایش متن", "Show the lyrics")) { if (i == pager.currentPage) onWords(!words) },
             ) {
-                Thumb(s.thumb(), Modifier.fillMaxSize(), if (side > 0.dp) side else 300.dp, S.shapeSheet, Kind.AUDIO)
-                if (i == pager.settledPage) Sharp(s)
+                Thumb(s.thumb(), Modifier.fillMaxSize().background(p.card, S.shapeSheet), 330.dp, S.shapeSheet, Kind.AUDIO)
+                val none by produceState(Thumbs.hasNone(s.thumb()), s) { if (!value) value = withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L) }.getOrNull() == null } }
+                AnimatedVisibility(none, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) { Window(hueOf(s), Modifier.fillMaxSize().clip(S.shapeSheet)) }
+                if (i == pager.settledPage && !none) Sharp(s)
             }
         }
     }
