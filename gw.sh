@@ -10,5 +10,5 @@ until mkdir "$L" 2>/dev/null; do
 done
 echo $$ > "$L/pid"; trap 'rm -f "$L/pid"; rmdir "$L" 2>/dev/null' EXIT
 s=$(date +%s); timeout ${T:-900} ./gradlew "$@" --console=plain > "$LOG" 2>&1; r=$?
-grep -E "^e: |^w: .*(deprecat|unused)|FAILED|What went wrong|error:|^> [A-Z]|ERROR|Caused by" "$LOG" | grep -v "^w: " | head -${LINES_MAX:-60}
+grep -E "^e: |^w: .*(deprecat|unused)|FAILED|What went wrong|error:|ERROR|Caused by" "$LOG" | grep -v "^w: " | head -${LINES_MAX:-60}
 echo "exit $r in $(( $(date +%s)-s ))s, waited ${n}s, log $LOG"; exit $r
