@@ -139,6 +139,9 @@ object Music {
     private var sleepJob: Job? = null
     private var order = Order.straight(0)
 
+    /** the user has ended the music: nothing brings the old queue back */
+    private var ended = false
+
     init {
         // files that were renamed, retagged or removed: the queue follows
         main.launch { Index.songs.filterNotNull().collectLatest { follow(it) } }
@@ -150,13 +153,14 @@ object Music {
     /** The same for callers that need it now (widget, headset). False = there is nothing to play. */
     suspend fun wake(): Boolean = withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
         if (_now.value != null) return@withContext true
-        if (!Core.hasAccess()) return@withContext false
+        if (ended || !Core.hasAccess()) return@withContext false
         val lines = withContext(Io.disk) { runCatching { file.readLines() }.getOrDefault(emptyList()) }
         if (lines.isEmpty()) return@withContext false
         Index.start()
         val songs = Index.songs.filterNotNull().first()
         val r = withContext(Io.disk) { resolve(lines, songs) }
         if (_now.value != null) return@withContext true
+        if (ended) return@withContext false
         val (q, o, i) = r ?: return@withContext false
         order = o
         _queue.value = q
@@ -190,6 +194,7 @@ object Music {
 
     fun play(list: List<Song>, index: Int = 0, startMs: Long = 0, shuffle: Boolean? = null) {
         if (list.isEmpty()) return
+        ended = false
         val i = index.coerceIn(list.indices)
         val mix = shuffle ?: _now.value?.shuffle ?: false
         order = Order.straight(list.size).let { if (mix) it.mixed(i) else it }
@@ -367,6 +372,7 @@ object Music {
 
     /** Ends playing and forgets the queue (the disc leaves the dock). */
     fun stop() {
+        ended = true
         sleep(null)
         savedPos.value = 0
         _now.value = null

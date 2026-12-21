@@ -1,0 +1,8 @@
+<resources>
+    <dimen name="w_radius">24dp</dimen>
+    <color name="w_bg">#FFF6F1F1</color>
+    <color name="w_text">#FF3A1A1C</color>
+    <color name="w_dim">#FF7A5255</color>
+    <color name="w_accent">#FFB0384A</color>
+    <color name="w_on">#FFFDF7F7</color>
+</resources>

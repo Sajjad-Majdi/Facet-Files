@@ -1,0 +1,8 @@
+<resources>
+    <string name="w_name">Music</string>
+    <string name="w_about">Song, cover and controls</string>
+    <string name="w_play">Play or pause</string>
+    <string name="w_prev">Previous</string>
+    <string name="w_next">Next</string>
+    <string name="w_heart">Favourite</string>
+</resources>

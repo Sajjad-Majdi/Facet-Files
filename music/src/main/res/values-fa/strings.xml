@@ -1,0 +1,9 @@
+<resources>
+    <string name="w_name">موسیقی</string>
+    <string name="w_about">آهنگ، جلد و دکمه‌های پخش</string>
+    <string name="w_play">پخش یا توقف</string>
+    <string name="w_prev">قبلی</string>
+    <string name="w_next">بعدی</string>
+    <string name="w_heart">محبوب</string>
+    <string name="default_notification_channel_name">پخش موسیقی</string>
+</resources>
