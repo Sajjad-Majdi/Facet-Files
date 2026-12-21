@@ -93,6 +93,9 @@ fun Modifier.grown(): Modifier = composed {
     }
 }
 
+/** What stands around that cover comes when it has nearly landed. */
+fun Modifier.arriving(): Modifier = composed { val g = LocalGrowth.current; if (g.from == null) this else graphicsLayer { alpha = smooth(.55f, .98f, g.part()) } }
+
 private class Sheaf<P : Any>(val at: Stack.At<P>, val from: Rect?, first: Float) { val t = Animatable(first) }
 
 /**

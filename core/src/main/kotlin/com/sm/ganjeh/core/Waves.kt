@@ -34,7 +34,7 @@ object Waves {
         if (f.length() == N.toLong()) return@withContext f.readBytes().let { b -> FloatArray(N) { (b[it].toInt() and 255) / 255f } }
         val t0 = System.nanoTime()
         val r = try {
-            compute(s).also { android.util.Log.i("ganjeh", "wave ${s.dur / 1000}s in ${(System.nanoTime() - t0) / 1000000} ms ${s.name.takeLast(5)}") }
+            compute(s).also { val ms = (System.nanoTime() - t0) / 1_000_000; if (ms > 2000) warn("waveform of ${s.dur / 1000} s took $ms ms") }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

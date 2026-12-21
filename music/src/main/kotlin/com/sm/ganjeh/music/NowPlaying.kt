@@ -282,7 +282,8 @@ private fun Stage(
             }
             val y0 = if (wide) (keysY - gap - names.height) else (big.bottom.roundToInt() + gap + spare / 5)
             val y1 = if (wide) y0 else (little.center.y - names.height / 2f).roundToInt()
-            names.place(colX + side + shift, lerp(y0, y1, t))
+            // on its way the name crosses the cover: it steps back for that moment
+            names.placeWithLayer(colX + side + shift, lerp(y0, y1, t)) { alpha = 1f - 3.6f * t * (1f - t) }
             if (words || t > 0f) text.place(16.dp.roundToPx(), wordsTop + ((1f - t) * 40.dp.toPx()).roundToInt())
             keys.place(colX, keysY)
             bar.place(0, 0)

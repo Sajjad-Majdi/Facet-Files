@@ -62,8 +62,9 @@ data class Now(
 /**
  * The playing order over the player's own item list: at place p plays item [at] of p. The queue the user sees is always the playing order,
  * so "next", moving and shuffling only change this and never touch the items (cheap with 10,000 songs, no gap in the sound).
+ * [rank] of an item = where it stood before anything was shuffled.
  */
-class Order(val at: IntArray) {
+class Order(val at: IntArray, val rank: IntArray = IntArray(at.size) { it }) {
     val size get() = at.size
     fun placeOf(item: Int) = at.indexOf(item)
 
@@ -73,20 +74,26 @@ class Order(val at: IntArray) {
         at.copyInto(r, 0, 0, place)
         for (i in 0 until n) r[place + i] = size + i
         at.copyInto(r, place + n, place, size)
-        return Order(r)
+        // unshuffled they stay behind the item they were put behind
+        val after = if (place == 0) -1 else rank[at[place - 1]]
+        return Order(r, IntArray(size + n) { i -> if (i >= size) after + 1 + i - size else if (rank[i] > after) rank[i] + n else rank[i] })
     }
 
     /** Without the item at [place]; the player drops it from its list too. */
     fun remove(place: Int): Order {
         val gone = at[place]
-        return Order(IntArray(size - 1) { i -> val v = at[if (i < place) i else i + 1]; if (v > gone) v - 1 else v })
+        return Order(
+            IntArray(size - 1) { i -> val v = at[if (i < place) i else i + 1]; if (v > gone) v - 1 else v },
+            IntArray(size - 1) { i -> val v = rank[if (i < gone) i else i + 1]; if (v > rank[gone]) v - 1 else v },
+        )
     }
 
-    fun move(from: Int, to: Int): Order {
+    /** Moves by hand; [keep] = this is the order to come back to as well. */
+    fun move(from: Int, to: Int, keep: Boolean): Order {
         val r = at.copyOf()
         if (from < to) at.copyInto(r, from, from + 1, to + 1) else at.copyInto(r, to + 1, to, from)
         r[to] = at[from]
-        return Order(r)
+        return Order(r, if (keep) IntArray(size).also { for (p in r.indices) it[r[p]] = p } else rank)
     }
 
     /** All items in chance order, [first] at the start: nothing is left out of a shuffled list. */
@@ -95,7 +102,16 @@ class Order(val at: IntArray) {
         r.shuffle(rnd)
         val i = r.indexOf(first)
         if (i > 0) { r[i] = r[0]; r[0] = first }
-        return Order(r)
+        return Order(r, rank)
+    }
+
+    /** Back to the order before the shuffling. */
+    fun sorted() = Order(IntArray(size).also { for (i in rank.indices) it[rank[i]] = i }, rank)
+
+    /** The same playing order with other item numbers: the one at [place] is 0, those after it follow. So the player can start with a few. */
+    fun from(place: Int): Order {
+        val n = size
+        return Order(IntArray(n) { p -> Math.floorMod(p - place, n) }, IntArray(n) { i -> rank[at[(place + i) % n]] })
     }
 
     companion object {
@@ -131,7 +147,7 @@ object Music {
     private val savedMode = Pref("music.mode", 0)
     private val savedSpeed = Pref("music.speed", 1f)
 
-    /** The queue has its own file: a long one would make every small setting slow to save. One line per song: item number, tab, path. */
+    /** The queue has its own file: a long one would make every small setting slow to save. One line per song in playing order: its rank, tab, path. */
     private val file by lazy { File(Core.app.noBackupFilesDir, "queue") }
 
     internal var player: ExoPlayer? = null
@@ -185,7 +201,7 @@ object Music {
         // numbers of songs that are gone leave holes: close them
         val rank = IntArray(items.size)
         items.indices.sortedBy { items[it] }.forEachIndexed { r, place -> rank[place] = r }
-        return Triple(q, Order(rank), at)
+        return Triple(q, Order(IntArray(rank.size) { it }, rank), at)
     }
 
     /** Where the song is now, in ms. Read it per frame only while something shows it. */
@@ -223,20 +239,52 @@ object Music {
         p.repeatMode = mode(n.repeat)
         p.pauseAtEndOfMediaItems = _sleep.value == 0L
         p.playbackParameters = PlaybackParameters(savedSpeed.value)
-        p.setMediaItems(items().map(::item), order.at[n.index], pos)
+        // the player starts with the next few songs; a list of thousands follows in pieces, so that a tap never stalls the screen
+        order = order.from(n.index)
+        val all = items()
+        p.setMediaItems(all.subList(0, minOf(FIRST, all.size)).map(::item), 0, pos)
         arrange(p)
         p.prepare()
         save()
+        filling?.cancel()
+        filling = if (all.size <= FIRST) null else main.launch {
+            var at = FIRST
+            while (at < all.size) {
+                val to = minOf(at + PIECE, all.size)
+                val piece = withContext(kotlinx.coroutines.Dispatchers.Default) { all.subList(at, to).map(::item) }
+                p.addMediaItems(piece)
+                arrange(p)
+                at = to
+                delay(30)
+            }
+            filling = null
+        }
+    }
+
+    private const val FIRST = 40
+    private const val PIECE = 400
+    private var filling: Job? = null
+
+    /** Before the queue is changed or left out of turn, the player must hold all of it. */
+    private fun fill(p: ExoPlayer) {
+        val f = filling ?: return
+        f.cancel()
+        filling = null
+        p.addMediaItems(items().let { it.subList(p.mediaItemCount, it.size) }.map(::item))
+        arrange(p)
     }
 
     /** Gives the player our order. It always plays "shuffled"; a straight order is one of them. */
     private fun arrange(p: ExoPlayer) {
-        if (p.mediaItemCount != order.size) return
-        p.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.at, 0))
+        val n = p.mediaItemCount
+        p.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(if (n == order.size) order.at else order.at.filter { it < n }.toIntArray(), 0))
         p.shuffleModeEnabled = true
     }
 
     private fun loaded() = player?.takeIf { it.mediaItemCount > 0 }
+
+    /** The player with the whole queue in it, null when nothing is loaded. */
+    private fun whole() = loaded()?.also(::fill)
 
     fun toggle() = ready { p ->
         if (p.playWhenReady && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && (p.playbackState == Player.STATE_READY || p.playbackState == Player.STATE_BUFFERING)) p.pause()
@@ -266,6 +314,7 @@ object Music {
     /** To a place of the queue; [play] false keeps a paused player paused. */
     fun jump(index: Int, play: Boolean = true) = ready { p ->
         val item = order.at.getOrNull(index) ?: return@ready
+        if (item >= p.mediaItemCount) fill(p)
         p.seekTo(item, 0)
         if (play) start(p)
     }
@@ -295,10 +344,11 @@ object Music {
         if (_now.value == null) { play(songs); return }
         val q = _queue.value
         val place = at.coerceIn(0, q.size)
+        val p = whole()
         order = order.insert(place, songs.size)
         _queue.value = ArrayList<Song>(q.size + songs.size).apply { addAll(q); addAll(place, songs) }
         _now.value?.let { if (place <= it.index) _now.value = it.copy(index = it.index + songs.size) }
-        loaded()?.let { it.addMediaItems(songs.map(::item)); arrange(it) }
+        p?.let { it.addMediaItems(songs.map(::item)); arrange(it) }
         save()
     }
 
@@ -307,6 +357,7 @@ object Music {
         if (index !in q.indices) return
         if (q.size == 1) { stop(); return }
         val item = order.at[index]
+        val whole = whole()
         order = order.remove(index)
         _queue.value = q.toMutableList().apply { removeAt(index) }
         _now.value?.let { n ->
@@ -314,7 +365,7 @@ object Music {
             _now.value = n.copy(song = _queue.value[i], index = i)
             if (index == n.index) savedPos.value = 0
         }
-        loaded()?.let { p ->
+        whole?.let { p ->
             // the player would go on in item order: tell it where first
             if (p.currentMediaItemIndex == item) _now.value?.let { n -> order.at[n.index].let { new -> p.seekTo(if (new >= item) new + 1 else new, 0) } }
             p.removeMediaItem(item)
@@ -327,13 +378,14 @@ object Music {
         val q = _queue.value.toMutableList()
         if (from !in q.indices || to !in q.indices || from == to) return
         q.add(to, q.removeAt(from))
-        order = order.move(from, to)
+        val p = whole()
+        order = order.move(from, to, _now.value?.shuffle != true)
         _queue.value = q
         _now.value?.let { n ->
             val i = when (n.index) { from -> to; in (from + 1)..to -> n.index - 1; in to until from -> n.index + 1; else -> n.index }
             _now.value = n.copy(index = i)
         }
-        loaded()?.let(::arrange)
+        p?.let(::arrange)
         save()
     }
 
@@ -342,11 +394,12 @@ object Music {
         val n = _now.value ?: return
         if (n.shuffle == on) return
         val songs = items()
+        val p = whole()
         val item = order.at[n.index]
-        order = if (on) order.mixed(item) else Order.straight(order.size)
+        order = if (on) order.mixed(item) else order.sorted()
         _queue.value = order.at.map { songs[it] }
         _now.value = n.copy(shuffle = on, index = order.placeOf(item))
-        loaded()?.let(::arrange)
+        p?.let(::arrange)
         save()
     }
 
@@ -373,6 +426,8 @@ object Music {
     /** Ends playing and forgets the queue (the disc leaves the dock). */
     fun stop() {
         ended = true
+        filling?.cancel()
+        filling = null
         sleep(null)
         savedPos.value = 0
         _now.value = null
@@ -422,7 +477,7 @@ object Music {
             if (written?.first !== q || written?.second !== o) return@launch
             runCatching {
                 val tmp = File(file.path + ".tmp")
-                tmp.bufferedWriter().use { w -> q.forEachIndexed { i, s -> w.write(o.at[i].toString()); w.write("\t"); w.write(s.path); w.write("\n") } }
+                tmp.bufferedWriter().use { w -> q.forEachIndexed { i, s -> w.write(o.rank[o.at[i]].toString()); w.write("\t"); w.write(s.path); w.write("\n") } }
                 tmp.renameTo(file)
             }.onFailure { warn("queue not saved", it) }
         }
@@ -455,7 +510,7 @@ object Music {
         private var tick: Job? = null
         override fun onEvents(p: Player, e: Player.Events) {
             val n = _now.value ?: return
-            if (p.mediaItemCount == 0 || p.mediaItemCount != order.size) return
+            if (p.mediaItemCount == 0 || resuming) return
             val i = order.placeOf(p.currentMediaItemIndex)
             val s = _queue.value.getOrNull(i) ?: return
             val playing = p.playWhenReady && p.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
@@ -532,7 +587,7 @@ object Music {
         if (!wake()) return null
         val n = _now.value ?: return null
         if (!forPlayback) return MediaSession.MediaItemsWithStartPosition(listOf(item(n.song)), 0, savedPos.value)
-        val l = items().map(::item)
+        val l = withContext(kotlinx.coroutines.Dispatchers.Default) { items().map(::item) }
         resuming = true
         return MediaSession.MediaItemsWithStartPosition(l, order.at[n.index], savedPos.value)
     }
@@ -543,6 +598,8 @@ object Music {
         hear(false)
         player = null
         resuming = false
+        filling?.cancel()
+        filling = null
         _now.value = _now.value?.copy(playing = false)
     }
 }

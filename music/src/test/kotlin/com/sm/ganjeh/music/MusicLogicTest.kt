@@ -181,11 +181,38 @@ class OrderTest {
             when (r.nextInt(4)) {
                 0 -> { val p = r.nextInt(plain.size + 1); val new = List(r.nextInt(1, 4)) { "n${n++}" }; o = o.insert(p, new.size); items.addAll(new); plain.addAll(p, new) }
                 1 -> if (plain.size > 2) { val p = r.nextInt(plain.size); items.removeAt(o.at[p]); o = o.remove(p); plain.removeAt(p) }
-                else -> { val a = r.nextInt(plain.size); val b = r.nextInt(plain.size); o = o.move(a, b); plain.add(b, plain.removeAt(a)) }
+                else -> { val a = r.nextInt(plain.size); val b = r.nextInt(plain.size); o = o.move(a, b, true); plain.add(b, plain.removeAt(a)) }
             }
             assertEquals(plain, o.at.map { items[it] })
+            // nothing was shuffled: the order to come back to is the same
+            assertEquals(plain, o.sorted().at.map { items[it] })
         }
         check(o)
+    }
+
+    @Test fun unshuffleComesBack() {
+        val items = List(30) { "s$it" }
+        val mixed = Order.straight(30).mixed(12, Random(3))
+        assertEquals(items, mixed.sorted().at.map { items[it] })
+        // "play next" while shuffled: later it stands behind the song it was put behind
+        val place = 5
+        val behind = items[mixed.at[place - 1]]
+        val o = mixed.insert(place, 1)
+        assertEquals(items.toMutableList().apply { add(indexOf(behind) + 1, "new") }, o.sorted().at.map { (items + "new")[it] })
+    }
+
+    @Test fun newNumbersSameOrder() {
+        val items = List(25) { "s$it" }
+        val o = Order.straight(25).mixed(4, Random(9))
+        val plays = o.at.map { items[it] }
+        val f = o.from(7)
+        check(f)
+        // item k of the new numbering is the k-th song from place 7 on
+        val renamed = List(25) { plays[(7 + it) % 25] }
+        assertEquals(0, f.at[7])
+        assertEquals(1, f.at[8])
+        assertEquals(plays, f.at.map { renamed[it] })
+        assertEquals(items, f.sorted().at.map { renamed[it] })
     }
 
     @Test fun shuffleStartsWithTheSong() {

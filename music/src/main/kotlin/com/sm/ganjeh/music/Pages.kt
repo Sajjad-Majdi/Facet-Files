@@ -112,7 +112,7 @@ fun SongList(
             itemsIndexed(list ?: emptyList(), { _, s -> s.id }, { _, _ -> 0 }) { i, s ->
                 val m = if (edit?.onOrder != null) sortable(sorter, s.id) else Modifier.animateItem()
                 val here = now?.song?.id == s.id
-                Column(m) {
+                Column(m.arriving()) {
                     part(i)?.let { Head(it) }
                     val spot = remember { Spot() }
                     SongRow(
@@ -173,7 +173,7 @@ fun AlbumPage(key: String, active: Boolean, acts: Acts, onBack: () -> Unit, open
                 if (album != null) Column(m) {
                     Row(Modifier.padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                         BigCover(album.songs[0], 156.dp, Modifier.grown().size(156.dp))
-                        Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f).arriving(), Arrangement.spacedBy(2.dp)) {
                             val artist = artistsOf(album.artist).firstOrNull()?.let { SearchText.norm(it) }?.takeIf { lib?.byArtist?.containsKey(it) == true }
                             if (album.artist.isNotEmpty()) Txt(
                                 album.artist, if (artist != null) Modifier.tap(S.small) { open(Place.OfArtist(artist), null) }.padding(vertical = 4.dp) else Modifier, T.head, if (artist != null) C.accent else C.text, 3,
@@ -183,7 +183,7 @@ fun AlbumPage(key: String, active: Boolean, acts: Acts, onBack: () -> Unit, open
                             Txt(sumText(album.songs), style = T.small, color = C.dim, lines = 2, align = TextAlign.Left)
                         }
                     }
-                    PlayRow(album.songs)
+                    PlayRow(album.songs, Modifier.arriving())
                 }
             },
         )
@@ -373,9 +373,9 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
                 Column(m) {
                     Row(Modifier.padding(horizontal = S.margin, vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                         Mosaic(songs ?: emptyList(), 104.dp, Modifier.grown(), if (mine) Ic.queue else listIcon(id))
-                        Txt(sumText(songs ?: emptyList()), color = C.dim, lines = 2, align = TextAlign.Left)
+                        Txt(sumText(songs ?: emptyList()), Modifier.arriving(), color = C.dim, lines = 2, align = TextAlign.Left)
                     }
-                    PlayRow(songs ?: emptyList())
+                    PlayRow(songs ?: emptyList(), Modifier.arriving())
                 }
             },
             empty = {
