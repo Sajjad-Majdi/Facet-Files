@@ -114,7 +114,8 @@ internal class Leaf(val pic: Pic, private val stage: Stage) {
                 val tone = if (pic.isLink) 0 else Thumbs.colour(key)
                 stage.fill.color = if (tone != 0) tone else stage.palette.card.toArgb()
                 stage.fill.alpha = (alpha * 255).toInt()
-                if (!broken) c.drawRect(dst, stage.fill)
+                // without a known shape there is nothing to hold a place for
+                if (!broken && pic.w > 0) c.drawRect(dst, stage.fill)
             }
         }
         if (g != null) {
@@ -188,6 +189,8 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     /** the back gesture, 0..1 */
     var peek by mutableFloatStateOf(0f)
     private var cell: Rect? = null
+    private var from: Rect? = null
+    private val opened = list.getOrNull(start)
 
     /** the picture that goes away after "delete", 0..1 */
     private var goneAt by mutableIntStateOf(-1)
@@ -199,6 +202,13 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     var onClosed: () -> Unit = {}
     var onDetails: () -> Unit = {}
     var onPlay: () -> Unit = {}
+
+    /** A finger rests on a film: it runs without sound as long as it is held. */
+    var playing by mutableStateOf(false)
+        private set
+
+    /** Where the present picture is on screen when it is not zoomed. */
+    fun place(): Rect? = cur?.let { val x = it.w * it.fit / 2; val y = it.h * it.fit / 2; Rect(w / 2f - x, h / 2f - y, w / 2f + x, h / 2f + y) }
     private var leaving = false
 
     private val leaves = HashMap<Pic, Leaf>()
@@ -244,16 +254,17 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         cur?.front(true)
     }
 
-    /** The wall behind leaves the place of the present picture empty. */
+    /** The wall this was opened from; it follows along and keeps the place of the present picture empty. Null = opened from elsewhere. */
     private var wall: WallState? = null
     private var wallAt = -1
-    private fun hide() {
+
+    /** [move] = the wall may scroll, because it is covered. */
+    private fun hide(move: Boolean = true) {
+        val w = wall ?: return
         val p = list.getOrNull(index)
-        val f = p?.let(Walls::find)
-        wall?.hole = NONE
-        wall = f?.first
-        wallAt = f?.second ?: -1
-        if (f != null) { f.first.reveal(f.second); f.first.hole = p.id }
+        wallAt = if (p == null) -1 else w.indexOf(p)
+        if (wallAt >= 0 && move) w.reveal(wallAt)
+        w.hole = if (wallAt >= 0) p!!.id else NONE
     }
 
     fun size(sw: Int, sh: Int) {
@@ -267,8 +278,11 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
 
     /** Grows out of [from]. */
     fun open(from: Rect?) {
-        hide()
-        cell = wall?.rectOf(wallAt) ?: from
+        this.from = from
+        // only the wall whose cell was touched: another one, or one of a hidden pane, must not move
+        wall = list.getOrNull(index)?.let { p -> from?.let { Walls.find(p, it) } }
+        hide(false)
+        cell = from
         door = scope.launch { animate(0f, 1f, animationSpec = spring(.9f, 330f, .0008f)) { v, _ -> grow = v }; grow = 1f }
     }
 
@@ -278,7 +292,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         leaving = true
         hide()
         bars = true
-        cell = wall?.rectOf(wallAt)
+        cell = if (wall != null) wall?.rectOf(wallAt) else from.takeIf { list.getOrNull(index)?.path == opened?.path }
         shut(v)
     }
 
@@ -455,8 +469,14 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         // 0 = undecided, 1 = pages, 2 = move the zoomed picture, 3 = drag down, 4 = drag up, 5 = two fingers
         var mode = 0
         val whole = zoom <= 1.01f
+        val film = whole && still && cur?.pic?.isVideo == true && cur?.broken == false
         while (true) {
-            val e = awaitPointerEvent()
+            val e = if (mode == 0 && film) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
+            if (e == null) {
+                playing = true
+                try { while (true) { val x = awaitPointerEvent(); x.changes.forEach { it.consume() }; if (x.changes.none { it.pressed }) break } } finally { playing = false }
+                return@awaitEachGesture
+            }
             val down = e.changes.count { it.pressed }
             if (down == 0) break
             val c = e.changes.firstOrNull { it.pressed } ?: break

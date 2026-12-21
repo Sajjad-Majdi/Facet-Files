@@ -97,7 +97,7 @@ internal object Acts {
 @Composable
 internal fun PickBar(sel: Selection<Long>, items: List<Pic>, go: Go) {
     var album by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(items) { sel.keep(items.mapTo(HashSet(items.size * 2)) { it.id }) }
+    LaunchedEffect(items) { if (sel.active) { val alive = withContext(Dispatchers.Default) { items.mapTo(HashSet(items.size * 2)) { it.id } }; sel.keep(alive) } }
     fun chosen() = items.filter { it.id in sel }
     SelectionBar(
         sel,
@@ -138,7 +138,7 @@ internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, onDone: () -> 
             items(places, { it.key }) { a ->
                 Line(
                     a.name, Modifier.animateItem(), sub = Fmt.count(a.pics.size, "مورد", "item", "items"),
-                    end = { Thumb(a.pics.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE); Check(to == a.key) },
+                    end = { Thumb(a.covers.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE); Check(to == a.key) },
                 ) { to = if (to == a.key) null else a.key }
             }
         }

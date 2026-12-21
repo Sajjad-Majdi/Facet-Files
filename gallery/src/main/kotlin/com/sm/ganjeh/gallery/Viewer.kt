@@ -6,9 +6,14 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.view.Surface
+import android.view.TextureView
 import android.view.animation.AnimationUtils
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -29,7 +34,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -50,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -63,6 +71,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -159,10 +168,15 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                 val calm by remember { derivedStateOf { !stage.busy } }
                 val broken by remember { derivedStateOf { stage.tick >= 0 && stage.index >= 0 && stage.cur?.broken == true } }
                 AnimatedVisibility(calm && broken, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) { Empty(Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened")) }
-                AnimatedVisibility(calm && !broken && pic?.isVideo == true && !stage.scrubbing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
+                AnimatedVisibility(calm && !broken && pic?.isVideo == true && !stage.scrubbing && !stage.playing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
                     Glass { BigBtn(Ic.play, tr("پخش", "Play"), Modifier.padding(5.dp), 62.dp) { stage.onPlay() } }
                 }
-                val bars = calm && stage.bars
+                AnimatedVisibility(stage.playing, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
+                    val x = remember { pic }
+                    val at = remember { stage.place() }
+                    if (x != null && at != null) with(density) { Glimpse(x, Modifier.offset(at.left.toDp(), at.top.toDp()).size(at.width.toDp(), at.height.toDp())) }
+                }
+                val bars = calm && stage.bars && !stage.playing
                 AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 }) {
                     TopBar(pic, stage) { details = true }
                 }
@@ -182,6 +196,42 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
             edit?.let { x -> Editor(x, { edit = null }) { new, copy -> if (copy) stage.insert(new, stage.index) else stage.replace(x, new) } }
         }
     }
+}
+
+/** A film running without sound while it is held. */
+@Composable
+private fun Glimpse(pic: Pic, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val player = remember { MediaPlayer() }
+    var runs by remember { mutableStateOf(false) }
+    val seen by animateFloatAsState(if (runs) 1f else 0f, M.fade, label = "")
+    DisposableEffect(player) { onDispose { player.release() } }
+    AndroidView(
+        {
+            TextureView(ctx).apply {
+                isOpaque = false
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
+                        try {
+                            player.setSurface(Surface(t))
+                            player.setVolume(0f, 0f)
+                            player.isLooping = true
+                            pic.open().use { player.setDataSource(it.fileDescriptor) }
+                            player.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) runs = true; false }
+                            player.setOnErrorListener { _, a, b -> warn("glimpse $a $b"); true }
+                            player.setOnPreparedListener { it.start() }
+                            player.prepareAsync()
+                        } catch (e: Exception) { warn("glimpse", e) }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) = Unit
+                    override fun onSurfaceTextureDestroyed(t: SurfaceTexture) = true
+                    override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
+                }
+            }
+        },
+        modifier.graphicsLayer { alpha = seen },
+    )
 }
 
 /** Light icons in the system bars while the viewer is open; the bars leave together with ours. */

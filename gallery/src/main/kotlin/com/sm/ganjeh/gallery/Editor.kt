@@ -616,7 +616,7 @@ private fun LookTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Space
             Column(Modifier.tap(S.small, .05f, label = tr(x.fa, x.en)) { w.set(w.now.copy(look = i, strength = 1f)) }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
                 Spacer(
                     Modifier.size(58.dp, 64.dp).drawBehind {
-                        val r = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+                        val r = androidx.compose.ui.geometry.CornerRadius(S.small.toPx() * 1.2f)
                         if (on > 0f) drawRoundRect(p.accent, cornerRadius = r, style = Stroke(2.4.dp.toPx() * on))
                     }.padding((4 * on).coerceAtLeast(0f).dp).clip(S.shapeSmall).drawBehind {
                         val b = w.small

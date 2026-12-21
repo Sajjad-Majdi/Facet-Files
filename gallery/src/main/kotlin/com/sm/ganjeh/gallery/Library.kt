@@ -39,6 +39,9 @@ internal object Marks {
 /** [key]: a folder path, or one of the names in [Albums]. */
 internal class Album(val key: String, val name: String, val pics: List<Pic>, val hidden: Boolean = false, val pinned: Boolean = false) {
     val isDir get() = key.startsWith("/")
+
+    /** The newest ones that have a picture (a film without a length is a broken one). */
+    val covers: List<Pic> = pics.asSequence().filter { it.dur != 0 }.take(5).toList().ifEmpty { pics.take(1) }
     override fun equals(other: Any?) = other is Album && other.key == key && other.name == name && other.pics == pics && other.hidden == hidden && other.pinned == pinned
     override fun hashCode() = key.hashCode()
 }

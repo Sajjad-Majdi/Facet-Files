@@ -142,23 +142,19 @@ fun PhotoWall(
         val s = m[1].measure(all)
         val v = m[2].measure(all)
         layout(c.maxWidth, c.maxHeight) {
-            h.placeWithLayer(0, 0) { translationY = state.headTop() }
+            h.placeWithLayer(0, 0) { state.tick; state.placeHead(this) }
             v.place(0, 0)
             s.place(0, 0)
         }
     }
 }
 
-/** The walls that are alive, the last one is in front. The viewer flies out of it and back into it. */
+/** The walls that are alive. The viewer flies out of one and back into it. */
 internal object Walls {
     val list = ArrayList<WallState>()
 
-    /** The wall in front that shows [pic], and its index there. */
-    fun find(pic: Pic): Pair<WallState, Int>? {
-        if (pic.id == 0L) return null
-        for (w in list.asReversed()) { val i = w.indexOf(pic); if (i >= 0) return w to i }
-        return null
-    }
+    /** The wall that shows [pic] exactly at [place]. */
+    fun find(pic: Pic, place: Rect): WallState? = if (pic.id == 0L) null else list.find { val i = it.indexOf(pic); i >= 0 && it.rectOf(i) == place }
 }
 
 private suspend fun PointerInputScope.touch(

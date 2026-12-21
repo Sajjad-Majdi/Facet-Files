@@ -18,6 +18,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
 import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Scroller
@@ -184,13 +186,22 @@ class WallState internal constructor(level: Int, private var startId: Long, priv
     internal fun scrollOf(l: WallLayout): Double =
         if (!grabbed) y else l.scrollFor(grabItem, grabPart, grabY).coerceIn(min, max(l))
 
-    /** Top edge of what stands above the first picture. */
-    internal fun headTop(): Float {
-        val p = plan ?: return topPad.toFloat()
+    /** What stands above the first picture belongs to a level: it moves and grows with it, and changes over in the middle of a pinch. */
+    internal fun placeHead(g: GraphicsLayerScope) {
+        val p = plan
+        if (p == null) { g.translationY = topPad.toFloat(); return }
         val a = z.toInt().coerceIn(0, Zoom.LAST)
-        val ya = scrollOf(p.levels[a])
-        val yy = if (!grabbed || a == Zoom.LAST) ya else ya + (scrollOf(p.levels[a + 1]) - ya) * (z - a)
-        return (-yy - headH).toFloat().coerceAtLeast(-headH - 1f)
+        val f = if (grabbed && a < Zoom.LAST) z - a else 0f
+        val b = if (f > .5f) a + 1 else a
+        val y = (-scrollOf(p.levels[b]) - headH).toFloat().coerceAtLeast(-headH - 1f)
+        if (f == 0f) { g.translationY = y; return }
+        val s = Zoom.grow(a, b - a - f)
+        g.transformOrigin = TransformOrigin(0f, 0f)
+        g.scaleX = s
+        g.scaleY = s
+        g.translationX = grabX * (1 - s)
+        g.translationY = grabY + (y - grabY) * s
+        g.alpha = abs(2 * f - 1)
     }
 
     // ---- pinch ----

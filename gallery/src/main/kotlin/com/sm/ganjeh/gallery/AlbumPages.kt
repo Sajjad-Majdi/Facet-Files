@@ -121,7 +121,7 @@ private fun Card(a: Album, wide: Boolean, modifier: Modifier, onMenu: (Rect) -> 
     val p = C
     val at = remember { arrayOf(Rect.Zero) }
     Column(modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }.tap(S.card, .03f, onLong = { onMenu(at[0]) }, onClick = onClick)) {
-        Cover(a.pics, wide, Modifier.fillMaxWidth().aspectRatio(if (wide) 2.1f else 1f))
+        Cover(a.covers, wide, Modifier.fillMaxWidth().aspectRatio(if (wide) 2.1f else 1f))
         Row(Modifier.padding(start = 3.dp, end = 3.dp, top = 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Txt(a.name, Modifier.weight(1f, false), T.strong, middle = true)
             if (a.pinned) Glyph(Ic.pin, size = 13.dp, color = p.accent)

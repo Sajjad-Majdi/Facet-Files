@@ -47,6 +47,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val heart = Ic.heart.path.asAndroidPath()
     private val broken = Ic.image.path.asAndroidPath()
+    private val film = Ic.video.path.asAndroidPath()
     private val tick = Path().apply { moveTo(7f, 12.3f); lineTo(10.8f, 15.8f); lineTo(17.2f, 8.7f) }
 
     private var now = 0L
@@ -186,8 +187,8 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     // ---- between two levels ----
 
     /**
-     * Both levels grow around the fingers so that their cells always have the same size; the coming one (with more cells, so it fills the
-     * screen at any moment) blends over the leaving one. The picture under the fingers flies on top from its old place to the new one.
+     * Both levels grow around the fingers so that their cells always have the same size. The one with more cells fills the screen at any
+     * moment, so it lies below, and the other one fades over it. The picture under the fingers flies on top from one place to the other.
      */
     private fun between(c: Canvas, plan: Plan, a: Int, f: Float) {
         val la = plan.levels[a]
@@ -200,8 +201,8 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val last = maxOf(la.rows[la.rowAt(seen(s.viewH.toFloat(), sa) + ya) + 1], lb.rows[lb.rowAt(seen(s.viewH.toFloat(), sb) + yb) + 1]) - 1
         s.shots.keep(first, last)
         val held = s.held.takeIf { it in first..last } ?: -1
-        layer(c, plan, la, ya, sa, 1f - smooth((f - .5f) / .45f), held)
-        layer(c, plan, lb, yb, sb, smooth((f - .08f) / .72f), held)
+        layer(c, plan, lb, yb, sb, smooth(f / .14f), held)
+        layer(c, plan, la, ya, sa, 1f - smooth((f - .12f) / .6f), held)
         if (held >= 0) {
             val ra = la.rowOf(held)
             val rb = lb.rowOf(held)
@@ -270,7 +271,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
                 fill.color = if (tone != 0) tone else p.card.toArgb()
                 fill.alpha = (alpha * 255).toInt()
                 if (r < 1f) c.drawRect(0f, 0f, iw, ih, fill) else c.drawRoundRect(0f, 0f, iw, ih, r, r, fill)
-                if (q.none) icon(c, broken, iw / 2, ih / 2, side * .34f, p.faint, alpha)
+                if (q.none) icon(c, if (q.pic.isVideo) film else broken, iw / 2, ih / 2, side * .34f, p.faint, alpha)
             }
         } else q.below = null
         skin?.draw(c, iw, ih, r, alpha * fade)
