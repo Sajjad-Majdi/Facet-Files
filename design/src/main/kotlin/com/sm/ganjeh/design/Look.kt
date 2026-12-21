@@ -1,6 +1,8 @@
 package com.sm.ganjeh.design
 
 import android.app.Activity
+import android.content.res.Configuration
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
@@ -44,6 +46,10 @@ fun Look(pane: Int, content: @Composable () -> Unit) {
  * Sets up an activity window for [Look]: drawn behind the system bars, no veil under the buttons. Call before setContent.
  */
 fun androidx.activity.ComponentActivity.wideWindow() {
-    enableEdgeToEdge()
+    // our own theme decides, not the one of the phone (activity-compose asks again after every change of the configuration)
+    val style = SystemBarStyle.auto(0, 0) { r ->
+        when (Prefs.theme.value) { 1 -> false; 2 -> true; else -> r.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
+    }
+    enableEdgeToEdge(style, style)
     window.isNavigationBarContrastEnforced = false
 }
