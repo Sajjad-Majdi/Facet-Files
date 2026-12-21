@@ -15,7 +15,7 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         androidResources.localeFilters += listOf("fa", "en")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += "arm64-v8a" } // every phone with Android 11+ that matters is 64-bit
     }
     // The release key lives in android/ (never in git) and is never made again.
     val keyProps = Properties().apply {
@@ -54,7 +54,10 @@ android {
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildFeatures { compose = true; buildConfig = true }
-    packaging { resources.excludes += listOf("META-INF/**", "kotlin/**", "**.kotlin_builtins", "DebugProbesKt.bin") }
+    packaging {
+        dex.useLegacyPackaging = true // compressed: less than half of the size, no difference after the install
+        resources.excludes += listOf("META-INF/**", "kotlin/**", "**.kotlin_builtins", "DebugProbesKt.bin")
+    }
     lint { checkReleaseBuilds = false; abortOnError = false }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }
