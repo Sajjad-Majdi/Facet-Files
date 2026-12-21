@@ -152,7 +152,7 @@ object Subtitles {
                 if (to < 0) return null
                 val m = if (s.indexOf("line:", arrow) > 0) TOP.find(s, arrow) else null
                 val v = m?.groupValues?.get(1)?.toIntOrNull()
-                return Clock(from, to, v != null && (if (m!!.groupValues[2] == "%") v < 40 else v in 0..5))
+                return Clock(from, to, v != null && (if (m.groupValues[2] == "%") v < 40 else v in 0..5))
             }
 
             /** h:mm:ss,mmm with every usual mistake: spaces, a dot for the comma, a colon before the ms, no hours, few digits. */
