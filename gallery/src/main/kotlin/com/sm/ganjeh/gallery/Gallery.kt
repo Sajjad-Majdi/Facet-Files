@@ -22,13 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Kind
-import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.thumb
 import com.sm.ganjeh.design.Empty
@@ -170,10 +168,4 @@ private fun Memories(l: List<Memory>, go: Go) = AnimatedVisibility(l.isNotEmpty(
 internal fun Modifier.under() = drawWithContent {
     drawContent()
     drawRect(Brush.verticalGradient(.5f to Color.Transparent, 1f to Color.Black.copy(alpha = .62f)))
-}
-
-/** The photo viewer over everything of the window. Grows from [from] (root bounds) and calls [onClose] when it has left. */
-@Composable
-fun PhotoViewer(list: List<Pic>, index: Int, from: Rect?, onClose: () -> Unit) {
-    LaunchedEffect(Unit) { onClose() }
 }

@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,7 @@ import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Loading
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
+import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.MenuButton
 import com.sm.ganjeh.design.Page
@@ -185,7 +187,7 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
         a?.name ?: Albums.name(key), onBack = { stack.pop() },
         actions = {
             if (key.startsWith("/")) IconBtn(Ic.plus, tr("افزودن عکس", "Add photos")) { adding = true }
-            MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) }
+            AnimatedVisibility(!a?.pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } }
             if (a != null && a.isDir) MenuButton(Ic.more, tr("بیشتر", "More")) { albumMenu(a, go) { stack.pop() } }
         },
     ) { pad ->
@@ -230,7 +232,7 @@ internal fun TrashPage(active: Boolean, stack: Stack<String>) {
             Entry(tr("برگرداندن", "Restore"), Ic.restore) { FileOps.restore(chosen()).tell(); sel.clear() },
         )
     })
-    Page(tr("حذف‌شده‌ها", "Deleted"), onBack = { stack.pop() }, actions = { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } }) { pad ->
+    Page(tr("حذف‌شده‌ها", "Deleted"), onBack = { stack.pop() }, actions = { AnimatedVisibility(!pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } } }) { pad ->
         Climb(wall, stack, active)
         when {
             pics == null -> Box(Modifier.padding(pad)) { Late { Loading() } }

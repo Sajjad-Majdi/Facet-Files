@@ -54,7 +54,7 @@ internal enum class Only { ANY, PHOTOS, VIDEOS }
  * The page fills its window or [FullPage].
  */
 @Composable
-internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Unit, onOne: (Pic) -> Unit, buttons: @Composable (() -> List<Pic>) -> Unit = {}) {
+internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Unit, onOne: (Pic) -> Unit, modifier: Modifier = Modifier, buttons: @Composable (() -> List<Pic>) -> Unit = {}) {
     val lib by Albums.library.collectAsStateWithLifecycle()
     var album by rememberSaveable { mutableStateOf<String?>(null) }
     val l = lib
@@ -67,7 +67,7 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
     LaunchedEffect(Unit) { shell.bottom = if (many) 84.dp else 24.dp }
     Box(Modifier.fillMaxSize()) {
         Page(
-            title, onBack = onBack,
+            title, modifier, onBack = onBack,
             actions = {
                 MenuButton(Ic.album, tr("آلبوم", "Album")) {
                     listOf(Entry(tr("همه", "All"), Ic.image, album == null) { album = null }) + (l?.places.orEmpty()).map { a -> Entry(a.name, Ic.folder, album == a.key) { album = a.key } }

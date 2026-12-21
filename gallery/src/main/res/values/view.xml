@@ -1,0 +1,11 @@
+<resources>
+    <!-- the dark ground of the viewer, so that nothing flashes before the picture is there -->
+    <style name="GalleryView" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/gallery_view</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+    <color name="gallery_view">#061911</color>
+</resources>

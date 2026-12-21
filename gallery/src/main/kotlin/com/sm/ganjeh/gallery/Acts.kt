@@ -47,6 +47,7 @@ import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.say
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
@@ -56,21 +57,23 @@ import java.io.File
 
 /** What the gallery does with files. Everything goes through the file engine of the app. */
 internal object Acts {
-    fun trash(items: List<Pic>) = leave(items.map { it.path }) { FileOps.trash(it) }
+    /** [back] is called when the user takes it back. */
+    fun trash(items: List<Pic>, back: () -> Unit = {}) = leave(items.map { it.path }, back) { FileOps.trash(it) }
     fun move(paths: List<String>, dir: String) = leave(paths.filter { it.substringBeforeLast('/') != dir }) { FileOps.move(it, dir) }
     fun copy(paths: List<String>, dir: String) { FileOps.copy(paths, dir).tell() }
 
     /** Things that go away leave the walls at once. They come back by themselves after an undo or when it did not work. */
-    private fun leave(paths: List<String>, start: (List<String>) -> Op) {
+    private fun leave(paths: List<String>, back: () -> Unit = {}, start: (List<String>) -> Op) {
         if (paths.isEmpty()) return
         val set = paths.toSet()
         Albums.leaving.update { it + set }
         val op = start(paths).tell()
         Core.scope.launch(Io.disk) {
             op.await()
-            for (i in 0 until 20) {
+            for (i in 0 until 26) {
                 delay(300)
-                if (set.any { File(it).exists() } || Index.pics.value?.none { it.path in set } != false) break
+                if (set.any { File(it).exists() }) { withContext(Dispatchers.Main) { back() }; break }
+                if (i < 20 && Index.pics.value?.none { it.path in set } != false) Albums.leaving.update { it - set }
             }
             Albums.leaving.update { it - set }
         }
@@ -78,7 +81,7 @@ internal object Acts {
 
     fun favourite(items: List<Pic>, on: Boolean) {
         Core.scope.launch {
-            if (!Index.setFavourite(items, on)) withContext(kotlinx.coroutines.Dispatchers.Main) { Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
+            if (!Index.setFavourite(items, on)) withContext(Dispatchers.Main) { Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
         }
     }
 

@@ -330,7 +330,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val m = s.morph
         val v = s.morphed
         val moving = m != null && v < 1f
-        val held = s.topPad + 14 * dp
+        val held = s.topPad + 19 * dp
         val ink = if (level >= Level.MONTH) bigInk else dayInk
         var g = if (moving) l.groupAt(y - s.viewH) else l.groupAt((y + s.topPad).coerceAtLeast(0))
         while (g < l.groupCount) {

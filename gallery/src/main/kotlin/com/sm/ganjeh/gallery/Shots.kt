@@ -68,7 +68,7 @@ internal class Shot(@JvmField val pic: Pic) {
     /** 0..1: selected, favourite */
     @JvmField var mark = 0f
     @JvmField var heart = if (pic.fav) 1f else 0f
-    @JvmField val length: String? = if (pic.isVideo) Fmt.time(pic.dur.toLong()) else null
+    @JvmField val length: String? = if (pic.dur > 0) Fmt.time(pic.dur.toLong()) else null
     @JvmField var lengthW = -1f
 
     init {

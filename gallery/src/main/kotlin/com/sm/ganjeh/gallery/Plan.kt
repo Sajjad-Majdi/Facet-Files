@@ -64,7 +64,7 @@ internal class Plan private constructor(
             val wide = width / dp
             val head = if (dated) 42f else 0f
             val specs = arrayOf(
-                LevelSpec(0, px(3f), px(4f), px(head), 164 * dp),
+                LevelSpec(0, px(3f), px(4f), px(head), 150 * dp),
                 LevelSpec((wide / 130).roundToInt().coerceAtLeast(3), px(3f), px(4f), px(head)),
                 LevelSpec((wide / 78).roundToInt().coerceAtLeast(5), px(2f), px(4f), px(if (dated) 48f else 0f)),
                 LevelSpec((wide / 35.6f).roundToInt().coerceAtLeast(11), px(1f), px(4f), px(if (dated) 54f else 0f)),
