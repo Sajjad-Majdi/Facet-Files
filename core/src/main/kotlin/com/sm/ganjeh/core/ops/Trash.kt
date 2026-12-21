@@ -5,7 +5,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 
-/** One thing in the trash. [path] is where it lies now, [original] is where it came from. */
+/** One thing in the trash. [path] is where it lies now, [original] is where it came from, "" when that is not known. */
 data class TrashItem(
     val id: String,
     val name: String,
@@ -26,7 +26,12 @@ data class TrashItem(
 /** `<volume>/.ganjeh-trash/<id>/` holds the thing itself and a small record of where it came from. */
 internal object Trash {
     const val DIR = ".ganjeh-trash"
+
+    /** The folder for things whose old place is not known. */
+    const val FOUND = "Restored"
+    /** Everything of ours in a box starts with this. */
     const val INFO = ".ganjeh-info"
+    private const val SIZE = "$INFO.size"
 
     class Info(val original: String, val time: Long, val size: Long)
 
@@ -50,15 +55,13 @@ internal object Trash {
     }
 
     /** The path is kept relative to the volume: a card can come back under another mount point. */
-    fun write(fs: Fs, box: String, root: String, info: Info, file: String = INFO) {
+    fun write(fs: Fs, box: String, root: String, info: Info) {
         val rel = info.original.removePrefix(root).replace("\\", "\\\\").replace("\n", "\\n")
-        fs.create("$box/$file").use { it.write(ByteBuffer.wrap("1\n${info.time}\n${info.size}\n$rel\n".toByteArray())) }
+        fs.create("$box/$INFO").use { it.write(ByteBuffer.wrap("1\n${info.time}\n${info.size}\n$rel\n".toByteArray())) }
     }
 
-    private fun read(fs: Fs, box: String, root: String) = read(fs, box, root, INFO) ?: read(fs, box, root, "$INFO.new")
-
-    private fun read(fs: Fs, box: String, root: String, file: String): Info? = try {
-        val l = readText(fs, "$box/$file").split('\n')
+    private fun read(fs: Fs, box: String, root: String): Info? = try {
+        val l = readText(fs, "$box/$INFO").split('\n')
         Info(root + unescape(l[3]), l[1].toLong(), l[2].toLong()).takeIf { l[0] == "1" && l[3].startsWith('/') && l.size > 4 }
     } catch (_: IOException) { null } catch (_: RuntimeException) { null }
 
@@ -79,27 +82,33 @@ internal object Trash {
         String(b.array(), 0, b.position())
     }
 
-    fun item(fs: Fs, root: String, id: String): TrashItem? {
+    /** [from] = its old place, for one who knows it without the record. */
+    fun item(fs: Fs, root: String, id: String, from: String? = null): TrashItem? {
         val box = "${base(root)}/$id"
         val e = try { fs.list(box).firstOrNull { !it.name.startsWith(INFO) } } catch (_: IOException) { null } ?: return null
-        val info = read(fs, box, root) ?: Info("$root/${e.name}", timeOf(id), if (e.isDir) -1 else e.size)
-        return TrashItem(id, nameOf(info.original), e.path, info.original, e.isDir, info.size, info.time, root)
+        val info = read(fs, box, root) ?: Info(from ?: "", timeOf(id), if (e.isDir) -1 else e.size)
+        return TrashItem(id, nameOf(info.original).ifEmpty { e.name }, e.path, info.original, e.isDir, info.size, info.time, root)
     }
 
-    /** Folders get their size on the first look, so that putting them into the trash stays instant. */
+    /**
+     * Folders get their size on the first look, so that putting them into the trash stays instant. It goes into a file of its own:
+     * the record says where a thing came from, and it is never written twice, moved or taken away while the thing lies here.
+     */
     fun list(fs: Fs, roots: List<String>): List<TrashItem> = roots.flatMap { root ->
         val boxes = try { fs.list(base(root)) } catch (_: IOException) { emptyList() }
         boxes.mapNotNull { b ->
             val t = (if (b.isDir) item(fs, root, b.name) else null) ?: return@mapNotNull null
             if (t.size >= 0) return@mapNotNull t
+            val known = try { readText(fs, "${b.path}/$SIZE") } catch (_: IOException) { "" }
+            // the line end tells that it was written to its end
+            if (known.endsWith('\n')) known.trim().toLongOrNull()?.let { return@mapNotNull t.copy(size = it) }
             val size = size(fs, t.path)
-            try {
-                val tmp = "$INFO.new"
-                fs.stat("${b.path}/$tmp")?.let { fs.delete(it.path) }
-                write(fs, b.path, root, Info(t.original, t.trashed, size), tmp)
-                fs.stat("${b.path}/$INFO")?.let { fs.delete(it.path) }
-                fs.rename("${b.path}/$tmp", "${b.path}/$INFO")
-            } catch (_: IOException) { }
+            synchronized(this) {
+                try {
+                    if (known.isNotEmpty()) fs.delete("${b.path}/$SIZE")
+                    if (fs.stat(t.path) != null) fs.create("${b.path}/$SIZE").use { it.write(ByteBuffer.wrap("$size\n".toByteArray())) }
+                } catch (_: IOException) { } // somebody else was quicker, or the thing is on its way back
+            }
             t.copy(size = size)
         }
     }.sortedByDescending { it.trashed }

@@ -479,6 +479,56 @@ class FileOpsTest {
         r.failed(ops.restore(listOf("../d")), Reason.Missing)
     }
 
+    /** The list gives folders their size on its first look. A restore that ran meanwhile once put them into the root of the volume. */
+    @Test fun listingNeverTouchesTheRecord() {
+        r.file("$a/d/e/x.txt")
+        r.done(ops.trash(listOf("$a/d/e")))
+        val touched = java.util.Collections.synchronizedList(ArrayList<String>())
+        r.fs.hook = { what, p -> if (what in setOf("delete", "rename", "create") && nameOf(p) == Trash.INFO) touched += "$what $p" }
+        assertEquals(100L, r.trash().single().size)
+        assertEquals(100L, r.trash().single().size)
+        assertEquals(emptyList<String>(), touched)
+    }
+
+    @Test fun restoreWhileOthersList() {
+        val stop = java.util.concurrent.atomic.AtomicBoolean()
+        val lists = List(3) { Thread { while (!stop.get()) r.trash() }.apply { start() } }
+        try {
+            for (i in 1..150) {
+                r.file("$a/d/e$i/in/x.txt"); r.file("$a/d/e$i/y.txt")
+                val op = ops.trash(listOf("$a/d/e$i"))
+                r.done(op)
+                if (i % 2 == 0) r.done(op.undo()!!) else r.done(ops.restore(listOf(r.trash().single().id)))
+                assertEquals("round $i", listOf("d"), r.names(a))
+                assertEquals("round $i", listOf("in", "y.txt"), r.names("$a/d/e$i"))
+            }
+        } finally { stop.set(true); lists.forEach { it.join() } }
+        r.intact()
+        assertEquals(0, r.trash().size)
+    }
+
+    @Test fun withoutARecordItGoesToANamedFolder() {
+        val x = r.file("$a/d/x.txt")
+        r.done(ops.trash(listOf(x)))
+        val t = r.trash().single()
+        assertTrue(File(t.path.substringBeforeLast('/'), Trash.INFO).delete())
+        assertEquals("", r.trash().single().original)
+        assertEquals(listOf("$a/${Trash.FOUND}/x.txt"), r.done(ops.restore(listOf(t.id))).summary.results)
+        r.same("$a/${Trash.FOUND}/x.txt", x)
+        r.intact()
+    }
+
+    @Test fun undoKnowsThePlaceWithoutARecord() {
+        val x = r.file("$a/d/x.txt")
+        val op = ops.trash(listOf(x))
+        r.done(op)
+        val box = r.trash().single().path.substringBeforeLast('/')
+        assertTrue(File(box, Trash.INFO).delete())
+        r.done(op.undo()!!)
+        r.same(x, x)
+        r.intact()
+    }
+
     @Test fun trashInTrashDeletesForGood() {
         r.file("$a/d/x.txt"); r.file("$a/d/y.txt"); r.file("$a/keep.txt")
         r.done(ops.trash(listOf("$a/d")))
@@ -500,7 +550,7 @@ class FileOpsTest {
         assertEquals(6, r.trash().size)
         val old = File("$a/.ganjeh-trash/${(System.currentTimeMillis() - 3 * TrashItem.DAY).toString(36)}-1").also { it.mkdirs() }
         File(old, "ancient.txt").writeText("x")
-        assertEquals("$a/ancient.txt", r.trash().last().original) // no record: it goes to the top of the volume
+        assertEquals("" to "ancient.txt", r.trash().last().let { it.original to it.name }) // no record
         r.done(runBlocking { ops.cleanTrash(2)!! })
         assertFalse(old.exists())
         r.done(ops.deleteFromTrash(listOf(r.trash()[0].id)))

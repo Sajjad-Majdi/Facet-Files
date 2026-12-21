@@ -1,0 +1,141 @@
+package com.sm.ganjeh.files
+
+import com.sm.ganjeh.core.ops.Reason
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import com.sm.ganjeh.core.ops.Entry as Disk
+
+class LogicTest {
+    private fun f(name: String, size: Long = 1, at: Long = 0) = Disk("/x/$name", name, false, size, at)
+    private fun d(name: String, at: Long = 0) = Disk("/x/$name", name, true, 0, at)
+    private fun sort(w: Way, vararg e: Disk) = e.toList().shuffled(java.util.Random(3)).sortedWith(order(w)).map { it.name }
+
+    @Test fun foldersComeFirstInEveryOrder() {
+        val all = arrayOf(f("b.txt", 5, 3), d("z", 1), f("a10.txt", 7, 1), f("a2.txt", 7, 2), d("a", 9))
+        assertEquals(listOf("a", "z", "a2.txt", "a10.txt", "b.txt"), sort(Way(By.NAME), *all))
+        assertEquals(listOf("z", "a", "b.txt", "a10.txt", "a2.txt"), sort(Way(By.NAME, true), *all))
+        assertEquals(listOf("a", "z", "b.txt", "a2.txt", "a10.txt"), sort(Way(By.DATE, true), *all))
+        assertEquals(listOf("a", "z", "a2.txt", "a10.txt", "b.txt"), sort(Way(By.SIZE, true), *all))
+    }
+
+    @Test fun typeOrderKeepsKindsAndEndingsTogether() {
+        val l = sort(Way(By.TYPE), f("b.pdf"), f("c.png"), f("a.jpg"), f("z.jpg"), f("d.mp3"), d("k"))
+        assertEquals(listOf("k", "a.jpg", "z.jpg", "c.png", "d.mp3", "b.pdf"), l)
+    }
+
+    @Test fun wayIsSavedAndBadOnesAreRefused() {
+        val w = Way(By.SIZE, true, 2)
+        assertEquals(w, Way.load(w.save()))
+        assertNull(Way.load(null)); assertNull(Way.load("")); assertNull(Way.load("9 0 0")); assertNull(Way.load("1 0 7")); assertNull(Way.load("x"))
+    }
+
+    @Test fun crumbsAreTheFoldersAbove() {
+        val c = crumbs("/storage/emulated/0/DCIM/Camera/Old", "/storage/emulated/0", "Phone")
+        assertEquals(listOf("Phone", "DCIM", "Camera"), c.map { it.name })
+        assertEquals(listOf("/storage/emulated/0", "/storage/emulated/0/DCIM", "/storage/emulated/0/DCIM/Camera"), c.map { it.path })
+        assertTrue(crumbs("/storage/emulated/0", "/storage/emulated/0", "Phone").isEmpty())
+        assertEquals(listOf("Phone"), crumbs("/storage/emulated/0/DCIM", "/storage/emulated/0", "Phone").map { it.name })
+        assertTrue(crumbs("/storage/emulated/01/x", "/storage/emulated/0", "Phone").isEmpty())
+    }
+
+    @Test fun patternNumbersKeepTheirWidthAndDigits() {
+        val l = List(3) { f("old$it.jpg") }
+        assertEquals(listOf("Trip 009.jpg", "Trip 010.jpg", "Trip 011.jpg"), Batch.byPattern("Trip {009}", l) { "" })
+        assertEquals(listOf("\u06F1\u06F0.jpg", "\u06F1\u06F1.jpg", "\u06F1\u06F2.jpg"), Batch.byPattern("{\u06F1\u06F0}", l) { "" })
+    }
+
+    @Test fun patternTokensInBothLanguages() {
+        val l = listOf(f("a.b.tar", at = 5), d("dir.x", at = 6))
+        assertEquals(listOf("a.b-5.tar", "dir.x-6"), Batch.byPattern("{name}-{date}", l) { "$it" })
+        assertEquals(listOf("a.b 1.tar", "dir.x 2"), Batch.byPattern("{\u0646\u0627\u0645} {1}", l) { "" })
+        assertEquals(listOf("\$1 {q}{}.tar", "\$1 {q}{}"), Batch.byPattern("\$1 {q}{}", l) { "" })
+        assertEquals(listOf("", ""), Batch.byPattern("  ", l) { "" })
+    }
+
+    @Test fun replaceTouchesOnlyTheName() {
+        assertEquals(listOf("my_photo.JPG", "x.jpg"), Batch.byReplace("jpg", "photo", listOf(f("my_JPG.JPG"), f("x.jpg"))))
+        assertEquals(listOf("a.txt"), Batch.byReplace("", "zzz", listOf(f("a.txt"))))
+    }
+
+    @Test fun batchFindsTakenAndBadNames() {
+        assertEquals(
+            listOf(null, Reason.NameTaken, Reason.NameTaken, Reason.BadName),
+            Batch.problems(listOf("a.txt", "A.TXT", "there.txt", "a/b"), setOf("there.txt"), false),
+        )
+        assertEquals(listOf(Reason.BadName), Batch.problems(listOf("a:b"), emptySet(), true))
+        assertEquals(listOf(null), Batch.problems(listOf("a:b"), emptySet(), false))
+    }
+
+    @Test fun treemapFillsTheAreaWithoutOverlap() {
+        val s = longArrayOf(600, 600, 400, 300, 200, 200, 100)
+        val r = squarify(s, 10f, 20f, 600f, 400f)
+        val k = 600.0 * 400 / s.sum()
+        for (i in s.indices) {
+            val w = r[i * 4 + 2] - r[i * 4]
+            val h = r[i * 4 + 3] - r[i * 4 + 1]
+            assertEquals(s[i] * k, (w * h).toDouble(), 2.0)
+            assertTrue(r[i * 4] >= 9.99f && r[i * 4 + 1] >= 19.99f && r[i * 4 + 2] <= 610.01f && r[i * 4 + 3] <= 420.01f)
+            assertTrue("block $i is a stripe: $w x $h", maxOf(w / h, h / w) < 4)
+            for (j in 0 until i) {
+                val ow = minOf(r[i * 4 + 2], r[j * 4 + 2]) - maxOf(r[i * 4], r[j * 4])
+                val oh = minOf(r[i * 4 + 3], r[j * 4 + 3]) - maxOf(r[i * 4 + 1], r[j * 4 + 1])
+                assertTrue("$i and $j overlap", ow < .01f || oh < .01f)
+            }
+        }
+    }
+
+    @Test fun treemapTakesStrangeInput() {
+        assertEquals(0, squarify(LongArray(0), 0f, 0f, 10f, 10f).size)
+        assertTrue(squarify(longArrayOf(0, 0), 0f, 0f, 10f, 10f).all { it == 0f })
+        assertTrue(squarify(longArrayOf(5, 0, 0), 0f, 0f, 10f, 10f).none { it.isNaN() || it < 0 || it > 10.01f })
+        assertTrue(squarify(longArrayOf(Long.MAX_VALUE / 4, 1), 0f, 0f, 10f, 10f).none { it.isNaN() || it < 0 || it > 10.01f })
+        assertTrue(squarify(longArrayOf(5, 2), 0f, 0f, 0f, 10f).none { it.isNaN() })
+    }
+
+    @Test fun piecesCoverTheTextAndEndAtLines() {
+        val t = (1..500).joinToString("\n") { "line $it with some words" }
+        val p = pieces(t)
+        assertEquals(0, p[0]); assertEquals(t.length, p.last())
+        for (i in 1 until p.size - 1) { assertTrue(p[i] > p[i - 1]); assertEquals('\n', t[p[i] - 1]) }
+        assertArrayEquals(intArrayOf(0, 0), pieces(""))
+        assertArrayEquals(intArrayOf(0, 1), pieces("\n"))
+    }
+
+    @Test fun piecesCutEndlessLines() {
+        val p = pieces("word ".repeat(2000))
+        assertTrue(p.size > 5)
+        for (i in 1 until p.size) assertTrue(p[i] - p[i - 1] <= 2000)
+        val solid = pieces("x".repeat(10_000))
+        assertEquals(10_000, solid.last())
+        for (i in 1 until solid.size) assertTrue(solid[i] - solid[i - 1] in 1..2000)
+        val faces = "\uD83D\uDE00".repeat(3000)
+        for (i in pieces(faces)) assertTrue(i == faces.length || !faces[i].isLowSurrogate())
+    }
+
+    @Test fun findsPersianWordsHoweverTheyAreWritten() {
+        val t = "\u0643\u062A\u0627\u0628\u200C\u0647\u0627\u064A \u0645\u0646\n  \u06A9\u062A\u0627\u0628 Book book"
+        val f = Finding(t)
+        val k = f.all("\u06A9\u062A\u0627\u0628")
+        assertEquals(4, k.size)
+        assertEquals("\u0643\u062A\u0627\u0628", t.substring(k[0], k[1]))
+        assertEquals("\u06A9\u062A\u0627\u0628", t.substring(k[2], k[3]))
+        assertEquals(4, f.all("BOOK").size)
+        assertEquals(0, f.all("  ").size)
+        assertEquals(2, f.all("\u0645\u0646 \u06A9\u062A\u0627\u0628").size)
+    }
+
+    @Test fun pieceOfAnOffset() {
+        val s = intArrayOf(0, 10, 20, 30)
+        assertEquals(0, pieceOf(s, 0)); assertEquals(0, pieceOf(s, 9)); assertEquals(1, pieceOf(s, 10)); assertEquals(2, pieceOf(s, 30))
+    }
+
+    @Test fun closedFolders() {
+        val r = "/storage/emulated/0"
+        assertTrue(isClosed("$r/Android/data", r)); assertTrue(isClosed("$r/Android/obb/com.x", r)); assertTrue(isClosed("$r/android/DATA", r))
+        assertFalse(isClosed("$r/Android", r)); assertFalse(isClosed("$r/Android/media", r)); assertFalse(isClosed("$r/Android/database", r))
+    }
+}
