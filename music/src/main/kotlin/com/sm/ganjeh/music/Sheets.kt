@@ -59,12 +59,10 @@ import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.Buttons
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Chip
-import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Rolling
-import com.sm.ganjeh.design.S
 import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.Slide
 import com.sm.ganjeh.design.SwapIcon

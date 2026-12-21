@@ -58,7 +58,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
@@ -97,7 +96,6 @@ import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -228,7 +226,7 @@ private fun Stage(
                 val spot = remember { Spot() }
                 IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot)) { acts.menu(spot.rect) { acts.song(now.song, player = true) } }
             }
-            Covers(now, start, part, turn, place, words, onWords)
+            Covers(now, part, turn, place, words, onWords)
             Names(now, acts, fade)
             Box(fade.graphicsLayer { alpha = smooth(.3f, 1f, turn()) }) { if (words || turn() > 0f) LyricsView(lyrics, now, Modifier.fillMaxSize()) }
             Column(fade) {
@@ -300,7 +298,7 @@ private fun disc(r: Rect): Rect {
 
 /** The covers of the queue side by side; the finger moves them, the song follows. */
 @Composable
-private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, place: State<Rect>, words: Boolean, onWords: (Boolean) -> Unit) {
+private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<Rect>, words: Boolean, onWords: (Boolean) -> Unit) {
     val queue by Music.queue.collectAsStateWithLifecycle()
     val pager = rememberPagerState(now.index.coerceAtLeast(0)) { queue.size.coerceAtLeast(1) }
     var byHand by remember { mutableStateOf(false) }

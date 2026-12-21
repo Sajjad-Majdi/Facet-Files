@@ -122,7 +122,6 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
                                 if (currentEvent.changes.all { !it.pressed } && dur > 0) { val f = (d.position.x / size.width).coerceIn(0f, 1f); pos = (f * dur).toLong(); Music.seek(pos) }
                                 return@awaitEachGesture
                             }
-                            at = if (dur > 0) (pos.toFloat() / dur).coerceIn(0f, 1f) else 0f
                             // the finger takes the place under it, then moves it
                             at = (s.position.x / size.width).coerceIn(0f, 1f)
                             anchor = at
@@ -132,7 +131,7 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
                             var x = s.position.x
                             val ok = drag(s.id) { c ->
                                 val r = Sums.rate(-c.position.y / density)
-                                if (r != rate) { rate = r; anchor = at; buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
+                                if (r != rate) { if (rate >= 1f) anchor = at; rate = r; buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
                                 at = (at + (c.position.x - x) / size.width * r).coerceIn(0f, 1f)
                                 if (r >= 1f) anchor = at
                                 x = c.position.x
@@ -150,7 +149,7 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
                         val g = grow.value
                         val z = zoom
                         // where the present place stands on screen: it stays under the thumb while the picture is large
-                        val here = if (z > 1.001f) anchor + (f - anchor) * (1f / z) .coerceIn(0f, 1f) else f
+                        val here = if (z > 1.001f) anchor + (f - anchor) * (1f / z).coerceIn(0f, 1f) else f
                         val bars = shaped(wave, n)
                         val low = 3.dp.toPx()
                         val tall = size.height - 6.dp.toPx()
