@@ -120,13 +120,13 @@ class Palette(
             val warm = (cos(Math.toRadians((hue - 85).toDouble())).toFloat()).coerceAtLeast(0f)
             return if (dark) Palette(
                 hue, true, bg = t(.195f, .032f), card = t(.245f, .038f), raised = t(.29f, .044f), line = t(.36f, .045f),
-                text = t(.955f, .018f), dim = t(.76f, .04f), faint = t(.57f, .042f), accent = t(.79f + .05f * warm, .145f), onAccent = t(.2f, .06f),
+                text = t(.955f, .018f), dim = t(.76f, .04f), faint = t(.61f, .042f), accent = t(.79f + .05f * warm, .145f), onAccent = t(.2f, .06f),
                 soft = t(.35f, .075f), onSoft = t(.92f, .055f), glass = t(.25f, .045f).copy(alpha = .66f), edge = t(.9f, .05f).copy(alpha = .16f),
                 glow = t(.62f, .16f).copy(alpha = .34f), danger = oklch(.74f, .15f, 25f), onDanger = oklch(.2f, .06f, 25f), scrim = t(.1f, .02f).copy(alpha = .62f),
             ) else Palette(
                 hue, false, bg = t(.955f, .02f), card = t(.978f, .012f), raised = t(.985f, .01f), line = t(.87f, .035f),
-                text = t(.25f, .045f), dim = t(.46f, .05f), faint = t(.62f, .045f), accent = t(.53f + .03f * warm, .145f), onAccent = t(.985f, .012f),
-                soft = t(.89f, .06f), onSoft = t(.33f, .085f), glass = t(.965f, .022f).copy(alpha = .7f), edge = t(1f, .0f).copy(alpha = .7f),
+                text = t(.25f, .045f), dim = t(.46f, .05f), faint = t(.56f, .05f), accent = t(.51f + .01f * warm, .14f), onAccent = t(.985f, .012f),
+                soft = t(.868f, .075f), onSoft = t(.31f, .085f), glass = t(.965f, .022f).copy(alpha = .7f), edge = t(1f, .0f).copy(alpha = .7f),
                 glow = t(.8f, .15f).copy(alpha = .42f), danger = oklch(.54f, .19f, 25f), onDanger = oklch(.985f, .01f, 25f), scrim = t(.3f, .04f).copy(alpha = .42f),
             )
         }
