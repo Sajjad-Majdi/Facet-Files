@@ -39,6 +39,8 @@ import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -149,8 +151,8 @@ fun Modifier.tap(
     val light = remember(color, radius, give) { LightFactory(color, radius, give) }
     val src = remember { MutableInteractionSource() }
     val buzz = LocalHapticFeedback.current
-    combinedClickable(
-        src, light, enabled, label, role, null,
+    (if (label != null) semantics { contentDescription = label } else this).combinedClickable(
+        src, light, enabled, null, role, null,
         onLong?.let { f -> { buzz.performHapticFeedback(HapticFeedbackType.LongPress); f() } }, onDouble, false, onClick,
     )
 }

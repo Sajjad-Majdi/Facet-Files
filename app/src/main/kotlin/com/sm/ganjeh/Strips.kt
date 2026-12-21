@@ -86,7 +86,7 @@ fun TrayStrip(pane: Int) {
     var last by remember { mutableStateOf(items) }
     if (items.isNotEmpty()) last = items
     var open by remember { mutableStateOf(false) }
-    val folder = LocalShell.current.folder.takeIf { pane == Pane.FILES }
+    val folder = LocalShell.current.folder.takeIf { pane == Pane.FILES || pane == Pane.GALLERY }
     Strip(items.isNotEmpty(), Modifier.tap(S.card, .015f) { open = true }) {
         Row(Modifier.padding(end = 4.dp)) {
             last.take(3).forEachIndexed { i, c ->
