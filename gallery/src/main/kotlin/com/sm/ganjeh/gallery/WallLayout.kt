@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -189,4 +190,7 @@ internal object Zoom {
     }
 
     val end = step.sum()
+
+    /** How much larger the cells of level [a] + 1 are drawn when the pinch stands [t] levels away from them. */
+    fun grow(a: Int, t: Float): Float = exp(step[a] * t)
 }

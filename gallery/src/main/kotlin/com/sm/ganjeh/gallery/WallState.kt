@@ -200,6 +200,9 @@ class WallState internal constructor(level: Int, private var startId: Long, priv
     /** the fingers have left, the level finds its place by itself */
     private var freeing = false
     private var grabItem = 0
+
+    /** the picture under the fingers */
+    internal val held get() = grabItem
     private var grabPart = 0f
     internal var grabX = 0f
         private set

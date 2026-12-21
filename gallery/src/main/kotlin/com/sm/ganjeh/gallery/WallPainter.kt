@@ -94,12 +94,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
             cells(c, plan, a, y)
             dates(c, plan, a, y, 1f)
         } else {
-            val la = plan.levels[a]
-            val lb = plan.levels[a + 1]
-            val ya = floor(s.scrollOf(la)).toInt()
-            val yb = floor(s.scrollOf(lb)).toInt()
-            between(c, plan, la, lb, ya, yb, f)
-            if (f < .4f) dates(c, plan, a, ya, 1f - f / .4f) else if (f > .6f) dates(c, plan, a + 1, yb, (f - .6f) / .4f)
+            between(c, plan, a, f)
         }
         if (give != 1f) c.restore()
         if (busy && !looping) {
@@ -190,24 +185,57 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
 
     // ---- between two levels ----
 
-    private fun between(c: Canvas, plan: Plan, la: WallLayout, lb: WallLayout, ya: Int, yb: Int, f: Float) {
-        val h = s.viewH
-        val first = min(la.rows[la.rowAt(ya)], lb.rows[lb.rowAt(yb)])
-        val last = maxOf(la.rows[la.rowAt(ya + h) + 1], lb.rows[lb.rowAt(yb + h) + 1]) - 1
+    /**
+     * Both levels grow around the fingers so that their cells always have the same size; the coming one (with more cells, so it fills the
+     * screen at any moment) blends over the leaving one. The picture under the fingers flies on top from its old place to the new one.
+     */
+    private fun between(c: Canvas, plan: Plan, a: Int, f: Float) {
+        val la = plan.levels[a]
+        val lb = plan.levels[a + 1]
+        val ya = floor(s.scrollOf(la)).toInt()
+        val yb = floor(s.scrollOf(lb)).toInt()
+        val sa = Zoom.grow(a, -f)
+        val sb = Zoom.grow(a, 1f - f)
+        val first = min(la.rows[la.rowAt(seen(0f, sa) + ya)], lb.rows[lb.rowAt(seen(0f, sb) + yb)])
+        val last = maxOf(la.rows[la.rowAt(seen(s.viewH.toFloat(), sa) + ya) + 1], lb.rows[lb.rowAt(seen(s.viewH.toFloat(), sb) + yb) + 1]) - 1
         s.shots.keep(first, last)
-        var ra = la.rowOf(first)
-        var rb = lb.rowOf(first)
-        for (i in first..last) {
-            while (la.rows[ra + 1] <= i) ra++
-            while (lb.rows[rb + 1] <= i) rb++
-            val y0 = (la.top[ra] - ya).toFloat()
-            val y1 = (lb.top[rb] - yb).toFloat()
-            val yy = y0 + (y1 - y0) * f
-            val hh = la.high[ra] + (lb.high[rb] - la.high[ra]) * f
-            if (yy > h || yy + hh < 0) continue
-            val x0 = la.x(i).toFloat()
-            cell(c, plan, i, x0 + (lb.x(i) - x0) * f, yy, la.w(i) + (lb.w(i) - la.w(i)) * f, hh, 1f)
-            s.shots.at(i, plan.items).want(Thumbs.S, s.shots)
+        val held = s.held.takeIf { it in first..last } ?: -1
+        layer(c, plan, la, ya, sa, 1f - smooth((f - .5f) / .45f), held)
+        layer(c, plan, lb, yb, sb, smooth((f - .08f) / .72f), held)
+        if (held >= 0) {
+            val ra = la.rowOf(held)
+            val rb = lb.rowOf(held)
+            val x0 = s.grabX + (la.x(held) - s.grabX) * sa
+            val y0 = s.grabY + (la.top[ra] - ya - s.grabY) * sa
+            val x1 = s.grabX + (lb.x(held) - s.grabX) * sb
+            val y1 = s.grabY + (lb.top[rb] - yb - s.grabY) * sb
+            val w0 = la.w(held) * sa
+            val h0 = la.high[ra] * sa
+            cell(c, plan, held, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, w0 + (lb.w(held) * sb - w0) * f, h0 + (lb.high[rb] * sb - h0) * f, 1f)
+        }
+        for (i in last downTo first) s.shots.at(i, plan.items).want(Thumbs.S, s.shots)
+        dates(c, plan, a, ya, 1f - smooth(f / .4f), sa)
+        dates(c, plan, a + 1, yb, smooth((f - .6f) / .4f), sb)
+    }
+
+    /** The place in an unscaled level that is seen at [y] of the screen. */
+    private fun seen(y: Float, scale: Float) = (s.grabY + (y - s.grabY) / scale).toInt()
+
+    private fun smooth(t: Float): Float { val v = t.coerceIn(0f, 1f); return v * v * (3 - 2 * v) }
+
+    private fun layer(c: Canvas, plan: Plan, l: WallLayout, y: Int, scale: Float, alpha: Float, skip: Int) {
+        if (alpha <= .004f) return
+        var r = l.rowAt(seen(0f, scale) + y)
+        val end = seen(s.viewH.toFloat(), scale) + y
+        while (r < l.rowCount && l.top[r] < end) {
+            val ty = s.grabY + (l.top[r] - y - s.grabY) * scale
+            val hh = l.high[r] * scale
+            for (i in l.rows[r] until l.rows[r + 1]) if (i != skip) {
+                val x = s.grabX + (l.x(i) - s.grabX) * scale
+                val w = l.w(i) * scale
+                if (x < s.viewW && x + w > 0) cell(c, plan, i, x, ty, w, hh, alpha)
+            }
+            r++
         }
     }
 
@@ -323,20 +351,22 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
 
     // ---- date lines ----
 
-    private fun dates(c: Canvas, plan: Plan, level: Int, y: Int, alpha: Float) {
+    /** [scale] = growth around the fingers during a pinch; the lines move with it, their letters keep their size. */
+    private fun dates(c: Canvas, plan: Plan, level: Int, y: Int, alpha: Float, scale: Float = 1f) {
         val l = plan.levels[level]
         pinGroup = -1
-        if (l.spec.head == 0 || l.groupCount == 0) return
+        if (l.spec.head == 0 || l.groupCount == 0 || alpha <= .004f) return
         val m = s.morph
         val v = s.morphed
         val moving = m != null && v < 1f
         val held = s.topPad + 19 * dp
         val ink = if (level >= Level.MONTH) bigInk else dayInk
-        var g = if (moving) l.groupAt(y - s.viewH) else l.groupAt((y + s.topPad).coerceAtLeast(0))
+        var g = if (moving) l.groupAt(y - s.viewH) else l.groupAt((y + (if (scale == 1f) s.topPad else seen(s.topPad.toFloat(), scale))).coerceAtLeast(0))
         while (g < l.groupCount) {
             var a = alpha
             var at = l.headTop(g) - y + l.spec.head * .56f
             var next = l.headTop(g + 1) - y + l.spec.head * .56f
+            if (scale != 1f) { at = s.grabY + (at - s.grabY) * scale; next = s.grabY + (next - s.grabY) * scale }
             if (moving) {
                 val o = m!!.from.levels[m.level]
                 val oy = floor(m.scroll).toInt()

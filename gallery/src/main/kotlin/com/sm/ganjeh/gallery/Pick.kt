@@ -69,7 +69,7 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
         Page(
             title, modifier, onBack = onBack,
             actions = {
-                MenuButton(Ic.album, tr("آلبوم", "Album")) {
+                MenuButton(Ic.folder, tr("آلبوم", "Album")) {
                     listOf(Entry(tr("همه", "All"), Ic.image, album == null) { album = null }) + (l?.places.orEmpty()).map { a -> Entry(a.name, Ic.folder, album == a.key) { album = a.key } }
                 }
                 MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) }
