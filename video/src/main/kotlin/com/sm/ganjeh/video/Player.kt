@@ -174,6 +174,7 @@ fun PlayerWindow(act: PlayerActivity) = CompositionLocalProvider(LocalLayoutDire
 @Composable
 internal fun Modifier.pane(shape: Shape = S.shapePill): Modifier { val p = C; return clip(shape).background(p.glass).border(1.dp, p.edge, shape) }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 private val safe @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
 
 @Composable
@@ -187,7 +188,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
     LaunchedEffect(desk.shown, desk.touched, cin.playing, desk.leaf, cin.scrub == null) {
         if (desk.shown && cin.playing && desk.leaf == null && cin.scrub == null) { delay(3600); desk.shown = false }
     }
-    LaunchedEffect(cin.ended, cin.wanted) { if (cin.ended || !cin.wanted) desk.shown = true }
+    LaunchedEffect(cin.ended, cin.wanted, cin.fault) { if (cin.ended || !cin.wanted || cin.fault != null) desk.shown = true }
     LaunchedEffect(desk.key, desk.touched) { if (desk.key) { delay(2600); desk.key = false } }
     LaunchedEffect(desk.shown, desk.locked, act.small) { act.bars(desk.shown && !desk.locked && !act.small) }
 
@@ -198,7 +199,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
     Box(Modifier.fillMaxSize().onSizeChanged { win = Size(it.width.toFloat(), it.height.toFloat()) }) {
         val density = LocalDensity.current
         var panel by remember { mutableFloatStateOf(0f) }
-        val up by animateFloatAsState(if (desk.shown && !desk.locked && !act.small) 1f else 0f, M.settle(), label = "")
+        val up by animateFloatAsState(if (desk.shown && !desk.locked && !act.small && cin.fault == null) 1f else 0f, M.settle(), label = "")
         val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
         val (ax, ay) = Frame.scale(cin.setup.mode, cin.setup.zoom, win.width, win.height, cin.aspect)
         val picture = Rect(Offset(((win.width - fw * ax) / 2).coerceAtLeast(0f), ((win.height - fh * ay) / 2).coerceAtLeast(0f)), Size(minOf(fw * ax, win.width), minOf(fh * ay, win.height)))
@@ -221,7 +222,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
                     fadeIn(M.slowFade) + slideInHorizontally(M.place) { it / 2 }, fadeOut(M.fade) + slideOutHorizontally(M.place) { it / 2 },
                 ) { Next(cin) }
                 AnimatedVisibility(
-                    desk.shown && !desk.locked, enter = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { it / 2 },
+                    desk.shown && !desk.locked && cin.fault == null, enter = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { it / 2 },
                 ) {
                     Panel(act, cin, desk, Modifier.onGloballyPositioned { panel = win.height - it.positionInRoot().y + with(density) { 4.dp.toPx() } })
                 }
@@ -529,8 +530,10 @@ private fun Leaping(leap: Leap?) {
         ) {
             Glyph(if (l.side < 0) Ic.rewind else Ic.forward, size = 30.dp, color = p.text)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // the word stands after the number in the direction of its language
+                if (Fmt.fa) Txt("ثانیه", Modifier.padding(end = 5.dp), T.strong)
                 Rolling(Fmt.num(l.n * 10), style = T.head)
-                Txt(tr(" ثانیه", " s"), style = T.strong)
+                if (!Fmt.fa) Txt("s", Modifier.padding(start = 4.dp), T.strong)
             }
         }
     }
@@ -589,7 +592,7 @@ private fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Row(
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         val n = cin.name
         SwapText(n.title, style = T.strong)
-        if (n.isEpisode) SwapText(partName(n) + if (n.episodeTitle.isNotEmpty()) " · " + n.episodeTitle else "", style = T.small, color = p.dim)
+        if (n.isEpisode) SwapText(partName(n) + if (n.episodeTitle.isNotEmpty()) "  •  " + n.episodeTitle else "", style = T.small, color = p.dim)
     }
     IconBtn(Ic.pip, tr("پنجره کوچک", "Small window"), color = p.text) { act.shrink() }
     IconBtn(Ic.headphones, tr("فقط صدا", "Sound only"), color = p.text) { act.listen() }
@@ -616,7 +619,7 @@ private fun Panel(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifi
             Rolling(Fmt.time(shown), Modifier.widthIn(min = 40.dp), T.small, p.text)
             SeekBar(cin, desk, shown, loaded, Modifier.weight(1f))
             Box(Modifier.tap(S.small, .06f, label = tr("زمان مانده یا کل", "Time left or total")) { left = !left }.widthIn(min = 40.dp).heightIn(min = 36.dp), Alignment.CenterEnd) {
-                if (left) Rolling(Fmt.time(shown - cin.dur), style = T.small, color = p.dim) else SwapText(Fmt.time(cin.dur), style = T.small, color = p.dim)
+                if (cin.dur > 0) { if (left) Rolling(Fmt.time(shown - cin.dur), style = T.small, color = p.dim) else SwapText(Fmt.time(cin.dur), style = T.small, color = p.dim) }
             }
         }
         Box(Modifier.fillMaxWidth()) {
@@ -662,8 +665,8 @@ private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: M
     var root by remember { mutableStateOf(Offset.Zero) }
     val grow by animateFloatAsState(if (held) 1f else 0f, M.touch(), label = "")
     val d = cin.dur.coerceAtLeast(1)
-    val part by animateFloatAsState((at.toFloat() / d).coerceIn(0f, 1f), if (held) snap() else M.settle(), label = "")
-    val full by animateFloatAsState((loaded.toFloat() / d).coerceIn(0f, 1f), M.settle(), label = "")
+    val part by animateFloatAsState(if (cin.dur <= 0) 0f else (at.toFloat() / d).coerceIn(0f, 1f), if (held) snap() else M.settle(), label = "")
+    val full by animateFloatAsState(if (cin.dur <= 0) 0f else (loaded.toFloat() / d).coerceIn(0f, 1f), M.settle(), label = "")
     Spacer(
         modifier.height(40.dp).onGloballyPositioned { root = it.positionInRoot() }
             .semantics {

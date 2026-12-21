@@ -110,7 +110,7 @@ class VideoLogicTest {
         assertEquals(1920f to 1080f, Frame.fit(2400f, 1080f, 16 / 9f))
         val (w, h) = Frame.fit(1080f, 2400f, 16 / 9f)
         assertEquals(1080f, w, .01f); assertEquals(607.5f, h, .01f)
-        assertEquals("unknown shape fills", 100f to 50f, Frame.fit(100f, 50f, 0f))
+        assertEquals("unknown shape counts as wide", Frame.fit(100f, 50f, 16 / 9f), Frame.fit(100f, 50f, 0f))
         assertEquals(1.25f, Frame.fill(2400f, 1080f, 16 / 9f), .001f)
         val (sx, sy) = Frame.scale(Frame.STRETCH, 1f, 2400f, 1080f, 16 / 9f)
         assertEquals(1.25f, sx, .001f); assertEquals(1f, sy, .001f)

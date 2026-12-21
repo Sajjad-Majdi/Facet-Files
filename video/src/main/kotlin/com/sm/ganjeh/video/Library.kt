@@ -211,10 +211,10 @@ private fun clipName(kind: Int) = when (kind) {
 /** A name people can read: the numbers of cameras and messengers become a date. */
 private fun label(p: Pic): String { val n = Shelves.name(p); return if (n.title.count { it.isDigit() } >= 6) Fmt.dateTime(p.time) else n.title }
 
-private fun name(f: Film): String = if (f.name.isEpisode) f.title + " · " + partName(f.name) else label(f.pic)
+private fun name(f: Film): String = if (f.name.isEpisode) f.title + "  •  " + partName(f.name) else label(f.pic)
 
-/** Second lines: the parts that say something, with dots between them. */
-private fun dots(vararg s: String) = s.filter { it.isNotEmpty() }.joinToString(" · ")
+/** Second lines: the parts that say something. The thick dot does not look like a Persian zero. */
+private fun dots(vararg s: String) = s.filter { it.isNotEmpty() }.joinToString("  •  ")
 private fun length(p: Pic) = if (p.dur > 0) Fmt.time(p.dur.toLong()) else ""
 
 // ---- the grid of all pages ----

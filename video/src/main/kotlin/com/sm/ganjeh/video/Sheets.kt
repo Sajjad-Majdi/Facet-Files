@@ -136,9 +136,9 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
     val extra = cin.setup.sub.takeIf { it.startsWith("f:") && cin.files.none { f -> "f:" + f.file.path == it } }
     val list = remember(cin.files, cin.texts, extra) {
         buildList {
-            for (f in cin.files) add(Choice("f:" + f.file.path, f.lang?.let(::langName)?.ifEmpty { null } ?: f.file.name.substringBeforeLast('.'), f.file.name))
-            if (extra != null) add(Choice(extra, extra.substringAfterLast('/').substringBeforeLast('.'), extra.substringAfterLast('/')))
-            for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, listOf(tr("درون فیلم", "Inside the film"), t.detail).filter { it.isNotEmpty() }.joinToString(" · ")))
+            for (f in cin.files) add(Choice("f:" + f.file.path, f.lang?.let(::langName)?.ifEmpty { null } ?: tr("کنار فیلم", "Beside the film"), f.file.name))
+            if (extra != null) add(Choice(extra, extra.substringAfterLast('/').substringBeforeLast('.'), extra.substringBeforeLast('/').substringAfterLast('/')))
+            for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, listOf(tr("درون فیلم", "Inside the film"), t.detail).filter { it.isNotEmpty() }.joinToString("  •  ")))
         }
     }
     Line(tr("بدون زیرنویس", "No subtitles"), icon = Ic.captionsOff, end = { Tick(cin.subNow.isEmpty()) }) { cin.sub("off") }
@@ -215,7 +215,7 @@ private fun Delay(ms: Int, onChange: (Int) -> Unit) = Column(Modifier.fillMaxWid
 @Composable
 private fun SubTime(cin: Cinema, desk: Desk) {
     Delay(cin.setup.subDelay, cin::subDelay)
-    AnimatedVisibility(cin.cues != null, enter = M.growIn, exit = M.growOut) {
+    AnimatedVisibility(cin.cues != null || cin.path != null && cin.subNow.startsWith("t:"), enter = M.growIn, exit = M.growOut) {
         Line(tr("جستجو و هم‌زمانی با متن", "Search and sync by text"), icon = Ic.search) { desk.leaf = Leaf.LINES }
     }
 }
@@ -224,8 +224,10 @@ private fun SubTime(cin: Cinema, desk: Desk) {
 @Composable
 private fun ColumnScope.LinesPage(cin: Cinema) {
     val p = C
-    val t = cin.cues
-    if (t == null) { Empty(Ic.captions, tr("این زیرنویس متن خواندنی ندارد", "This subtitle has no text to read")); return }
+    LaunchedEffect(cin.subNow) { if (cin.cues == null) cin.readInside() }
+    val t = cin.cues ?: cin.inside
+    if (t == null) { Loading(); return }
+    if (t.isEmpty) { Empty(Ic.captions, tr("این زیرنویس متن خواندنی ندارد", "This subtitle has no text to read")); return }
     val close = LocalClose.current
     var sync by remember { mutableStateOf(false) }
     val query = rememberTextFieldState()

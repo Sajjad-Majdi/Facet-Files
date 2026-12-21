@@ -16,9 +16,11 @@ object Frame {
     const val FREE = 3
     const val MAX = 6f
 
-    /** Size of a picture with [aspect] (width / height) that fits a window. */
-    fun fit(w: Float, h: Float, aspect: Float): Pair<Float, Float> =
-        if (w <= 0f || h <= 0f || aspect <= 0f) w to h else if (w / h > aspect) h * aspect to h else w to w / aspect
+    /** Size of a picture with [aspect] (width / height) that fits a window. A film that did not tell its shape yet counts as a wide one. */
+    fun fit(w: Float, h: Float, aspect: Float): Pair<Float, Float> {
+        val r = if (aspect > 0f) aspect else 16 / 9f
+        return if (w <= 0f || h <= 0f) w to h else if (w / h > r) h * r to h else w to w / r
+    }
 
     /** How much the fitted picture must grow to leave no black. */
     fun fill(w: Float, h: Float, aspect: Float): Float { val (a, b) = fit(w, h, aspect); return if (a <= 0f || b <= 0f) 1f else max(w / a, h / b) }

@@ -13,6 +13,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.Icon
@@ -29,6 +30,8 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,7 +58,6 @@ import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.tr
-import com.sm.ganjeh.design.wideWindow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -127,16 +129,15 @@ class PlayerActivity : ComponentActivity() {
     private var turned = false
 
     override fun onCreate(saved: Bundle?) {
+        TMP = android.os.SystemClock.elapsedRealtime()
         super.onCreate(saved)
         live?.get()?.finish()
         live = WeakReference(this)
-        wideWindow()
+        // always light signs on no ground, whatever the theme of the phone is
+        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        window.isNavigationBarContrastEnforced = false
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
-        WindowCompat.getInsetsController(window, window.decorView).run {
-            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            isAppearanceLightStatusBars = false
-            isAppearanceLightNavigationBars = false
-        }
+        WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         bars(false)
         landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         stage = Stage(this)
@@ -146,8 +147,9 @@ class PlayerActivity : ComponentActivity() {
         cinema.player.setVideoSurfaceView(stage.surface)
         if (!take(intent)) { finish(); return }
         setContentView(stage)
+        android.util.Log.i("TMPTIME", "player ${android.os.SystemClock.elapsedRealtime() - TMP}") // TMP
         stage.surface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(h: SurfaceHolder) { h.removeCallback(this); stage.post(::controls) }
+            override fun surfaceCreated(h: SurfaceHolder) { android.util.Log.i("TMPTIME", "surface ${android.os.SystemClock.elapsedRealtime() - TMP}"); h.removeCallback(this); stage.post(::controls) }
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
             override fun surfaceDestroyed(h: SurfaceHolder) = Unit
         })

@@ -3,6 +3,7 @@ package com.sm.ganjeh.video
 import android.content.Context
 import android.graphics.Typeface
 import android.media.AudioManager
+import android.media.MediaFormat
 import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Looper
@@ -21,6 +22,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
@@ -34,10 +36,12 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.ForwardingRenderer
+import androidx.media3.exoplayer.MediaExtractorCompat
 import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.text.CueDecoder
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Kind
@@ -59,15 +63,18 @@ import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Lang
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.Locale
 import kotlin.math.abs
 
@@ -175,6 +182,9 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     var dur by mutableLongStateOf(0)
         private set
 
+    /** [dur] comes from the player itself; before that it is what the library says */
+    private var known = false
+
     /** Changes with every jump, so that waiting loops look again. */
     var jumps by mutableIntStateOf(0)
         private set
@@ -215,6 +225,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     var live by mutableStateOf<List<Said>>(emptyList())
         private set
 
+    /** The whole text of the inside subtitle on screen, once somebody asked for it ([readInside]); empty = it has none. */
+    var inside by mutableStateOf<SubTrack?>(null)
+        private set
+    private var insideJob: Job? = null
+
     var repeat by mutableStateOf(false)
         private set
 
@@ -241,6 +256,9 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     init {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener { // TMP
+            override fun onRenderedFirstFrame(e: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, o: Any, t: Long) { android.util.Log.i("TMPTIME", "frame real ${t - TMP} told ${android.os.SystemClock.elapsedRealtime() - TMP}") } // TMP
+        }) // TMP
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(on: Boolean) {
                 playing = on
@@ -254,7 +272,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             override fun onPlaybackStateChanged(s: Int) {
                 waiting = s == Player.STATE_BUFFERING
                 ended = s == Player.STATE_ENDED
-                if (s == Player.STATE_READY) { fault = null; if (player.duration > 0 && dur != player.duration) { dur = player.duration; ready() } }
+                if (s == Player.STATE_READY) { fault = null; if (player.duration > 0 && (!known || dur != player.duration)) { known = true; dur = player.duration; ready() } }
                 if (s == Player.STATE_ENDED) finished()
                 onState()
             }
@@ -297,11 +315,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     }
 
     private fun load(u: String, carry: Setup?) {
-        opening?.cancel(); reading?.cancel(); reading2?.cancel(); frames?.close(); frames = null
+        opening?.cancel(); reading?.cancel(); reading2?.cancel(); insideJob?.cancel(); insideJob = null; inside = null; frames?.close(); frames = null
         loop?.cancel(); loop = null; offerAt?.cancel(); offerAt = null
         key = u
         path = if (u.startsWith("/")) u else null
-        a = -1; b = -1; dur = 0; offer = false; fault = null; ended = false; scrub = null
+        a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null
         audios = emptyList(); texts = emptyList(); files = emptyList(); filesReady = false; badFiles.clear()
         subNow = ""; sub2Now = ""; cues = null; cues2 = null; live = emptyList()
         neighbours()
@@ -312,7 +330,10 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         // the library already knows the shape: the window turns before the first frame
         aspect = 0f
         size = VideoSize.UNKNOWN
-        if (path != null) Index.pics.value?.find { it.isVideo && it.name == base && it.dir == dir }?.let { if (it.w > 0 && it.h > 0) { aspect = it.aspect; onShape(aspect) } }
+        if (path != null) Index.pics.value?.find { it.isVideo && it.name == base && it.dir == dir }?.let {
+            dur = it.dur.toLong()
+            if (it.w > 0 && it.h > 0) { aspect = it.aspect; onShape(aspect) }
+        }
 
         val w = Store.watched.value[u]
         setup = if (w != null && w.setup.isNotEmpty()) Setup.parse(w.setup) else carry ?: Setup()
@@ -521,7 +542,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
                 val number = Fmt.num(list.size + 1)
                 val main = langName(l).ifEmpty { label ?: if (sound) tr("صدای $number", "Audio $number") else tr("زیرنویس $number", "Subtitle $number") }
                 val channels = if (!sound) null else when (f.channelCount) { 1 -> tr("تک‌کاناله", "Mono"); 2 -> tr("استریو", "Stereo"); 6 -> tr("۵٫۱", "5.1"); 8 -> tr("۷٫۱", "7.1"); else -> null }
-                list.add(Track("t:$l#$n", main, l, listOfNotNull(label.takeIf { it != main }, channels).joinToString(" · "), g, i, g.isTrackSupported(i), g.isTrackSelected(i)))
+                list.add(Track("t:$l#$n", main, l, listOfNotNull(label.takeIf { it != main }, channels).joinToString("  •  "), g, i, g.isTrackSupported(i), g.isTrackSelected(i)))
             }
         }
         audios = au
@@ -566,7 +587,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         var two = if (setup.sub2.isEmpty() || one.isEmpty()) "" else resolve(setup.sub2) ?: ""
         // the player gives out one inside track at a time
         if (two == one || two.startsWith("t:") && one.startsWith("t:")) two = ""
-        if (one != subNow) { subNow = one; reading?.cancel(); reading = read(one) { cues = it } }
+        if (one != subNow) { subNow = one; insideJob?.cancel(); insideJob = null; inside = null; reading?.cancel(); reading = read(one) { cues = it } }
         if (two != sub2Now) { sub2Now = two; reading2?.cancel(); reading2 = read(two) { cues2 = it } }
         val t = texts.find { it.id == one || it.id == two }
         if (t == null) live = emptyList()
@@ -590,6 +611,48 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             } else set(t)
         }
     }
+
+    /** Collects the text of the inside subtitle for search and sync. The film must be read once from start to end, so this happens only when asked. */
+    fun readInside() {
+        val n = texts.indexOfFirst { it.id == subNow }
+        val u = path ?: return
+        if (n < 0 || insideJob != null) return
+        insideJob = scope.launch {
+            inside = withContext(Io.disk) {
+                val x = MediaExtractorCompat(c)
+                try {
+                    x.setDataSource(u)
+                    val t = (0 until x.trackCount).filter { x.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == MimeTypes.APPLICATION_MEDIA3_CUES }.getOrNull(n) ?: return@withContext SubTrack.EMPTY
+                    x.selectTrack(t)
+                    val decoder = CueDecoder()
+                    var b = ByteBuffer.allocate(1 shl 14)
+                    // the core reads plain subtitle text, with all its repairs
+                    val out = StringBuilder()
+                    while (x.sampleTime >= 0) {
+                        ensureActive()
+                        val size = x.sampleSize.toInt()
+                        if (size > b.capacity()) b = ByteBuffer.allocate(size * 2)
+                        b.clear()
+                        val got = x.readSampleData(b, 0)
+                        val q = decoder.decode(x.sampleTime, b.array(), b.arrayOffset(), got)
+                        val text = q.cues.mapNotNull { it.text?.toString()?.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+                        if (text.isNotEmpty()) out.append(stamp(q.startTimeUs)).append(" --> ").append(stamp(if (q.durationUs > 0) q.endTimeUs else q.startTimeUs + 3_000_000)).append('\n').append(text).append("\n\n")
+                        if (!x.advance()) break
+                    }
+                    Subtitles.parse("inside.srt", out.toString())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    warn("inside subtitle", e)
+                    SubTrack.EMPTY
+                } finally {
+                    x.release()
+                }
+            }
+        }
+    }
+
+    private fun stamp(us: Long): String { val ms = us / 1000; return "%02d:%02d:%02d,%03d".format(Locale.ROOT, ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000) }
 
     private fun said(q: Cue): Said? {
         val top = q.lineType == Cue.LINE_TYPE_FRACTION && q.line != Cue.DIMEN_UNSET && q.line < .4f
@@ -673,3 +736,5 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         const val SHORT = 60_000L
     }
 }
+
+var TMP = 0L
