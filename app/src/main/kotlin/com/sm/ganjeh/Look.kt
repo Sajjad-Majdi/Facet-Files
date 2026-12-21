@@ -1,0 +1,44 @@
+package com.sm.ganjeh
+
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sm.ganjeh.core.Prefs
+import com.sm.ganjeh.design.Palette
+import com.sm.ganjeh.design.Pane
+import com.sm.ganjeh.design.Tint
+import com.sm.ganjeh.design.oneHues
+
+@Composable
+fun isDark(): Boolean {
+    val t by Prefs.theme.flow.collectAsStateWithLifecycle()
+    return when (t) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+}
+
+/** The colours of a pane under the present settings. */
+@Composable
+fun panePalette(pane: Int, dark: Boolean = isDark()): Palette {
+    val one by Prefs.colour.flow.collectAsStateWithLifecycle()
+    val hue = if (one in oneHues.indices) oneHues[one] else Pane.hues[pane]
+    return remember(hue, dark) { Palette.of(hue, dark) }
+}
+
+/** Root of every window: layout never mirrored, colours of [pane], right icon colour in the system bars. */
+@Composable
+fun Look(pane: Int, content: @Composable () -> Unit) {
+    val dark = isDark()
+    val view = LocalView.current
+    LaunchedEffect(dark) {
+        (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Tint(panePalette(pane, dark), content) }
+}

@@ -1,0 +1,325 @@
+package com.sm.ganjeh.design
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.sm.ganjeh.core.Kind
+import com.sm.ganjeh.core.Music
+import com.sm.ganjeh.core.Now
+import com.sm.ganjeh.core.thumb
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val paneIcons = listOf(Ic.folder, Ic.image, Ic.music, Ic.video)
+fun paneName(i: Int) = when (i) {
+    Pane.FILES -> tr("فایل‌ها", "Files")
+    Pane.GALLERY -> tr("گالری", "Gallery")
+    Pane.MUSIC -> tr("موسیقی", "Music")
+    else -> tr("ویدیو", "Video")
+}
+
+fun paneIcon(i: Int) = paneIcons[i]
+
+/** Song progress 0..1, moving smoothly only while it plays and this is on screen. */
+@Composable
+fun rememberProgress(now: Now?): () -> Float {
+    var v by remember { mutableFloatStateOf(0f) }
+    fun read() { val d = Music.duration(); v = if (d > 0) (Music.position().toFloat() / d).coerceIn(0f, 1f) else 0f }
+    LaunchedEffect(now?.song, now?.playing) {
+        read()
+        while (now?.playing == true) { delay(250); read() }
+    }
+    return { v }
+}
+
+/**
+ * Everything that floats at the bottom: [strips] (tray, running copy, messages), the music strip or disc, the pane pill, search, and the
+ * selection bar that takes their place. [paneHues] = colour of each pane's icon.
+ */
+@Composable
+fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Origin) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, strips: @Composable () -> Unit = {}) {
+    val density = LocalDensity.current
+    val away by animateFloatAsState(if (shell.hidden > 0) 1f else 0f, M.settle(), label = "")
+    val p = C
+    Column(
+        modifier.fillMaxWidth()
+            // content goes dark behind the bars, so glass edges stay calm
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .8f), p.bg.copy(alpha = .96f))), alpha = 1f - away) }
+            .graphicsLayer { translationY = away * (size.height + 40) }
+            .navigationBarsPadding()
+            .onSizeChanged { shell.bottom = with(density) { it.height.toDp() } }
+            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+    ) {
+        strips()
+        val sel = shell.selection
+        AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
+            var last by remember { mutableStateOf(now) }
+            if (now != null) last = now
+            last?.let { MusicStrip(it, onDisc) }
+        }
+        AnimatedContent(
+            sel != null, Modifier.graphicsLayer {
+                val s = if (sel != null) 0f else shell.slim
+                scaleX = 1f - .13f * s; scaleY = scaleX; translationY = 7.dp.toPx() * s; transformOrigin = TransformOrigin(.5f, 1f)
+            },
+            { (fadeIn(M.slowFade) + scaleIn(M.move(), .85f)).togetherWith(fadeOut(M.fade) + scaleOut(M.move(), .9f)).using(SizeTransform(false) { _, _ -> M.size }) },
+            Alignment.BottomCenter, "",
+        ) { selecting ->
+            if (selecting) {
+                var ui by remember { mutableStateOf(shell.selection) }
+                shell.selection?.let { ui = it }
+                ui?.let { SelectBar(it) }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(
+                    now != null && pane != Pane.MUSIC, enter = expandHorizontally(M.size) + fadeIn(M.slowFade) + scaleIn(M.move(), .5f), exit = shrinkHorizontally(M.size) + fadeOut(M.fade) + scaleOut(M.move(), .5f),
+                ) {
+                    var last by remember { mutableStateOf(now) }
+                    if (now != null) last = now
+                    last?.let { Disc(it, onDisc) }
+                }
+                PanePill(shell, pane, onPane)
+                Spacer(Modifier.width(8.dp))
+                Glass(Modifier.size(56.dp)) { IconBtn(Ic.search, tr("جستجو", "Search"), Modifier.align(Alignment.Center), 23.dp, onClick = onSearch) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
+    val p = C
+    val four = com.sm.ganjeh.core.Prefs.colour.value < 0
+    val pick by rememberUpdatedState(onPane)
+    val cur by rememberUpdatedState(pane)
+    var finger by remember { mutableFloatStateOf(-1f) }
+    val x by animateFloatAsState(if (finger >= 0) finger else pane.toFloat(), M.move(), label = "")
+    val light by animateColorAsState(p.accent, M.color, label = "")
+    Glass {
+        Row(
+            Modifier.height(56.dp).padding(horizontal = 6.dp)
+                .pointerInput(Unit) {
+                    val cell = 56.dp.toPx()
+                    fun at(px: Float) = ((px - 6.dp.toPx()) / cell - .5f).coerceIn(0f, 3f)
+                    awaitEachGesture {
+                        val d = awaitFirstDown(false)
+                        val s = awaitHorizontalTouchSlopOrCancellation(d.id) { c, _ -> c.consume() } ?: return@awaitEachGesture
+                        finger = at(s.position.x)
+                        horizontalDrag(s.id) {
+                            it.consume()
+                            finger = at(it.position.x)
+                            val i = finger.roundToInt()
+                            if (i != cur) pick(i)
+                        }
+                        finger = -1f
+                    }
+                }
+                .drawBehind {
+                    val cell = 56.dp.toPx()
+                    val c = Offset(cell * (x + .5f), size.height / 2)
+                    // the light stretches while it travels
+                    val far = abs(x - x.roundToInt()) * 14.dp.toPx()
+                    val w = 48.dp.toPx() + far
+                    val h = 46.dp.toPx() - far * .3f
+                    drawRoundRect(light.copy(alpha = .2f), Offset(c.x - w / 2, c.y - h / 2), Size(w, h), CornerRadius(h / 2))
+                    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .34f), light.copy(alpha = 0f)), c, 34.dp.toPx()), 34.dp.toPx(), c)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (i in 0..3) {
+                val on by animateFloatAsState(if (i == pane) 1f else 0f, M.move(), label = "")
+                Box(
+                    Modifier.width(56.dp).height(56.dp).tap(S.pill, .1f, label = paneName(i), role = Role.Tab) { if (i == pane) shell.toTop++ else onPane(i) }.semantics { selected = i == pane },
+                    Alignment.Center,
+                ) {
+                    Glyph(paneIcons[i], Modifier.graphicsLayer { translationY = -7.dp.toPx() * on }, 23.dp, if (i == pane) p.accent else if (four) androidx.compose.ui.graphics.lerp(p.dim, p.tone(Pane.hues[i]), .6f) else p.dim, stroke = if (i == pane) 2.1f else 1.8f)
+                    Txt(paneName(i), Modifier.graphicsLayer { alpha = on.coerceIn(0f, 1f); translationY = 13.dp.toPx(); scaleX = .7f + .3f * on; scaleY = scaleX }, T.tiny, p.accent)
+                }
+            }
+        }
+    }
+}
+
+/** The cover of the playing song with its progress ring. Tap = big player; it can be thrown away to the left. */
+@Composable
+private fun Disc(now: Now, onDisc: (Origin) -> Unit) {
+    val p = C
+    val at = remember { Origin() }
+    val part = rememberProgress(now)
+    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway().origin(at)) {
+        Box(
+            Modifier.size(56.dp).tap(S.pill, .08f, label = now.song.title) { onDisc(at) }.drawWithContent {
+                drawContent()
+                val w = 2.6.dp.toPx()
+                val i = 3.dp.toPx() + w / 2
+                val z = Size(size.width - 2 * i, size.height - 2 * i)
+                drawArc(p.line, 0f, 360f, false, Offset(i, i), z, style = Stroke(w))
+                drawArc(p.accent, -90f, 360f * part(), false, Offset(i, i), z, style = Stroke(w, cap = StrokeCap.Round))
+            },
+            Alignment.Center,
+        ) {
+            val turn = spin(now.playing)
+            AnimatedContent(now.song, transitionSpec = { (fadeIn(M.slowFade) + scaleIn(M.move(), .6f)).togetherWith(fadeOut(M.fade)) }, label = "") {
+                Thumb(it.thumb(), Modifier.size(42.dp).graphicsLayer { rotationZ = turn() }, 42.dp, S.shapePill, Kind.AUDIO)
+            }
+        }
+    }
+}
+
+/** An angle that turns slowly while [on] and keeps its place when it stops. */
+@Composable
+fun spin(on: Boolean): () -> Float {
+    var a by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        var t = withFrameNanos { it }
+        while (true) { delay(33); withFrameNanos { a = (a + (it - t) / 1e9f * 30f) % 360f; t = it } }
+    }
+    return { a }
+}
+
+@Composable
+private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
+    val p = C
+    val at = remember { Origin() }
+    val part = rememberProgress(now)
+    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
+        Row(
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.drawBehind {
+                drawRect(p.accent.copy(alpha = .16f), size = Size(size.width * part(), size.height))
+            }.padding(start = 7.dp, end = 4.dp).height(56.dp),
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            val turn = spin(now.playing)
+            Thumb(now.song.thumb(), Modifier.size(42.dp).graphicsLayer { rotationZ = turn() }, 42.dp, S.shapePill, Kind.AUDIO)
+            Column(Modifier.weight(1f)) {
+                SwapText(now.song.title, style = T.strong)
+                if (now.song.artist.isNotEmpty()) SwapText(now.song.artist, style = T.small, color = p.dim)
+            }
+            IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
+            IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
+        }
+    }
+}
+
+/** Throwing it sideways stops the music. */
+@Composable
+private fun Modifier.flingAway(): Modifier {
+    val x = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    return this.offset { IntOffset(x.value.roundToInt(), 0) }.graphicsLayer { alpha = (1f - abs(x.value) / (size.width * 1.6f + 1)).coerceIn(0f, 1f) }.pointerInput(Unit) {
+        val far = 90.dp.toPx()
+        detectHorizontalDragGestures(
+            onDragEnd = {
+                scope.launch {
+                    if (abs(x.value) > far) { x.animateTo(if (x.value > 0) 1600f else -1600f, M.settle()); Music.stop(); x.snapTo(0f) } else x.animateTo(0f, M.move())
+                }
+            },
+            onDragCancel = { scope.launch { x.animateTo(0f, M.move()) } },
+        ) { c, d -> c.consume(); scope.launch { x.snapTo(x.value + d) } }
+    }
+}
+
+@Composable
+private fun SelectBar(ui: SelectionUi) {
+    val p = C
+    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        Row(Modifier.height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconBtn(Ic.close, tr("لغو انتخاب", "Cancel selection"), onClick = ui.onClose)
+            Rolling(com.sm.ganjeh.core.digits(ui.count), Modifier.padding(horizontal = 4.dp), T.head, p.accent)
+            Spacer(Modifier.weight(1f))
+            val more = ui.more()
+            if (more.isNotEmpty()) MenuButton(Ic.more, tr("بیشتر", "More"), entries = ui.more)
+            ui.main.forEachIndexed { i, e ->
+                if (i == ui.main.lastIndex) BigBtn(e.icon!!, e.text, Modifier.padding(start = 6.dp, end = 2.dp), 44.dp, false, onClick = e.onClick)
+                else IconBtn(e.icon!!, e.text, color = if (e.danger) p.danger else null, onClick = e.onClick)
+            }
+        }
+    }
+}
+
+/** A glass strip above the dock: tray, running copy, message. */
+@Composable
+fun Strip(visible: Boolean, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(
+    visible, enter = M.growIn + slideInVertically(M.place) { it / 2 } + scaleIn(M.move(), .9f), exit = M.growOut + slideOutVertically(M.place) { it / 2 },
+) {
+    Glass(modifier.widthIn(max = 420.dp).fillMaxWidth(), S.shapeCard) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content = content)
+    }
+}
+
+/** Shows [Toaster] messages. */
+@Composable
+fun ToastStrip() {
+    val m = Toaster.now
+    var last by remember { mutableStateOf(m) }
+    if (m != null) last = m
+    LaunchedEffect(m) { if (m != null) { delay(if (m.action != null) 6000 else 3200); Toaster.clear(m) } }
+    Strip(m != null) {
+        val x = last ?: return@Strip
+        SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text)
+        if (x.action != null) Btn(x.action, { x.onAction(); Toaster.clear(x) }, Modifier.height(42.dp), kind = BtnKind.SOFT)
+    }
+}
