@@ -14,6 +14,7 @@ import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.text.Repair
 import com.sm.ganjeh.design.Lang
 import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.music.MusicWidget
 
 class GanjehApp : Application() {
     override fun onCreate() {
@@ -22,6 +23,7 @@ class GanjehApp : Application() {
         language(resources.configuration)
         Index.repair = Repair::tag
         Store.start()
+        MusicWidget.watch()
         FileOps.start(this)
         FileOps.moved = Store::moved
         OpsService.install(this, R.drawable.ic_note) { t, arg ->

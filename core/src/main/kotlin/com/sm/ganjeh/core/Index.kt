@@ -105,7 +105,13 @@ object Index {
     @Volatile
     var repair: (String) -> String = { it }
 
-    private const val FORMAT = 3
+    /**
+     * Songs whose tags were read from the file itself: Android guesses the code page of old Persian tags and can turn them into other valid
+     * letters, which no repair can see. Each file is read once and its texts stay in the cache.
+     */
+    private val tagged = HashSet<Long>()
+
+    private const val FORMAT = 4
     private var version = ""
     private var gen = 0L
     private var started = false
@@ -166,12 +172,31 @@ object Index {
             sure = true
             version = v
             gen = g
+            readTags()
             write()
         } catch (e: Exception) {
             warn("index refresh", e)
             if (_pics.value == null) _pics.value = emptyList()
             if (_songs.value == null) _songs.value = emptyList()
         }
+    }
+
+    private fun odd(s: String) = s.any { it >= '\u0080' }
+
+    private fun readTags() {
+        val l = _songs.value ?: return
+        val new = HashMap<Long, Song>()
+        for (s in l) {
+            if (s.id in tagged || !s.name.endsWith(".mp3", true) || !odd(s.title) && !odd(s.artist) && !odd(s.album)) continue
+            val t = com.sm.ganjeh.core.text.Tags.read(File(s.path))
+            tagged.add(s.id)
+            val x = Song(
+                s.id, s.dir, s.name, t.title?.ifBlank { null } ?: s.title, t.artist ?: s.artist, t.album ?: s.album, t.albumArtist ?: s.albumArtist, t.genre ?: s.genre,
+                s.albumId, s.dur, s.track, s.year, s.added, s.modified, s.size, s.other,
+            )
+            if (x.title != s.title || x.artist != s.artist || x.album != s.album || x.albumArtist != s.albumArtist || x.genre != s.genre) new[s.id] = x
+        }
+        if (new.isNotEmpty()) _songs.value = l.map { new[it.id] ?: it }
     }
 
     /** SD cards keep their own generation counters: read everything when one is in. */
@@ -242,6 +267,7 @@ object Index {
         )
         val sel = if (more == null) SONG_SEL else "$SONG_SEL AND $more"
         val pool = HashMap<String, String>()
+        val known = if (tagged.isEmpty()) emptyMap() else _songs.value.orEmpty().filter { it.id in tagged }.associateBy { it.id }
         fun fix(s: String?): String = if (s.isNullOrEmpty() || s == "<unknown>") "" else pool.getOrPut(s) { repair(s).trim() }
         return query(cols, sel)?.use { c ->
             val out = ArrayList<Song>(c.count)
@@ -250,6 +276,14 @@ object Index {
                 val s = p.lastIndexOf('/')
                 val name = p.substring(s + 1)
                 val d = p.substring(0, s)
+                val k = known[c.getLong(0)]
+                if (k != null) {
+                    if (k.modified == c.getLong(12) * 1000 && k.size == c.getLong(13)) {
+                        out.add(Song(k.id, pool.getOrPut(d) { d }, name, k.title, k.artist, k.album, k.albumArtist, k.genre, c.getLong(7), c.getInt(8), c.getInt(9), c.getInt(10), k.added, k.modified, k.size, c.getInt(14) == 0))
+                        continue
+                    }
+                    tagged.remove(k.id)
+                }
                 out.add(
                     Song(
                         c.getLong(0), pool.getOrPut(d) { d }, name, fix(c.getString(2)).ifEmpty { name.substringBeforeLast('.') },
@@ -317,6 +351,7 @@ object Index {
                 )
             }
             _songs.value = s
+            repeat(i.readInt()) { tagged.add(i.readLong()) }
             version = v
             gen = g
         }
@@ -348,6 +383,9 @@ object Index {
                 o.writeInt(w(x.albumArtist)); o.writeInt(w(x.genre)); o.writeLong(x.albumId); o.writeInt(x.dur); o.writeInt(x.track); o.writeInt(x.year)
                 o.writeLong(x.added); o.writeLong(x.modified); o.writeLong(x.size); o.writeBoolean(x.other)
             }
+            val t = s.filter { it.id in tagged }
+            o.writeInt(t.size)
+            for (x in t) o.writeLong(x.id)
         }
         if (!tmp.renameTo(file)) warn("index cache not saved")
     }
