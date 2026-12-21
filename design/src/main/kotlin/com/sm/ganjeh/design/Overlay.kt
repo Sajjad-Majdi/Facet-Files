@@ -180,7 +180,7 @@ fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, ac
                     },
                 )
                 if (title != null) Row(Modifier.padding(start = 20.dp, end = 10.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(title, Modifier.weight(1f), T.head, lines = 2)
+                    Txt(title, Modifier.weight(1f), T.head, lines = 2, align = TextAlign.Left)
                     actions?.invoke()
                 }
                 Column(
