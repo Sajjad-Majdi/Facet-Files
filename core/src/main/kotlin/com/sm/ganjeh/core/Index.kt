@@ -109,6 +109,9 @@ object Index {
     private var version = ""
     private var gen = 0L
     private var started = false
+
+    /** the cache was compared with the phone in this process */
+    private var sure = false
     private var pending: Job? = null
     private val file by lazy { File(Core.app.noBackupFilesDir, "index.bin") }
     private val external: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -146,15 +149,21 @@ object Index {
             val g = MediaStore.getGeneration(c, MediaStore.VOLUME_EXTERNAL_PRIMARY)
             // an empty library is never trusted: right after access is given the phone may still answer with nothing
             val full = _pics.value.isNullOrEmpty() || v != version || removable()
-            if (!full && g == gen) return
+            if (!full && g == gen && sure) return
             if (full) {
                 _pics.value = queryPics(null).sortedPics()
                 _songs.value = querySongs(null).sortedSongs()
             } else {
                 val since = "${FileColumns.GENERATION_MODIFIED} > $gen"
-                merge(_pics.value!!, queryPics(since), ids(PIC_SEL), { it.id })?.let { _pics.value = it.sortedPics() }
-                merge(_songs.value!!, querySongs(since), ids(SONG_SEL), { it.id })?.let { _songs.value = it.sortedSongs() }
+                val p = ids(PIC_SEL)
+                merge(_pics.value!!, queryPics(since), p, { it.id })?.let { _pics.value = it.sortedPics() }
+                val s = ids(SONG_SEL)
+                merge(_songs.value!!, querySongs(since), s, { it.id })?.let { _songs.value = it.sortedSongs() }
+                // Files can become visible without a new number (they were still being written): then the changes alone are not enough.
+                if (_pics.value!!.size != p.size) _pics.value = queryPics(null).sortedPics()
+                if (_songs.value!!.size != s.size) _songs.value = querySongs(null).sortedSongs()
             }
+            sure = true
             version = v
             gen = g
             write()
