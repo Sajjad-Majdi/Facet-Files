@@ -70,6 +70,9 @@ object Shelves {
     @Synchronized
     fun name(p: Pic): CleanName = known.getOrPut(p.path) { VideoNames.clean(p.name, p.dir) }
 
+    /** The number of a camera or messenger instead of a name: a date says more. */
+    fun isNumber(title: String) = title.count { it.isDigit() } >= 6
+
     fun nameOf(path: String): CleanName = VideoNames.clean(path.substringAfterLast('/'), path.substringBeforeLast('/'))
 
     /** Builds the whole shelf. [all] = every photo and video, newest first. Slow for many files: call off the main thread. */

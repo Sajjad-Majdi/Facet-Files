@@ -210,7 +210,7 @@ private fun clipName(kind: Int) = when (kind) {
 }
 
 /** A name people can read: the numbers of cameras and messengers become a date. */
-private fun label(p: Pic): String { val n = Shelves.name(p); return if (n.title.count { it.isDigit() } >= 6) Fmt.dateTime(p.time) else n.title }
+private fun label(p: Pic): String { val n = Shelves.name(p); return if (Shelves.isNumber(n.title)) Fmt.dateTime(p.time) else n.title }
 
 private fun name(f: Film): String = if (f.name.isEpisode) f.title + "  •  " + partName(f.name) else label(f.pic)
 
@@ -548,7 +548,7 @@ private fun Heap(list: List<Pic>, modifier: Modifier, side: Dp, front: @Composab
 
 @Composable
 private fun LazyGridItemScope.ResumeRow(list: List<Resume>, room: Room) = LazyRow(
-    Modifier.animateItem().outside().height(184.dp), contentPadding = PaddingValues(horizontal = S.margin), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Modifier.animateItem().outside().padding(bottom = 6.dp), contentPadding = PaddingValues(horizontal = S.margin), horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
     items(list, { it.show?.key ?: it.film.path }) { r ->
         val f = r.film

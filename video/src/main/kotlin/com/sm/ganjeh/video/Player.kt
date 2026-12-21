@@ -357,6 +357,8 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
 
                         LEVEL -> if (inner) {
                             if (desk.subRect.inflate(14.dp.toPx()).contains(d.position)) {
+                                // from where it is seen: the bars may have lifted it
+                                desk.subAt = (film.bottom - desk.subRect.bottom - 6.dp.toPx()) / film.height
                                 drag(d.id) { c -> desk.subAt = (desk.subAt - c.positionChange().y / film.height).coerceIn(-(area.height - film.bottom) / film.height, .92f); c.consume() }
                                 VideoPrefs.subAt.value = desk.subAt
                             } else {

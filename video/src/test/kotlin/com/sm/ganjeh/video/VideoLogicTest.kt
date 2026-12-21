@@ -58,6 +58,12 @@ class VideoLogicTest {
         assertEquals(listOf("Alien", "Rocky 2", "Rocky 10"), s.films.map { it.title })
     }
 
+    @Test fun numbers_are_not_names() {
+        assertTrue(Shelves.isNumber("VID_20250101_101010"))
+        assertFalse(Shelves.isNumber("Blade Runner 2049"))
+        assertFalse(Shelves.isNumber("قهوه تلخ"))
+    }
+
     @Test fun empty_library() = assertTrue(Shelves.build(emptyList()).isEmpty)
 
     // ---- what to watch next ----

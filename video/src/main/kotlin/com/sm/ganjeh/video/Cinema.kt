@@ -357,7 +357,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             val real = path ?: if (u.startsWith("content:")) withContext(Io.disk) { fileOf(Uri.parse(u)) } else null
             path = real
             val file = real?.substringAfterLast('/') ?: if (u.startsWith("content:")) withContext(Io.disk) { nameOf(Uri.parse(u)) } ?: base else base
-            val n = withContext(Dispatchers.Default) { VideoNames.clean(file, real?.substringBeforeLast('/') ?: "") }
+            val n = withContext(Dispatchers.Default) { VideoNames.clean(file, real?.substringBeforeLast('/') ?: "") }.let { x ->
+                if (real == null || !Shelves.isNumber(x.title)) x else {
+                    val at = Index.pics.value?.find { it.name == file && it.dir == dir }?.time ?: withContext(Io.disk) { File(real).lastModified() }
+                    CleanName(Fmt.dateTime(at))
+                }
+            }
             if (n.title != name.title) player.replaceMediaItem(0, item(n.title))
             name = n
             if (real != null) {
