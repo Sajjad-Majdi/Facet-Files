@@ -35,14 +35,12 @@ import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Finder
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Io
-import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Playlist
 import com.sm.ganjeh.core.Song
 import com.sm.ganjeh.core.Store
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.text.SearchText
-import com.sm.ganjeh.core.thumb
 import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.BtnKind
@@ -66,7 +64,6 @@ import com.sm.ganjeh.design.SelectionBar
 import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
-import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.dragSelect
@@ -175,7 +172,7 @@ fun AlbumPage(key: String, active: Boolean, acts: Acts, onBack: () -> Unit, open
             head = { m ->
                 if (album != null) Column(m) {
                     Row(Modifier.padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                        Thumb(album.songs[0].thumb(), Modifier.grown().size(156.dp), 156.dp, S.shapeCard, Kind.AUDIO, Ic.album)
+                        BigCover(album.songs[0], 156.dp, Modifier.grown().size(156.dp))
                         Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
                             val artist = artistsOf(album.artist).firstOrNull()?.let { SearchText.norm(it) }?.takeIf { lib?.byArtist?.containsKey(it) == true }
                             if (album.artist.isNotEmpty()) Txt(

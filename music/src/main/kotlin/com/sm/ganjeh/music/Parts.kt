@@ -98,7 +98,7 @@ fun SongRow(
         if (number < 0) Box(contentAlignment = Alignment.Center) {
             Thumb(s.thumb(), Modifier.size(46.dp), 46.dp, S.shapeSmall, Kind.AUDIO)
             Pop(current) {
-                Box(Modifier.size(46.dp).clip(S.shapeSmall).background(p.scrim), Alignment.Center) { Dancing(playing, color = if (p.dark) p.accent else p.onAccent) }
+                Box(Modifier.size(46.dp).clip(S.shapeSmall).background(p.raised.copy(alpha = .8f)), Alignment.Center) { Dancing(playing) }
             }
         } else Box(Modifier.width(30.dp), Alignment.Center) {
             AnimatedContent(current, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.Center, label = "") {
@@ -141,7 +141,7 @@ fun AlbumTile(a: Album, side: Dp, modifier: Modifier = Modifier, sub: String = a
     val spot = remember { Spot() }
     Column(modifier.tap(S.card, .025f, onLong = { onLong(spot.rect) }) { onClick(spot.rect) }) {
         Box(contentAlignment = Alignment.BottomEnd) {
-            Thumb(a.songs[0].thumb(), Modifier.fillMaxWidth().aspectRatio(1f).spot(spot), side, S.shapeCard, Kind.AUDIO, Ic.album)
+            BigCover(a.songs[0], side, Modifier.fillMaxWidth().aspectRatio(1f).spot(spot))
             Pop(current, Modifier.padding(8.dp)) {
                 Box(Modifier.size(30.dp).background(C.accent, S.shapePill), Alignment.Center) { Dancing(Music.now.value?.playing == true, color = C.onAccent) }
             }

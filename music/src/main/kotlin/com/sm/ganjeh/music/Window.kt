@@ -1,17 +1,40 @@
 package com.sm.ganjeh.music
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Song
+import com.sm.ganjeh.core.Thumbs
+import com.sm.ganjeh.core.thumb
 import com.sm.ganjeh.design.C
+import com.sm.ganjeh.design.Ic
+import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.S
+import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.oklch
 import kotlin.math.PI
 import kotlin.math.cos
@@ -19,6 +42,25 @@ import kotlin.math.sin
 
 /** The colour of a song that has no cover: the same for all songs of an album. */
 fun hueOf(s: Song): Float = Math.floorMod(s.album.ifEmpty { s.artist.ifEmpty { s.title } }.hashCode() * 31 shr 4, 360).toFloat()
+
+/** A large cover. A song that has none gets its own [Window] instead of a grey box; [over] lies on a real cover only. */
+@Composable
+fun BigCover(s: Song, side: Dp, modifier: Modifier = Modifier, shape: Shape = S.shapeCard, over: @Composable () -> Unit = {}) {
+    val key = s.thumb()
+    val px = with(LocalDensity.current) { side.roundToPx() }
+    var none by remember(key) { mutableStateOf(Thumbs.hasNone(key)) }
+    if (!none) DisposableEffect(key, px) {
+        // the same wish as that of the thumb below: it is loaded once
+        val size = Thumbs.sizeFor(px)
+        val done: (Bitmap?) -> Unit = { if (it == null) none = true }
+        Thumbs.want(key, size, done)
+        onDispose { Thumbs.cancel(key, size, done) }
+    }
+    Box(modifier.clip(shape).background(C.card)) {
+        if (!none) { Thumb(key, Modifier.fillMaxSize(), side, shape, Kind.AUDIO, Ic.album); over() }
+        AnimatedVisibility(none, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) { Window(hueOf(s), Modifier.fillMaxSize()) }
+    }
+}
 
 /** The picture of a song without a cover: an orosi window, coloured glass in lead, one of its own for every hue. Drawn once. */
 @Composable

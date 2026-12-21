@@ -3,12 +3,8 @@ package com.sm.ganjeh.music
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -71,7 +67,6 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Eq
 import com.sm.ganjeh.core.Io
-import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Now
 import com.sm.ganjeh.core.Song
@@ -92,7 +87,6 @@ import com.sm.ganjeh.design.Palette
 import com.sm.ganjeh.design.S
 import com.sm.ganjeh.design.Shell
 import com.sm.ganjeh.design.T
-import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Tint
 import com.sm.ganjeh.design.ToastStrip
 import com.sm.ganjeh.design.backdrop
@@ -146,7 +140,7 @@ private fun Player(now: Now, from: Rect?, onClose: () -> Unit) {
     val done by rememberUpdatedState(onClose)
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) { if (!leaving) { leaving = true; scope.launch { open.animateTo(0f, M.settle()); done(); then() } } }
-    LaunchedEffect(Unit) { open.animateTo(1f, M.settle()) }
+    LaunchedEffect(Unit) { launch { Eq.look() }; open.animateTo(1f, M.settle()) }
     PredictiveBackHandler { flow ->
         try {
             flow.collect { if (!words.value) pull.snapTo(it.progress * .25f) }
@@ -319,8 +313,8 @@ private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, 
     }
     LaunchedEffect(pager) { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) byHand = true } }
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.collect { i ->
-            if (byHand && !pager.isScrollInProgress) { byHand = false; if (i != Music.now.value?.index) Music.jump(i, play = false) }
+        snapshotFlow { if (pager.isScrollInProgress) -1 else pager.currentPage }.collect { i ->
+            if (i >= 0 && byHand) { byHand = false; if (i != Music.now.value?.index) Music.jump(i, play = false) }
         }
     }
     val p = C
@@ -352,10 +346,7 @@ private fun Covers(now: Now, start: Rect, part: () -> Float, turn: () -> Float, 
                 Modifier.fillMaxSize().shadow(18.dp, S.shapeSheet, ambientColor = p.scrim, spotColor = p.scrim)
                     .tap(S.sheet, .02f, label = if (words) tr("نمایش جلد", "Show the cover") else tr("نمایش متن", "Show the lyrics")) { if (i == pager.currentPage) onWords(!words) },
             ) {
-                Thumb(s.thumb(), Modifier.fillMaxSize().background(p.card, S.shapeSheet), 330.dp, S.shapeSheet, Kind.AUDIO)
-                val none by produceState(Thumbs.hasNone(s.thumb()), s) { if (!value) value = withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L) }.getOrNull() == null } }
-                AnimatedVisibility(none, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) { Window(hueOf(s), Modifier.fillMaxSize().clip(S.shapeSheet)) }
-                if (i == pager.settledPage && !none) Sharp(s)
+                BigCover(s, 330.dp, Modifier.fillMaxSize(), S.shapeSheet) { if (i == pager.settledPage) Sharp(s) }
             }
         }
     }
