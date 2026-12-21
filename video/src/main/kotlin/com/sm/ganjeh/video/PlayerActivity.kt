@@ -1,0 +1,357 @@
+package com.sm.ganjeh.video
+
+import android.app.PendingIntent
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.Icon
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.MediaStore
+import android.provider.Settings
+import android.util.Rational
+import android.view.KeyEvent
+import android.view.PixelCopy
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
+import com.sm.ganjeh.core.Core
+import com.sm.ganjeh.core.Io
+import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.core.Music
+import com.sm.ganjeh.core.Out
+import com.sm.ganjeh.core.looseSong
+import com.sm.ganjeh.core.warn
+import com.sm.ganjeh.design.Ic
+import com.sm.ganjeh.design.Toaster
+import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.design.wideWindow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.lang.ref.WeakReference
+import kotlin.math.roundToInt
+import com.sm.ganjeh.design.Icon as LineIcon
+
+private const val FILM = "film"
+private const val NEXT = "next"
+
+/** The player for a path or link; [next] = the films after it, in order. */
+fun playerIntent(c: Context, uri: String, next: List<String> = emptyList()): Intent =
+    Intent(c, PlayerActivity::class.java).putExtra(FILM, uri).putStringArrayListExtra(NEXT, ArrayList(next.take(200)))
+
+/** Holds the picture: always the whole film in the middle; zoom and place are transforms on top, so nothing is laid out while fingers move. */
+class Stage(c: Context) : FrameLayout(c) {
+    val surface = SurfaceView(c)
+    var aspect = 0f
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
+    init { addView(surface) }
+
+    override fun onMeasure(w: Int, h: Int) {
+        super.onMeasure(w, h)
+        val (a, b) = Frame.fit(measuredWidth.toFloat(), measuredHeight.toFloat(), aspect)
+        surface.measure(MeasureSpec.makeMeasureSpec(a.roundToInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b.roundToInt(), MeasureSpec.EXACTLY))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val x = (r - l - surface.measuredWidth) / 2
+        val y = (b - t - surface.measuredHeight) / 2
+        surface.layout(x, y, x + surface.measuredWidth, y + surface.measuredHeight)
+    }
+
+    fun place(sx: Float, sy: Float, x: Float, y: Float) {
+        surface.scaleX = sx
+        surface.scaleY = sy
+        surface.translationX = x
+        surface.translationY = y
+    }
+}
+
+/** The film window. Player and surface come first; the controls are built when the surface is there. */
+@OptIn(UnstableApi::class)
+class PlayerActivity : ComponentActivity() {
+    lateinit var cinema: Cinema
+        private set
+    lateinit var stage: Stage
+        private set
+    private var session: MediaSession? = null
+
+    /** the small window of the system */
+    var small by mutableStateOf(false)
+        private set
+    var landscape by mutableStateOf(false)
+        private set
+
+    /** 0..1 */
+    var light by mutableFloatStateOf(.5f)
+        private set
+
+    /** counts volume key presses, so that the level shows */
+    var keyed by mutableIntStateOf(0)
+        private set
+
+    /** counts frame shots, for the flash */
+    var shots by mutableIntStateOf(0)
+        private set
+    private var turned = false
+
+    override fun onCreate(saved: Bundle?) {
+        super.onCreate(saved)
+        live?.get()?.finish()
+        live = WeakReference(this)
+        wideWindow()
+        window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        bars(false)
+        landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        stage = Stage(this)
+        cinema = Cinema(this, lifecycleScope)
+        cinema.onShape = ::shape
+        cinema.onState = ::state
+        cinema.player.setVideoSurfaceView(stage.surface)
+        if (!take(intent)) { finish(); return }
+        setContentView(stage)
+        stage.surface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { h.removeCallback(this); stage.post(::controls) }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
+            override fun surfaceDestroyed(h: SurfaceHolder) = Unit
+        })
+        session = runCatching { MediaSession.Builder(this, cinema.player).setId("film${System.nanoTime()}").build() }.onFailure { warn("film session", it) }.getOrNull()
+        ContextCompat.registerReceiver(this, commands, IntentFilter(COMMAND), ContextCompat.RECEIVER_NOT_EXPORTED)
+        light = systemLight()
+    }
+
+    private fun controls() {
+        if (isDestroyed || stage.childCount > 1) return
+        stage.addView(ComposeView(this).apply { setContent { PlayerWindow(this@PlayerActivity) } })
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        take(intent)
+    }
+
+    private fun take(i: Intent): Boolean {
+        val d = i.data
+        val u = i.getStringExtra(FILM) ?: if (d == null) return false else if (d.scheme == "file") d.path ?: return false else d.toString()
+        cinema.open(u, i.getStringArrayListExtra(NEXT) ?: emptyList())
+        return true
+    }
+
+    override fun onStart() { super.onStart(); cinema.hearVolume(); cinema.wake() }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) cinema.rest()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (live?.get() === this) live = null
+        if (session != null) runCatching { unregisterReceiver(commands) }
+        session?.release()
+        cinema.close()
+    }
+
+    override fun onConfigurationChanged(c: Configuration) {
+        super.onConfigurationChanged(c)
+        landscape = c.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+
+    override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
+        when (code) {
+            KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN -> { cinema.hearVolume(); cinema.loudStep(code == KeyEvent.KEYCODE_VOLUME_UP); keyed++ }
+            KeyEvent.KEYCODE_SPACE -> cinema.toggle()
+            KeyEvent.KEYCODE_DPAD_LEFT -> cinema.jump(-10_000)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> cinema.jump(10_000)
+            else -> return super.onKeyDown(code, e)
+        }
+        return true
+    }
+
+    /** The system must not show its own volume panel over the film. */
+    override fun onKeyUp(code: Int, e: KeyEvent) = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || super.onKeyUp(code, e)
+
+    // ---- the window ----
+
+    private fun state() {
+        stage.keepScreenOn = cinema.playing || cinema.waiting && cinema.wanted
+        pictureInPicture()
+    }
+
+    private fun shape(aspect: Float) {
+        stage.aspect = aspect
+        if (!turned) requestedOrientation = if (aspect >= 1f) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        pictureInPicture()
+    }
+
+    fun turn() {
+        turned = true
+        requestedOrientation = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    fun bars(show: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
+        if (show) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun systemLight(): Float {
+        val v = runCatching { Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128)
+        // some phones count to 2047 or 4095; the eye sees the square root
+        return kotlin.math.sqrt((v / (if (v > 2047) 4095f else if (v > 255) 2047f else 255f)).coerceIn(0f, 1f))
+    }
+
+    fun light(v: Float) {
+        light = v.coerceIn(0f, 1f)
+        window.attributes = window.attributes.apply { screenBrightness = (light * light).coerceAtLeast(.004f) }
+    }
+
+    // ---- the small window ----
+
+    private val commands = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.getIntExtra("do", 0)) { 0 -> cinema.toggle(); else -> cinema.jump(i.getIntExtra("do", 0) * 1000L) }
+        }
+    }
+
+    private fun action(icon: LineIcon, title: String, what: Int, filled: Boolean): RemoteAction {
+        val i = PendingIntent.getBroadcast(this, 100 + what, Intent(COMMAND).setPackage(packageName).putExtra("do", what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = -1; style = if (filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE; strokeWidth = 1.8f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        Canvas(b).run { scale(4f, 4f); drawPath(icon.path.asAndroidPath(), paint) }
+        return RemoteAction(Icon.createWithBitmap(b), title, title, i)
+    }
+
+    private fun smallWindow(): PictureInPictureParams {
+        val r = (if (cinema.aspect > 0f) cinema.aspect else 16 / 9f).coerceIn(.42f, 2.38f)
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).roundToInt(), 1000)).setActions(
+            listOf(
+                action(Ic.rewind, tr("۱۰ ثانیه عقب", "Back 10 seconds"), -10, false),
+                if (cinema.wanted) action(Ic.pause, tr("مکث", "Pause"), 0, true) else action(Ic.play, tr("پخش", "Play"), 0, true),
+                action(Ic.forward, tr("۱۰ ثانیه جلو", "Forward 10 seconds"), 10, false),
+            ),
+        )
+        val v = Rect()
+        if (stage.surface.getGlobalVisibleRect(v) && !v.isEmpty) b.setSourceRectHint(v)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(cinema.wanted && !cinema.ended && cinema.fault == null).setSeamlessResizeEnabled(true)
+        return b.build()
+    }
+
+    private fun pictureInPicture() { if (stage.isAttachedToWindow) runCatching { setPictureInPictureParams(smallWindow()) }.onFailure { warn("small window", it) } }
+
+    fun shrink() {
+        val ok = runCatching { enterPictureInPictureMode(smallWindow()) }.onFailure { warn("small window", it) }.getOrDefault(false)
+        if (!ok) Toaster.show(tr("پنجره کوچک در این گوشی خاموش است", "The small window is turned off on this phone"), danger = true)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && cinema.playing) runCatching { enterPictureInPictureMode(smallWindow()) }
+    }
+
+    override fun onPictureInPictureModeChanged(on: Boolean, c: Configuration) {
+        super.onPictureInPictureModeChanged(on, c)
+        small = on
+        // the small window was sent away
+        if (!on && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) finish()
+    }
+
+    // ---- actions ----
+
+    /** The sound goes on in the music disc, the window closes. */
+    fun listen() {
+        val at = cinema.pos
+        val s = looseSong(cinema.key, title(), dur = cinema.dur.toInt())
+        cinema.player.pause()
+        cinema.save()
+        Music.play(listOf(s), 0, at)
+        finish()
+    }
+
+    fun title() = cinema.name.let { if (it.isEpisode) it.title + tr("، ", ", ") + partName(it) else it.title }
+
+    fun shot() {
+        val v = cinema.size
+        if (v.width <= 0) return
+        val b = Bitmap.createBitmap((v.width * v.pixelWidthHeightRatio).roundToInt(), v.height, Bitmap.Config.ARGB_8888)
+        val name = (cinema.name.title.replace(Regex("[\\\\/:*?\"<>|\\n]"), " ").trim().take(80) + " " + cinema.pos / 1000).trim()
+        try {
+            PixelCopy.request(stage.surface, b, { r -> if (r == PixelCopy.SUCCESS) { shots++; keep(b, name) } else noShot(null) }, Core.main)
+        } catch (e: IllegalArgumentException) {
+            noShot(e)
+        }
+    }
+
+    private fun noShot(e: Throwable?) { warn("frame shot", e); Toaster.show(tr("قاب ذخیره نشد", "The frame was not saved"), danger = true) }
+
+    private fun keep(b: Bitmap, name: String) = lifecycleScope.launch {
+        val path = withContext(Io.disk) {
+            runCatching {
+                val v = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.jpg"); put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Ganjeh"); put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val u = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                contentResolver.openOutputStream(u)!!.use { check(b.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
+                contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                contentResolver.query(u, arrayOf("_data"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.onFailure { warn("frame shot", it) }.getOrNull()
+        }
+        if (path == null) noShot(null) else Toaster.show(tr("قاب در گالری ذخیره شد", "Frame saved to the gallery"), tr("فرستادن", "Share")) { Out.share(this@PlayerActivity, listOf(path)) }
+    }
+
+    fun share() { cinema.path?.let { if (!Out.share(this, listOf(it))) Toaster.show(tr("چیزی برای فرستادن نیست", "Nothing to share"), danger = true) } }
+
+    fun elsewhere() {
+        val k = cinema.path ?: cinema.key
+        val file = k.startsWith("/")
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(if (file) Out.uri(k) else Uri.parse(k), if (file) Kinds.mime(k.substringAfterLast('/')) else "video/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        cinema.player.pause()
+        runCatching { startActivity(Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, PlayerActivity::class.java)))) }
+            .onFailure { warn("open with", it); Toaster.show(tr("برنامه‌ای برای باز کردن آن نیست", "No app can open it"), danger = true) }
+    }
+
+    private companion object {
+        const val COMMAND = "com.sm.ganjeh.FILM"
+
+        /** the window that plays now, maybe small: a new film takes its place */
+        var live: WeakReference<PlayerActivity>? = null
+    }
+}
