@@ -52,9 +52,9 @@ object Fmt {
         while (u < units.size - 1 && v >= unit * 1000 - unit / 2) { unit *= 1000; u++ }
         var whole = (v + unit / 2) / unit
         var part = 0
-        if (u > 0 && whole < if (u >= 3) 100 else 10) {
+        if (u > 0) {
             val tenths = (v + unit / 20) / (unit / 10)
-            if (tenths < 100 || u >= 3) { whole = tenths / 10; part = (tenths % 10).toInt() }
+            if (tenths < if (u >= 3) 1000 else 100) { whole = tenths / 10; part = (tenths % 10).toInt() }
         }
         val b = StringBuilder(24)
         if (fa) b.append(RLI)
