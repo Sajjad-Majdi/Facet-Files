@@ -32,7 +32,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.dp
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Now
-import com.sm.ganjeh.core.digits
+import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.looseSong
 import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.design.*
@@ -111,7 +111,7 @@ private fun Parts(pane: Int, onPane: (Int) -> Unit, sel: Int, at: Int) {
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     IconBtn(Ic.minus, "-") { n -= 7 }
-                                    Rolling(digits(n), style = T.big)
+                                    Rolling(Fmt.num(n), style = T.big)
                                     IconBtn(Ic.plus, "+") { n += 7 }
                                     SwapText(if (on) tr("در حال پخش", "Playing") else tr("متوقف", "Paused"), color = p.dim)
                                 }
@@ -143,7 +143,7 @@ private fun Parts(pane: Int, onPane: (Int) -> Unit, sel: Int, at: Int) {
                             Line(r, Modifier.animateItem(), icon = Ic.folder, sub = tr("۱۲ مورد", "12 items"), end = { androidx.compose.animation.AnimatedVisibility(picks.active, enter = M.popIn, exit = M.popOut) { Check(r in picks) } }) { if (picks.active) picks.toggle(r) }
                         }
                     }
-                    FastScroll(rememberScroller(ls), pad.calculateTopPadding(), pad.calculateBottomPadding()) { digits(it) }
+                    FastScroll(rememberScroller(ls), pad.calculateTopPadding(), pad.calculateBottomPadding()) { Fmt.num(it) }
                 }
             }
             SelectionBar(picks, { listOf(Entry("tray", Ic.tray) {}, Entry("share", Ic.share) {}, Entry("trash", Ic.trash) {}) }, { listOf(Entry("rename", Ic.edit) {}) })

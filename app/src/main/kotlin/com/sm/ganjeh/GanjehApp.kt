@@ -6,7 +6,9 @@ import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.Store
 import com.sm.ganjeh.core.Thumbs
-import com.sm.ganjeh.core.persianDigits
+import com.sm.ganjeh.core.Index
+import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.core.text.Repair
 import com.sm.ganjeh.design.Lang
 
 class GanjehApp : Application() {
@@ -14,6 +16,7 @@ class GanjehApp : Application() {
         super.onCreate()
         Core.start(this)
         language(resources.configuration)
+        Index.repair = Repair::tag
         Store.start()
     }
 
@@ -31,7 +34,7 @@ class GanjehApp : Application() {
         /** Sets the language of the UI from the setting, else from the phone. */
         fun language(c: Configuration = Core.app.resources.configuration) {
             val fa = when (Prefs.lang.value) { "fa" -> true; "en" -> false; else -> c.locales[0].language == "fa" }
-            persianDigits = fa
+            Fmt.fa = fa
             Lang.fa = fa
         }
     }

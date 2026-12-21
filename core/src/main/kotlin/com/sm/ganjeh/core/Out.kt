@@ -8,16 +8,6 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
 
-/** Set by the app from the UI language; numbers follow it. */
-@Volatile
-var persianDigits = true
-
-/** A small whole number for the UI. */
-fun digits(n: Int): String {
-    val s = n.toString()
-    return if (persianDigits) String(CharArray(s.length) { val c = s[it]; if (c in '0'..'9') c + ('\u06F0' - '0') else c }) else s
-}
-
 /** Handing files to other apps. */
 object Out {
     fun uri(path: String): Uri = FileProvider.getUriForFile(Core.app, Core.app.packageName + ".out", File(path))

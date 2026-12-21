@@ -288,7 +288,7 @@ private fun SelectBar(ui: SelectionUi) {
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
         Row(Modifier.height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Ic.close, tr("لغو انتخاب", "Cancel selection"), onClick = ui.onClose)
-            Rolling(com.sm.ganjeh.core.digits(ui.count), Modifier.padding(horizontal = 4.dp), T.head, p.accent)
+            Rolling(com.sm.ganjeh.core.text.Fmt.num(ui.count), Modifier.padding(horizontal = 4.dp), T.head, p.accent)
             Spacer(Modifier.weight(1f))
             val more = ui.more()
             if (more.isNotEmpty()) MenuButton(Ic.more, tr("بیشتر", "More"), entries = ui.more)
