@@ -278,7 +278,10 @@ class PlayerActivity : ComponentActivity() {
     private fun pictureInPicture() { if (stage.isAttachedToWindow) runCatching { setPictureInPictureParams(smallWindow()) }.onFailure { warn("small window", it) } }
 
     fun shrink() {
+        // the controls leave first, so that they do not shrink with the film
+        small = true
         val ok = runCatching { enterPictureInPictureMode(smallWindow()) }.onFailure { warn("small window", it) }.getOrDefault(false)
+        small = ok
         if (!ok) Toaster.show(tr("پنجره کوچک در این گوشی خاموش است", "The small window is turned off on this phone"), danger = true)
     }
 
