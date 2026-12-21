@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -332,7 +333,7 @@ private fun Board(w: Work, cutting: Boolean) {
     val edge = remember(w.dark, w.frame.w, w.frame.h) { if (w.dark > 0f) vignette(w.dark, w.frame.w, w.frame.h) else null as Shader? }
     val now by rememberUpdatedState(cutting)
     Spacer(
-        Modifier.fillMaxSize()
+        Modifier.fillMaxSize().clipToBounds()
             .semantics { contentDescription = tr("عکس", "Photo") }
             .pointerInput(w) {
                 w.areaW = size.width - 44.dp.toPx()
@@ -508,7 +509,7 @@ private fun CutTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceE
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconBtn(Ic.flipH, tr("قرینه", "Mirror")) { w.flip() }
+        IconBtn(Ic.flipV, tr("قرینه", "Mirror")) { w.flip() }
         Dial(e.angle, Modifier.weight(1f), w::begin, { w.live(w.now.copy(angle = it)) }, w::end)
         IconBtn(Ic.rotateCw, tr("چرخش", "Turn")) { w.turn() }
     }

@@ -147,7 +147,7 @@ internal fun Details(pic: Pic, onClose: () -> Unit, onChange: (Pic) -> Unit) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { Toaster.show(tr("برنامه نقشه‌ای نصب نیست", "No map app is installed"), danger = true) }
             }
         }
-        if (!pic.isLink && !pic.isBinned) Line(pic.dir.replace("/storage/emulated/0", Albums.name("/storage/emulated/0")), icon = Ic.folder, lines = 3)
+        if (!pic.isLink && !pic.isBinned) Line(pic.dir.removePrefix("/storage/emulated/0/"), icon = Ic.folder, lines = 3)
     }
     if (dating) DateSheet(pic.time, { dating = false }) { t -> setDate(pic, t, onChange) }
 }

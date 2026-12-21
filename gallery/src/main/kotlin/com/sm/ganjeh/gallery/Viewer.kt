@@ -16,6 +16,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,7 +232,8 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     var name by remember { mutableStateOf<Pic?>(null) }
     var album by remember { mutableStateOf<Pic?>(null) }
     var ask by remember { mutableStateOf<Pic?>(null) }
-    Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth()) {
+    // a tap between the buttons is not a tap on the picture
+    Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
         Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (pic.isBinned) {
                 IconBtn(Ic.trash, tr("حذف همیشگی", "Delete forever"), color = p.danger) { ask = pic }
