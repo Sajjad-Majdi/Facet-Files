@@ -1,0 +1,329 @@
+package com.sm.ganjeh.files
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sm.ganjeh.core.Finder
+import com.sm.ganjeh.core.Io
+import com.sm.ganjeh.core.Prefs
+import com.sm.ganjeh.core.Sieve
+import com.sm.ganjeh.core.ops.FileOps
+import com.sm.ganjeh.core.ops.Names
+import com.sm.ganjeh.core.ops.OpError
+import com.sm.ganjeh.core.ops.Reason
+import com.sm.ganjeh.core.ops.TrashItem
+import com.sm.ganjeh.core.ops.Zip
+import com.sm.ganjeh.core.ops.Zips
+import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.core.warn
+import com.sm.ganjeh.design.Ask
+import com.sm.ganjeh.design.Btn
+import com.sm.ganjeh.design.BtnKind
+import com.sm.ganjeh.design.Buttons
+import com.sm.ganjeh.design.C
+import com.sm.ganjeh.design.Empty
+import com.sm.ganjeh.design.Entry
+import com.sm.ganjeh.design.FastScroll
+import com.sm.ganjeh.design.Ic
+import com.sm.ganjeh.design.Line
+import com.sm.ganjeh.design.LocalClose
+import com.sm.ganjeh.design.LocalOnScreen
+import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.Page
+import com.sm.ganjeh.design.S
+import com.sm.ganjeh.design.Selection
+import com.sm.ganjeh.design.SelectionBar
+import com.sm.ganjeh.design.Sheet
+import com.sm.ganjeh.design.SwapText
+import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.Thumb
+import com.sm.ganjeh.design.Toaster
+import com.sm.ganjeh.design.Txt
+import com.sm.ganjeh.design.dragSelect
+import com.sm.ganjeh.design.rememberScroller
+import com.sm.ganjeh.design.say
+import com.sm.ganjeh.design.tell
+import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import com.sm.ganjeh.core.ops.Entry as Disk
+
+/** Rows from many folders: the second line says where each one is. */
+@Composable
+fun FileRows(items: List<Item>, sel: Selection<String>, pad: PaddingValues, note: (Item) -> String, bubble: (Item) -> String, onOpen: (Item, Rect) -> Unit) {
+    val list = rememberLazyListState()
+    val scroller = rememberScroller(list)
+    val keys = remember(items) { items.map { it.path } }
+    LaunchedEffect(keys) { sel.keep(keys) }
+    TopTap(scroller, LocalDesk.current) { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, keys), list, pad) {
+            items(items, { it.path }) { x -> Cell(x, Modifier.animateItem(M.slowFade, M.place, M.fade), picking = sel.active, on = x.path in sel, note = note(x)) { if (sel.active) sel.toggle(x.path) else onOpen(x, it) } }
+        }
+        FastScroll(scroller, pad.calculateTopPadding(), pad.calculateBottomPadding()) { items.getOrNull(it)?.let(bubble) ?: "" }
+    }
+}
+
+/** The folder a file lies in, as people say it. */
+fun placeOf(path: String): String = parentOf(path).let { if (it == rootOf(it)) Volumes.title(it) else nameOf(it) }
+
+/** Crossfade between reading, empty and full. */
+@Composable
+fun <S> Swap(state: S, modifier: Modifier = Modifier, content: @Composable (S) -> Unit) =
+    AnimatedContent(state, modifier.fillMaxSize(), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { content(it) }
+
+/** All files of one type on one storage, the biggest first. */
+@Composable
+fun TypePage(root: String, group: Group) {
+    val desk = LocalDesk.current
+    val sel = rememberSelection()
+    val seen = LocalOnScreen.current
+    var items by remember { mutableStateOf<List<Item>?>(null) }
+    suspend fun read() = withContext(Io.disk) {
+        try {
+            val old = items?.associateBy { it.path }
+            val kinds = if (group == Group.REST) emptySet() else group.kinds.toSet()
+            items = Finder.files("", Sieve(kinds, inside = root, since = 1), Int.MAX_VALUE) { true }.filter { !it.isDir && it.size > 0 && Group.of[it.kind.ordinal] == group.ordinal }
+                .sortedByDescending { it.size }.map { f -> Disk(f.path, f.name, false, f.size, f.modified).let { e -> old?.get(f.path)?.takeIf { it.e == e } ?: Item(e, f.id) } }
+        } catch (e: RuntimeException) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            warn("type list", e)
+            if (items == null) items = emptyList()
+        }
+    }
+    LaunchedEffect(seen) {
+        if (!seen) return@LaunchedEffect
+        launch { FileOps.active.drop(1).collect { a -> if (a.isEmpty()) items = withContext(Io.disk) { items?.filter { File(it.path).exists() } } } }
+        read()
+        Home.changes().collect { read() }
+    }
+    val chosen = { items.orEmpty().filter { it.path in sel }.map { it.e } }
+    if (seen) SelectionBar(sel, { desk.main(sel, chosen) }, { desk.more(sel, chosen, { items.orEmpty().map { it.path } }, null) })
+    Page(
+        group.title, onBack = { desk.stack.pop() },
+        under = { SwapText(items?.let { l -> Fmt.count(l.size, "فایل", "file", "files") + "   " + Fmt.size(l.sumOf { it.e.size }) } ?: " ", Modifier.padding(start = 20.dp), T.small, C.dim) },
+    ) { pad ->
+        Swap(items?.isEmpty()) { none ->
+            when (none) {
+                null -> Waiting(pad)
+                true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(group.icon, tr("چیزی از این نوع نیست", "Nothing of this type")) }
+                else -> FileRows(items.orEmpty(), sel, pad, { Fmt.size(it.e.size) + "   " + placeOf(it.path) }, { Fmt.size(it.e.size) }) { x, r -> desk.open(x.path, false, items.orEmpty().map { it.path }, r) }
+            }
+        }
+    }
+}
+
+// ---- trash ----
+
+@Composable
+fun TrashPage() {
+    val desk = LocalDesk.current
+    val seen = LocalOnScreen.current
+    val sel = rememberSelection()
+    var all by remember { mutableStateOf<List<TrashItem>?>(null) }
+    // ids to delete for good; an empty list stands for the whole trash
+    var ask by remember { mutableStateOf<List<String>?>(null) }
+    var one by remember { mutableStateOf<TrashItem?>(null) }
+    val keep by Prefs.trashDays.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(seen) { if (seen) FileOps.trashVersion.collect { all = FileOps.trashItems() } }
+    val items = remember(all) { all?.map { t -> Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) } }
+    val byPath = remember(all) { all.orEmpty().associateBy { it.path } }
+    fun ids() = all.orEmpty().filter { it.path in sel }.map { it.id }
+    if (seen) SelectionBar(
+        sel, {
+            listOf(
+                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { ids().let { if (it.isNotEmpty()) ask = it } },
+                Entry(tr("برگرداندن", "Restore"), Ic.undo) { FileOps.restore(ids()).tell(); sel.clear() },
+            )
+        }, { if (sel.count < byPath.size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(byPath.keys) }) else emptyList() },
+    )
+    Page(
+        tr("سطل زباله", "Trash"), onBack = { desk.stack.pop() },
+        actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) { Btn(tr("خالی کردن", "Empty"), { ask = emptyList() }, kind = BtnKind.PLAIN) } },
+    ) { pad ->
+        Swap(items?.isEmpty()) { none ->
+            when (none) {
+                null -> Waiting(pad)
+                true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
+                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { placeOf(it.original) + left(it, keep) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
+            }
+        }
+    }
+    one?.let { t -> TrashSheet(t, keep, { ask = listOf(t.id) }) { one = null } }
+    ask?.let { l ->
+        val n = Fmt.count(if (l.isEmpty()) all.orEmpty().size else l.size, "مورد", "item", "items")
+        Ask(
+            if (l.isEmpty()) tr("سطل زباله خالی شود؟", "Empty the trash?") else tr("$n برای همیشه حذف شود؟", "Delete $n forever?"),
+            if (l.isEmpty()) tr("خالی کردن", "Empty") else tr("حذف", "Delete"), { ask = null }, text = if (l.isEmpty()) tr("$n برای همیشه حذف می‌شود", "$n will be gone for good") else null,
+        ) { (if (l.isEmpty()) FileOps.emptyTrash() else FileOps.deleteFromTrash(l)).tell(); sel.clear(); one = null }
+    }
+}
+
+private fun left(t: TrashItem, keep: Int): String = when (val d = t.daysLeft(keep)) {
+    -1 -> ""
+    0 -> "   " + tr("امروز پاک می‌شود", "goes today")
+    else -> Fmt.count(d, "روز", "day", "days").let { "   " + tr("$it مانده", "$it left") }
+}
+
+@Composable
+private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
+    val close = LocalClose.current
+    val x = remember(t) { Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        if (t.isDir) FolderArt(rememberPeek(t.path, t.trashed), Modifier.size(72.dp), 72.dp) else Thumb(x.thumb, Modifier.size(72.dp), 72.dp, S.shapeSmall, x.kind)
+        Column(Modifier.weight(1f)) {
+            Txt(t.name, style = T.head, lines = 3)
+            Txt(Fmt.size(t.size) + left(t, keep), style = T.small, color = C.dim)
+        }
+    }
+    Line(parentOf(t.original), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
+    Buttons {
+        Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
+        Btn(tr("برگرداندن", "Restore"), { FileOps.restore(listOf(t.id)).tell(); close() }, Modifier.weight(1f))
+    }
+}
+
+// ---- archives ----
+
+/** The table of contents of the last archive, so that its folders open at once. */
+private object Opened { @Volatile var last: Pair<String, Zip>? = null }
+
+@Composable
+fun ZipPage(path: String, inner: String) {
+    val desk = LocalDesk.current
+    val seen = LocalOnScreen.current
+    val scope = rememberCoroutineScope()
+    val sel = rememberSelection()
+    var error by remember { mutableStateOf<Reason?>(null) }
+    var busy by remember { mutableStateOf<String?>(null) }
+    // what to take out; an empty list stands for everything
+    var out by remember { mutableStateOf<List<String>?>(null) }
+    val zip by produceState(Opened.last?.takeIf { it.first.startsWith("$path|") }?.second) {
+        try {
+            val stamp = withContext(Io.disk) { path + "|" + File(path).lastModified() }
+            value = Opened.last?.takeIf { it.first == stamp }?.second ?: Zips.open(path).also { Opened.last = stamp to it }
+        } catch (e: OpError) { warn("zip", e); error = e.reason }
+    }
+    val items = remember(zip, inner) { zip?.list(inner)?.sortedWith(order(Way()))?.map { Item(it, real = false) } }
+    val counts = remember(zip, inner) { zip?.find(inner)?.children?.filter { it.isDir }?.associate { it.path to Peek(it.children.size, emptyList()) } ?: emptyMap() }
+    if (seen) SelectionBar(
+        sel, { listOf(Entry(tr("بیرون آوردن", "Extract"), Ic.restore) { out = sel.toSet().toList(); sel.clear() }) },
+        { if (sel.count < items.orEmpty().size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(items.orEmpty().map { it.path }) }) else emptyList() },
+    )
+    val first = nameOf(path)
+    // the archive counts as the first folder of the way
+    val above = remember(inner, first) { if (inner.isEmpty()) emptyList() else crumbs("/z/$inner", "/z", first) }
+    Page(
+        if (inner.isEmpty()) first else nameOf(inner), onBack = { desk.stack.pop() },
+        under = {
+            if (above.isNotEmpty()) Crumbs(above) { p ->
+                val to = p.removePrefix("/z").removePrefix("/")
+                val i = desk.stack.list.indexOfLast { val z = it.page as? Place.Zip; z != null && z.path == path && z.inner == to }
+                if (i >= 0) while (desk.stack.list.lastIndex > i) desk.stack.pop() else desk.stack.swap(Place.Zip(path, to))
+            } else SwapText(
+                zip?.let { Fmt.count(it.files, "فایل", "file", "files") + "   " + Fmt.size(it.size) + if (it.encrypted) "   " + tr("رمزدار", "Locked") else "" } ?: " ",
+                Modifier.padding(start = 20.dp), T.small, C.dim,
+            )
+        },
+    ) { pad ->
+        Swap(if (error != null) 3 else if (items == null) 0 else if (items.isEmpty()) 1 else 2) { ph ->
+            val middle = Modifier.padding(pad).fillMaxSize()
+            when (ph) {
+                0 -> Waiting(pad)
+                1 -> Box(middle, Alignment.Center) { Empty(Ic.zip, tr("اینجا خالی است", "Nothing in here")) }
+                3 -> Box(middle, Alignment.Center) { Empty(Ic.zip, say(error ?: Reason.BadZip), action = tr("باز کردن با", "Open with")) { desk.go.openWith(path) } }
+                else -> Box(Modifier.fillMaxSize()) {
+                    val list = items.orEmpty()
+                    val state = rememberLazyListState()
+                    val scroller = rememberScroller(state)
+                    val keys = remember(list) { list.map { it.path } }
+                    TopTap(scroller, desk) { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
+                    LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, keys), state, PlusPad(pad, 64.dp)) {
+                        items(list, { it.path }) { x ->
+                            Cell(x, Modifier.animateItem(), picking = sel.active, on = x.path in sel, inside = counts[x.path], note = if (busy == x.path) tr("در حال باز کردن", "Opening") else null) { r ->
+                                when {
+                                    sel.active -> sel.toggle(x.path)
+                                    x.e.isDir -> desk.stack.push(Place.Zip(path, x.path))
+                                    busy == null -> scope.launch {
+                                        busy = x.path
+                                        try { desk.open(Zips.extract(zip!!, x.path, unpacked).path, false, emptyList(), r) } catch (e: OpError) { warn("unpack", e); Toaster.show(say(e.reason), danger = true) } finally { busy = null }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    FastScroll(scroller, pad.calculateTopPadding(), pad.calculateBottomPadding()) { list.getOrNull(it)?.name?.take(1)?.uppercase() ?: "" }
+                    AnimatedVisibility(
+                        !sel.active, Modifier.align(Alignment.BottomEnd).padding(bottom = pad.calculateBottomPadding(), end = 16.dp),
+                        enter = M.popIn + slideInVertically(M.place) { it / 2 }, exit = M.popOut + slideOutVertically(M.place) { it / 2 },
+                    ) {
+                        Btn(if (inner.isEmpty()) tr("بیرون آوردن همه", "Extract all") else tr("بیرون آوردن پوشه", "Extract folder"), { out = if (inner.isEmpty()) emptyList() else listOf(inner) }, icon = Ic.restore)
+                    }
+                }
+            }
+        }
+    }
+    out?.let { l -> OutSheet(path, l.ifEmpty { null }) { out = null } }
+}
+
+/** The list padding with more room at the end, for a button that floats there. */
+private class PlusPad(private val p: PaddingValues, private val more: Dp) : PaddingValues by p {
+    override fun calculateBottomPadding() = p.calculateBottomPadding() + more
+}
+
+/** Where the content of an archive goes. */
+@Composable
+private fun OutSheet(path: String, entries: List<String>?, onClose: () -> Unit) = Sheet(onClose, tr("کجا بیرون بیاید؟", "Extract to")) {
+    val desk = LocalDesk.current
+    val close = LocalClose.current
+    val near = path.startsWith("/storage/")
+    // an archive from another app lies in our cache: its content goes to the downloads
+    val dir = remember { if (near) parentOf(path) else android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path }
+    val own by produceState<String?>(null) {
+        value = withContext(Io.disk) {
+            val n = nameOf(path).let { it.substring(0, Names.stemEnd(it, false)) }
+            val have = File(dir).list()?.mapTo(HashSet()) { it.lowercase() } ?: HashSet()
+            if (n.lowercase() in have) Names.free(n, true) { it.lowercase() in have } else n
+        }
+    }
+    val o = own
+    Line(tr("پوشه تازه", "New folder"), icon = Ic.folderPlus, sub = o ?: " ") {
+        if (o != null) { FileOps.unzip(path, entries, "$dir/$o").tell { desk.show("$dir/$o") }; close() }
+    }
+    Line(if (dir == rootOf(dir)) Volumes.title(dir) else nameOf(dir), icon = Ic.folder, sub = if (near) tr("کنار فایل فشرده", "Beside the archive") else null) {
+        FileOps.unzip(path, entries, dir).tell { s -> desk.show(dir, s.results.firstOrNull()) }
+        close()
+    }
+}

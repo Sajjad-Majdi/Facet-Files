@@ -149,18 +149,19 @@ val TILE_GAP = 4.dp
 
 /**
  * One file or folder, as a row ([level] 0) or a tile. It is one layout for all levels, so the picture stays the same thing while the folder
- * changes its view. [side] = side of the picture. [note] = second line instead of the usual one.
+ * changes its view. [side] = side of the picture. [note] = second line instead of the usual one,
+ * [inside] = what a folder holds when it is not a real one.
  */
 @Composable
 fun Cell(
     x: Item, modifier: Modifier = Modifier, level: Int = 0, side: Dp = ROW_PIC, morph: Morph = Morph.still, picking: Boolean = false, on: Boolean = false, lit: Boolean = false,
-    note: String? = null, onClick: (Rect) -> Unit,
+    note: String? = null, inside: Peek? = null, onClick: (Rect) -> Unit,
 ) {
     val p = C
     val at = remember { Origin() }
     val mark by animateFloatAsState(if (on) 1f else 0f, M.slowFade, label = "")
     val glow by animateFloatAsState(if (lit) 1f else 0f, M.tone, label = "")
-    val peek = if (x.e.isDir) rememberPeek(x.path, x.e.modified) else null
+    val peek = inside ?: if (x.e.isDir) rememberPeek(x.path, x.e.modified) else null
     Layout(
         {
             Box(

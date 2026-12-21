@@ -164,10 +164,10 @@ object Home {
     }.conflate().transform { delay(every); emit(it) }
 }
 
-/** One row or tile. Its type and picture are worked out once, off the main thread. */
-class Item(@JvmField val e: Disk, id: Long) {
+/** One row or tile. Its type and picture are worked out once, off the main thread. [real] = false for things inside an archive. */
+class Item(@JvmField val e: Disk, id: Long = 0, real: Boolean = true) {
     @JvmField val kind: Kind = if (e.isDir) Kind.FOLDER else Kinds.of(e.name)
-    @JvmField val thumb: ThumbKey? = if (e.isDir) null else Kinds.thumb(e.path, e.modified, id)
+    @JvmField val thumb: ThumbKey? = if (e.isDir || !real) null else Kinds.thumb(e.path, e.modified, id)
     val path get() = e.path
     val name get() = e.name
     override fun equals(other: Any?) = other === this || other is Item && other.e == e
