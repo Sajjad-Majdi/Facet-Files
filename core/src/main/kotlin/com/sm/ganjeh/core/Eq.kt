@@ -33,6 +33,9 @@ object Eq {
     private var dp: DynamicsProcessing? = null
     private var eq: Equalizer? = null
     private var player: ExoPlayer? = null
+
+    /** what the effect holds now; only changes are sent while a finger draws the curve */
+    private val sent = FloatArray(bands.size + 1)
     private val am get() = Core.app.getSystemService(AudioManager::class.java)
 
     private val devices = object : AudioDeviceCallback() {
@@ -80,6 +83,7 @@ object Eq {
         runCatching { dp?.release(); eq?.release() }
         dp = null
         eq = null
+        sent.fill(Float.NaN)
     }
 
     private fun make() { free(); look() }
@@ -96,10 +100,13 @@ object Eq {
             if (dp == null && eq == null) create(id)
             dp?.let { d ->
                 for (i in bands.indices) {
+                    if (sent[i] == gain(s, i)) continue
+                    sent[i] = gain(s, i)
                     val edge = if (i == bands.lastIndex) 20_000f else kotlin.math.sqrt(bands[i].toFloat() * bands[i + 1])
                     d.setPreEqBandAllChannelsTo(i, DynamicsProcessing.EqBand(true, edge, gain(s, i)))
                 }
-                d.setInputGainAllChannelsTo(-(bands.indices.maxOf { gain(s, it) }.coerceAtLeast(0f)) * .5f)
+                val room = -(bands.indices.maxOf { gain(s, it) }.coerceAtLeast(0f)) * .5f
+                if (sent[bands.size] != room) { sent[bands.size] = room; d.setInputGainAllChannelsTo(room) }
             }
             eq?.let { e ->
                 val r = e.bandLevelRange
@@ -111,6 +118,8 @@ object Eq {
             }
         } catch (e: Exception) {
             warn("equalizer", e)
+            // another app may have taken the effect: make a new one next time
+            free()
         }
     }
 

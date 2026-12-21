@@ -1,0 +1,4 @@
+<resources>
+    <!-- the small icon of the media notification: the four panes. An alias, because media3 itself defines this name as one -->
+    <drawable name="media3_notification_small_icon">@drawable/w_note</drawable>
+</resources>

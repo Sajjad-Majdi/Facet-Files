@@ -98,7 +98,7 @@ object Store {
     suspend fun newList(name: String, paths: List<String> = emptyList()): Long = withContext(Io.serial) {
         var id = 0L
         tx {
-            id = db.insertOrThrow("list", null, values("name" to name, "ord" to (_lists.value.size + 1)))
+            id = db.insertOrThrow("list", null, values("name" to name, "ord" to (rows("SELECT IFNULL(MAX(ord), 0) FROM list") { it.getInt(0) }[0] + 1)))
             paths.forEachIndexed { i, p -> db.insertOrThrow("entry", null, values("list" to id, "ord" to i, "path" to p)) }
         }
         loadLists()
@@ -121,7 +121,8 @@ object Store {
 
     fun addToList(id: Long, paths: List<String>) {
         val l = _lists.value.find { it.id == id } ?: return
-        setList(id, l.paths + paths.filter { it !in l.paths })
+        val have = l.paths.toHashSet()
+        setList(id, l.paths + paths.filter(have::add))
     }
 
     fun orderLists(ids: List<Long>) {

@@ -1,0 +1,7 @@
+<resources>
+    <color name="w_bg">#FF2E1B1D</color>
+    <color name="w_text">#FFF9EDED</color>
+    <color name="w_dim">#FFC5A6A8</color>
+    <color name="w_accent">#FFFF9DA6</color>
+    <color name="w_on">#FF35080F</color>
+</resources>
