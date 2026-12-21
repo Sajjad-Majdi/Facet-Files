@@ -117,8 +117,9 @@ fun Main(activity: MainActivity, first: Int) {
                     Kind.VIDEO -> film(path, among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.VIDEO }.dropWhile { it != path }.drop(1), from)
                     Kind.TEXT, Kind.SUBTITLE -> ask(path, FilesDoor.Ask.Kind.TEXT)
                     Kind.ZIP -> if (name.endsWith(".zip", true) || name.endsWith(".jar", true) || name.endsWith(".cbz", true)) ask(path, FilesDoor.Ask.Kind.ZIP) else openWith(path)
-                    Kind.APK -> if (!Out.install(activity, path)) openWith(path)
-                    Kind.FOLDER, Kind.DOC, Kind.PDF, Kind.OTHER -> if (File(path).isDirectory) folder(path) else openWith(path)
+                    Kind.APK -> if (name.endsWith(".apk", true)) ask(path, FilesDoor.Ask.Kind.APK) else openWith(path)
+                    Kind.PDF -> ask(path, FilesDoor.Ask.Kind.PDF)
+                    Kind.FOLDER, Kind.DOC, Kind.OTHER -> if (File(path).isDirectory) folder(path) else openWith(path)
                 }
             }
 
