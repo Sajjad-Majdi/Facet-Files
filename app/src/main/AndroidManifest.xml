@@ -1,10 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <application android:name=".GanjehApp" android:theme="@style/App" android:label="@string/app_name" android:allowBackup="false">
-        <activity android:name=".MainActivity" android:exported="true">
+    <queries>
+        <intent><action android:name="android.intent.action.VIEW" /></intent>
+        <intent><action android:name="android.intent.action.SEND" /></intent>
+    </queries>
+    <application
+        android:name=".GanjehApp" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:theme="@style/App"
+        android:enableOnBackInvokedCallback="true" android:largeHeap="true" android:hardwareAccelerated="true">
+        <activity
+            android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|layoutDirection|locale">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+                <category android:name="android.intent.category.APP_GALLERY" />
+                <category android:name="android.intent.category.APP_FILES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/x-subrip" />
+                <data android:mimeType="vnd.android.document/directory" />
+                <data android:mimeType="resource/folder" />
             </intent-filter>
         </activity>
     </application>

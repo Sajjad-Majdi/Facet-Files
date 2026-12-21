@@ -1,6 +1,7 @@
-package com.sm.ganjeh
+package com.sm.ganjeh.design
 
 import android.app.Activity
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,10 +14,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Prefs
-import com.sm.ganjeh.design.Palette
-import com.sm.ganjeh.design.Pane
-import com.sm.ganjeh.design.Tint
-import com.sm.ganjeh.design.oneHues
 
 @Composable
 fun isDark(): Boolean {
@@ -41,4 +38,12 @@ fun Look(pane: Int, content: @Composable () -> Unit) {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
     }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Tint(panePalette(pane, dark), content) }
+}
+
+/**
+ * Sets up an activity window for [Look]: drawn behind the system bars, no veil under the buttons. Call before setContent.
+ */
+fun androidx.activity.ComponentActivity.wideWindow() {
+    enableEdgeToEdge()
+    window.isNavigationBarContrastEnforced = false
 }

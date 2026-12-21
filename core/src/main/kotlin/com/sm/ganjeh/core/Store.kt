@@ -158,16 +158,35 @@ object Store {
         bg { tx { db.delete("pin", null, null); paths.forEachIndexed { i, p -> put("pin", values("path" to p, "ord" to i)) } } }
     }
 
-    /** A file or folder now lives at another path: everything we remember goes with it. */
+    /**
+     * Files or folders now live at other paths: everything we remember goes with them. A folder pair stands for all that is inside it;
+     * all pairs hold at the same time (names can swap).
+     */
     fun moved(pairs: List<Pair<String, String>>) = bg {
+        val m = Moves(pairs)
         tx {
-            for ((old, new) in pairs) for (t in arrayOf("entry", "heart", "play", "watch", "pin")) {
-                db.execSQL("UPDATE OR REPLACE $t SET path=? WHERE path=?", arrayOf(new, old))
-                db.execSQL("UPDATE OR REPLACE $t SET path=?||substr(path, ?) WHERE substr(path, 1, ?)=?", arrayOf<Any>(new, old.length + 1, old.length + 1, "$old/"))
+            for (t in arrayOf("entry", "heart", "play", "watch", "pin")) {
+                val hit = rows("SELECT DISTINCT path FROM $t") { it.getString(0) }.mapNotNull { p -> m.of(p)?.let { p to it } }
+                for ((old, new) in hit) db.execSQL("UPDATE $t SET path=char(1)||? WHERE path=?", arrayOf(new, old))
+                if (hit.isNotEmpty()) db.execSQL("UPDATE OR REPLACE $t SET path=substr(path, 2) WHERE substr(path, 1, 1)=char(1)")
             }
         }
         loadLists(); loadHearts(); loadPlays(); loadWatch(); loadPins()
-        Tray.moved(pairs)
+        Core.main.post { Tray.moved(m) }
+    }
+}
+
+/** Finds the new place of a path; the longest fitting pair wins. */
+internal class Moves(pairs: List<Pair<String, String>>) {
+    private val map = pairs.toMap()
+    fun of(path: String): String? {
+        var end = path.length
+        while (end > 0) {
+            val head = path.substring(0, end)
+            map[head]?.let { return it + path.substring(end) }
+            end = path.lastIndexOf('/', end - 1)
+        }
+        return null
     }
 }
 
@@ -193,8 +212,7 @@ object Tray {
     fun add(l: List<Carried>) { val have = f.value.mapTo(HashSet()) { it.path }; set(f.value + l.filter { it.path !in have }) }
     fun remove(path: String) = set(f.value.filter { it.path != path })
     fun clear() = set(emptyList())
-    internal fun moved(pairs: List<Pair<String, String>>) {
-        val m = pairs.toMap()
-        if (f.value.any { it.path in m }) set(f.value.map { c -> m[c.path]?.let { c.copy(path = it) } ?: c })
+    internal fun moved(m: Moves) {
+        if (f.value.any { m.of(it.path) != null }) set(f.value.map { c -> m.of(c.path)?.let { c.copy(path = it) } ?: c })
     }
 }

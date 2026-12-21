@@ -113,6 +113,7 @@ class TagsTest {
         val t = read(id3(3, 0, f3("USLT", cat(byteArrayOf(0), a("eng"), byteArrayOf(0), a("[00:01.00]One\n[00:02.00]Two")))))
         assertTrue(t.syncedLyrics!!.synced)
         assertEquals("One\nTwo", t.lyrics)
+        assertEquals("One", read(id3(3, 0, f3("TXXX", byteArrayOf(0) + a("USLT\u0000One")))).lyrics)
     }
 
     @Test fun syltByWord() {

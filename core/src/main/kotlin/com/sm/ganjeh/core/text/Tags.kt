@@ -230,7 +230,8 @@ object Tags {
             // Opus: 1/256 dB against -23 LUFS, which is 5 dB below replay gain.
             "R128_TRACK_GAIN" -> if (t.gain.isNaN()) t.gain = decimal(value) / 256f + 5f
             "R128_ALBUM_GAIN" -> if (t.albumGain.isNaN()) t.albumGain = decimal(value) / 256f + 5f
-            "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS" -> if (t.lyrics == null && value.isNotBlank()) t.lyrics = value
+            // ffmpeg writes a text frame that is called USLT.
+            "LYRICS", "UNSYNCEDLYRICS", "UNSYNCED LYRICS", "USLT" -> if (t.lyrics == null && value.isNotBlank()) t.lyrics = value
             "SYNCEDLYRICS" -> if (t.syncedLyrics == null) t.syncedLyrics = Lyrics.parse(value).takeIf { it.synced }
         }
     }

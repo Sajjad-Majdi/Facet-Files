@@ -87,9 +87,10 @@ fun paneIcon(i: Int) = paneIcons[i]
 fun rememberProgress(now: Now?): () -> Float {
     var v by remember { mutableFloatStateOf(0f) }
     fun read() { val d = Music.duration(); v = if (d > 0) (Music.position().toFloat() / d).coerceIn(0f, 1f) else 0f }
-    LaunchedEffect(now?.song, now?.playing) {
+    val on = LocalOnScreen.current
+    LaunchedEffect(now?.song, now?.playing, on) {
         read()
-        while (now?.playing == true) { delay(250); read() }
+        while (on && now?.playing == true) { delay(250); read() }
     }
     return { v }
 }
@@ -232,8 +233,9 @@ private fun Disc(now: Now, onDisc: (Origin) -> Unit) {
 @Composable
 fun spin(on: Boolean): () -> Float {
     var a by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(on) {
-        if (!on) return@LaunchedEffect
+    val seen = LocalOnScreen.current
+    LaunchedEffect(on, seen) {
+        if (!on || !seen) return@LaunchedEffect
         var t = withFrameNanos { it }
         while (true) { delay(33); withFrameNanos { a = (a + (it - t) / 1e9f * 30f) % 360f; t = it } }
     }
