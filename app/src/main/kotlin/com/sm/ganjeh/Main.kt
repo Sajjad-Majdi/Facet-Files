@@ -130,7 +130,12 @@ fun Main(activity: MainActivity, first: Int) {
             override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) viewing = Viewing(list, index, from) }
             override fun play(songs: List<Song>, index: Int) = Music.play(songs, index)
             override fun nowPlaying(from: Rect?) { if (Music.now.value != null) playing = from ?: Rect.Zero }
-            override fun film(uri: String, next: List<String>, from: Rect?) = activity.startActivity(playerIntent(activity, uri, next))
+            override fun film(uri: String, next: List<String>, from: Rect?) {
+                // the player grows out of the tile
+                val grow = if (from == null || from.isEmpty) null
+                else android.app.ActivityOptions.makeScaleUpAnimation(activity.window.decorView, from.left.toInt(), from.top.toInt(), from.width.toInt(), from.height.toInt()).toBundle()
+                activity.startActivity(playerIntent(activity, uri, next), grow)
+            }
             override fun share(paths: List<String>) {
                 Core.scope.launch {
                     // folders go out as the files in them
