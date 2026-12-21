@@ -1,0 +1,280 @@
+package com.sm.ganjeh
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sm.ganjeh.core.Core
+import com.sm.ganjeh.core.Index
+import com.sm.ganjeh.core.Kind
+import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.core.Music
+import com.sm.ganjeh.core.Out
+import com.sm.ganjeh.core.Pic
+import com.sm.ganjeh.core.Prefs
+import com.sm.ganjeh.core.Song
+import com.sm.ganjeh.core.Store
+import com.sm.ganjeh.core.looseSong
+import com.sm.ganjeh.core.ops.FileOps
+import com.sm.ganjeh.core.warn
+import com.sm.ganjeh.design.Dock
+import com.sm.ganjeh.design.Go
+import com.sm.ganjeh.design.LocalBackdrop
+import com.sm.ganjeh.design.LocalGo
+import com.sm.ganjeh.design.LocalOnScreen
+import com.sm.ganjeh.design.LocalShell
+import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.Pane
+import com.sm.ganjeh.design.Shell
+import com.sm.ganjeh.design.Tint
+import com.sm.ganjeh.design.ToastStrip
+import com.sm.ganjeh.design.Toaster
+import com.sm.ganjeh.design.backdrop
+import com.sm.ganjeh.design.panePalette
+import com.sm.ganjeh.design.rememberBackdrop
+import com.sm.ganjeh.design.tell
+import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.files.FilesDoor
+import com.sm.ganjeh.files.FilesPane
+import com.sm.ganjeh.gallery.GalleryDoor
+import com.sm.ganjeh.gallery.GalleryPane
+import com.sm.ganjeh.gallery.PhotoViewer
+import com.sm.ganjeh.music.MusicDoor
+import com.sm.ganjeh.music.MusicPane
+import com.sm.ganjeh.music.NowPlaying
+import com.sm.ganjeh.video.VideoDoor
+import com.sm.ganjeh.video.VideoPane
+import com.sm.ganjeh.video.playerIntent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** What lies over the panes. */
+private class Viewing(val list: List<Pic>, val index: Int, val from: Rect?)
+
+/** The frame of the app: four panes kept alive, the floating bars, and the pages over them. */
+@Composable
+fun Main(activity: MainActivity, first: Int) {
+    var pane by rememberSaveable { mutableIntStateOf(first) }
+    val alive = remember { mutableStateListOf(pane) }
+    var viewing by remember { mutableStateOf<Viewing?>(null) }
+    var playing by remember { mutableStateOf<Rect?>(null) }
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    var settings by rememberSaveable { mutableStateOf(false) }
+    val shell = remember { Shell() }
+    val back = rememberBackdrop()
+
+    fun show(i: Int) {
+        if (i !in alive) alive.add(i)
+        if (i != pane) { shell.slim = 0f; shell.selection = null }
+        pane = i
+        Prefs.lastPane.value = i
+    }
+
+    val go = remember {
+        object : Go {
+            private fun away() { viewing = null; playing = null; search = null; settings = false }
+            override fun open(path: String, among: List<String>, from: Rect?) {
+                val name = path.substringAfterLast('/')
+                when (Kinds.of(name)) {
+                    Kind.IMAGE -> if (name.endsWith(".svg", true)) openWith(path) else Core.scope.launch {
+                        val dir = path.substringBeforeLast('/')
+                        val known = Index.byDir()[dir]?.associateBy { it.path } ?: emptyMap()
+                        val want = among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.IMAGE }.ifEmpty { listOf(path) }
+                        val list = want.map { known[it] ?: loosePic(it) }
+                        val i = list.indexOfFirst { it.path == path }
+                        withContext(Dispatchers.Main) { if (i < 0) photos(listOf(loosePic(path)), 0, from) else photos(list, i, from) }
+                    }
+
+                    Kind.AUDIO -> Core.scope.launch {
+                        val dir = path.substringBeforeLast('/')
+                        val known = Index.songs.value?.filter { it.dir == dir }?.associateBy { it.path } ?: emptyMap()
+                        val list = among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.AUDIO }.ifEmpty { listOf(path) }
+                            .map { known[it] ?: looseSong(it, it.substringAfterLast('/').substringBeforeLast('.')) }
+                        withContext(Dispatchers.Main) { play(list, list.indexOfFirst { it.path == path }.coerceAtLeast(0)) }
+                    }
+
+                    Kind.VIDEO -> film(path, among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.VIDEO }.dropWhile { it != path }.drop(1), from)
+                    Kind.TEXT, Kind.SUBTITLE -> ask(path, FilesDoor.Ask.Kind.TEXT)
+                    Kind.ZIP -> if (name.endsWith(".zip", true) || name.endsWith(".jar", true) || name.endsWith(".cbz", true)) ask(path, FilesDoor.Ask.Kind.ZIP) else openWith(path)
+                    Kind.APK -> if (!Out.install(activity, path)) openWith(path)
+                    Kind.FOLDER, Kind.DOC, Kind.PDF, Kind.OTHER -> if (File(path).isDirectory) folder(path) else openWith(path)
+                }
+            }
+
+            private fun ask(path: String, k: FilesDoor.Ask.Kind) { away(); FilesDoor.ask = FilesDoor.Ask(path, null, k); show(Pane.FILES) }
+            override fun folder(path: String, mark: String?) { away(); FilesDoor.ask = FilesDoor.Ask(path, mark); show(Pane.FILES) }
+            override fun album(dir: String) { away(); GalleryDoor.album = dir; show(Pane.GALLERY) }
+            override fun songs(dir: String) { away(); MusicDoor.folder = dir; show(Pane.MUSIC) }
+            override fun films(dir: String) { away(); VideoDoor.folder = dir; show(Pane.VIDEO) }
+            override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) viewing = Viewing(list, index, from) }
+            override fun play(songs: List<Song>, index: Int) = Music.play(songs, index)
+            override fun nowPlaying(from: Rect?) { if (Music.now.value != null) playing = from ?: Rect.Zero }
+            override fun film(uri: String, next: List<String>, from: Rect?) = activity.startActivity(playerIntent(activity, uri, next))
+            override fun share(paths: List<String>) {
+                Core.scope.launch {
+                    // folders go out as the files in them
+                    val files = paths.flatMap { p -> val f = File(p); if (f.isDirectory) f.walkTopDown().filter { it.isFile }.take(500).map { it.path }.toList() else listOf(p) }
+                    withContext(Dispatchers.Main) { if (!Out.share(activity, files)) Toaster.show(tr("چیزی برای فرستادن نیست", "Nothing to share"), danger = true) }
+                }
+            }
+
+            override fun openWith(path: String) { if (!Out.openWith(activity, path)) Toaster.show(tr("برنامه‌ای برای باز کردن آن نیست", "No app can open it"), danger = true) }
+            override fun carry(paths: List<String>) = pickUp(paths)
+            override fun trash(paths: List<String>) { FileOps.trash(paths).tell() }
+            override fun search(inside: String?) { search = inside ?: "" }
+            override fun settings() { settings = true }
+        }
+    }
+
+    LaunchedEffect(activity.asked) {
+        val i = activity.asked ?: return@LaunchedEffect
+        activity.asked = null
+        answer(i, go, ::show)
+    }
+
+    val now by Music.now.collectAsStateWithLifecycle()
+    val bad by Music.error.collectAsStateWithLifecycle()
+    LaunchedEffect(bad) { bad?.let { Toaster.show(tr("«${it.title}» پخش نشد", "“${it.title}” could not be played"), danger = true); Music.errorSeen() } }
+
+    CompositionLocalProvider(LocalShell provides shell, LocalBackdrop provides back, LocalGo provides go) {
+        val covered = viewing != null || playing != null && now != null
+        Box(Modifier.fillMaxSize()) {
+            Panes(pane, alive, back, covered)
+            Tint(panePalette(pane)) {
+                Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter)) {
+                    ToastStrip()
+                    OpStrip()
+                    TrayStrip(pane)
+                }
+            }
+        }
+        search?.let { s -> Tint(panePalette(pane)) { SearchPage(s) { search = null } } }
+        if (settings) Tint(panePalette(pane)) { SettingsPage(::show) { settings = false } }
+        viewing?.let { v -> Tint(panePalette(Pane.GALLERY)) { PhotoViewer(v.list, v.index, v.from) { if (viewing === v) viewing = null } } }
+        playing?.let { r -> if (now != null) Tint(panePalette(Pane.MUSIC)) { NowPlaying(r.takeIf { it != Rect.Zero }) { playing = null } } else playing = null }
+        Clashes()
+    }
+}
+
+/** The panes stay alive once seen, so that switching is instant and nothing loses its place. Only the visible one is laid out on screen. */
+@Composable
+private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdrop, covered: Boolean) {
+    var from by remember { mutableIntStateOf(pane) }
+    var to by remember { mutableIntStateOf(pane) }
+    val t = remember { Animatable(1f) }
+    if (to != pane) { from = to; to = pane }
+    LaunchedEffect(pane) { if (from != to) { t.snapTo(0f); t.animateTo(1f, M.settle()); from = to } }
+    val bg = panePalette(pane).bg
+    Box(Modifier.fillMaxSize().backdrop(back, bg).drawBehind { drawRect(bg) }) {
+        for (i in alive) key(i) {
+            val on = i == to || i == from
+            Box(
+                Modifier.fillMaxSize().layout { m, c ->
+                    val p = m.measure(c)
+                    layout(p.width, p.height) {
+                        if (on) p.placeWithLayer(0, 0, if (i == to) 1f else 0f) {
+                            if (from != to) {
+                                val v = t.value
+                                val dir = if (to > from) 1 else -1
+                                val w = 56.dp.toPx() * dir
+                                if (i == to) { alpha = (v * 1.4f - .2f).coerceIn(0f, 1f); translationX = w * (1f - v) } else { alpha = (1f - v * 1.8f).coerceIn(0f, 1f); translationX = -w * v }
+                            }
+                        }
+                    }
+                },
+            ) {
+                val active = i == pane && !covered
+                CompositionLocalProvider(LocalOnScreen provides (on && !covered)) {
+                    Tint(panePalette(i)) {
+                        when (i) {
+                            Pane.FILES -> FilesPane(active)
+                            Pane.GALLERY -> GalleryPane(active)
+                            Pane.MUSIC -> MusicPane(active)
+                            else -> VideoPane(active)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A photo that is not in the library (hidden folder, just made). */
+fun loosePic(path: String): Pic {
+    val f = File(path)
+    return Pic(0, path.substringBeforeLast('/'), f.name, f.lastModified(), f.lastModified(), f.length(), 0, 0, if (Kinds.of(f.name) == Kind.VIDEO) 0 else -1, false)
+}
+
+/** What the launcher, a notification or another app wants. */
+private fun answer(i: Intent, go: Go, show: (Int) -> Unit) {
+    when (i.action) {
+        "com.sm.ganjeh.PANE" -> show(i.getIntExtra("pane", 0).coerceIn(0, 3))
+        "com.sm.ganjeh.NOW" -> { show(Pane.MUSIC); go.nowPlaying(null) }
+        Intent.ACTION_MAIN -> when {
+            i.hasCategory(Intent.CATEGORY_APP_MUSIC) -> show(Pane.MUSIC)
+            i.hasCategory(Intent.CATEGORY_APP_GALLERY) -> show(Pane.GALLERY)
+            i.hasCategory(Intent.CATEGORY_APP_FILES) -> show(Pane.FILES)
+        }
+
+        Intent.ACTION_VIEW -> {
+            val u = i.data ?: return
+            Core.scope.launch {
+                val path = realPath(u)
+                val mime = i.type ?: Core.app.contentResolver.getType(u) ?: ""
+                withContext(Dispatchers.Main) {
+                    when {
+                        path != null -> go.open(path)
+                        mime.startsWith("audio/") || mime == "application/ogg" -> { go.play(listOf(looseSong(u.toString(), nameOf(u).substringBeforeLast('.')))); show(Pane.MUSIC); go.nowPlaying(null) }
+                        else -> keep(u)?.let { go.open(it) } ?: Toaster.show(tr("باز نشد", "It could not be opened"), danger = true)
+                    }
+                    if (path != null && mime.startsWith("audio/")) { show(Pane.MUSIC); go.nowPlaying(null) }
+                }
+            }
+        }
+    }
+}
+
+private fun nameOf(u: Uri): String = runCatching {
+    Core.app.contentResolver.query(u, arrayOf("_display_name"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+}.getOrNull() ?: u.lastPathSegment?.substringAfterLast('/') ?: "file"
+
+/** The file behind a link from another app, when it is one we can reach. */
+private fun realPath(u: Uri): String? {
+    if (u.scheme == "file") return u.path
+    val p = runCatching { Core.app.contentResolver.query(u, arrayOf("_data"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+    if (p != null && File(p).canRead()) return p
+    // the pointer to the open file tells the place even when the provider does not
+    val q = runCatching { Core.app.contentResolver.openFileDescriptor(u, "r")?.use { android.system.Os.readlink("/proc/self/fd/${it.fd}") } }.getOrNull()
+    return q?.takeIf { it.startsWith("/storage/") && File(it).canRead() }
+}
+
+/** A small thing from another app is copied to our cache so that it can be shown. */
+private suspend fun keep(u: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val dir = File(Core.app.cacheDir, "opened").apply { deleteRecursively(); mkdirs() }
+        val f = File(dir, nameOf(u).replace('/', '_'))
+        Core.app.contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+        f.path
+    }.onFailure { warn("open $u", it) }.getOrNull()
+}

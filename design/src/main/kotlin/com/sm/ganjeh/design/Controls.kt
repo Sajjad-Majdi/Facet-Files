@@ -345,7 +345,7 @@ fun Head(text: String, modifier: Modifier = Modifier, end: (@Composable RowScope
 @Composable
 fun Bar(value: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: Color = C.accent, track: Color = C.line) {
     val v by animateFloatAsState(value.coerceIn(0f, 1f), M.settle(), label = "")
-    val run = if (value < 0) rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), "") else null
+    val run = if (value < 0 && LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), "") else null
     Spacer(
         modifier.fillMaxWidth().height(height).semantics { progressBarRangeInfo = if (value < 0) ProgressBarRangeInfo.Indeterminate else ProgressBarRangeInfo(value, 0f..1f) }.drawBehind {
             val r = CornerRadius(size.height)
@@ -363,7 +363,7 @@ fun Bar(value: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, color: C
 @Composable
 fun Ring(value: Float = -1f, modifier: Modifier = Modifier, size: Dp = 26.dp, color: Color = C.accent, track: Color = color.copy(alpha = .22f), width: Dp = 2.6.dp) {
     val v by animateFloatAsState(value.coerceIn(0f, 1f), M.settle(), label = "")
-    val turn = if (value < 0) rememberInfiniteTransition(label = "").animateFloat(0f, 360f, infiniteRepeatable(tween(850, easing = LinearEasing)), "") else null
+    val turn = if (value < 0 && LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(0f, 360f, infiniteRepeatable(tween(850, easing = LinearEasing)), "") else null
     Spacer(
         modifier.size(size).drawBehind {
             val s = Stroke(width.toPx(), cap = StrokeCap.Round)
@@ -380,7 +380,7 @@ fun Ring(value: Float = -1f, modifier: Modifier = Modifier, size: Dp = 26.dp, co
 @Composable
 fun Dancing(playing: Boolean, modifier: Modifier = Modifier, color: Color = C.accent) {
     val on by animateFloatAsState(if (playing) 1f else 0f, M.slowFade, label = "")
-    val t = if (playing) rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), "") else null
+    val t = if (playing && LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Restart), "") else null
     Spacer(
         modifier.size(16.dp).drawBehind {
             val w = size.width / 5
@@ -431,6 +431,6 @@ fun Empty(icon: Icon, text: String, modifier: Modifier = Modifier, action: Strin
 @Composable
 fun Modifier.shimmer(shape: Dp = S.tile): Modifier {
     val p = C
-    val t = rememberInfiniteTransition(label = "").animateFloat(.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), "")
-    return drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(shape.toPx())); drawRoundRect(p.line, alpha = .5f * t.value, cornerRadius = CornerRadius(shape.toPx())) }
+    val t = if (LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(.35f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), "") else null
+    return drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(shape.toPx())); drawRoundRect(p.line, alpha = .5f * (t?.value ?: .6f), cornerRadius = CornerRadius(shape.toPx())) }
 }
