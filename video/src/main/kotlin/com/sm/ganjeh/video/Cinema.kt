@@ -254,11 +254,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     var onShape: (Float) -> Unit = {}
     var onState: () -> Unit = {}
 
+    /** The first picture is on screen. */
+    var onPicture: () -> Unit = {}
+
     init {
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
-        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener { // TMP
-            override fun onRenderedFirstFrame(e: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, o: Any, t: Long) { android.util.Log.i("TMPTIME", "frame real ${t - TMP} told ${android.os.SystemClock.elapsedRealtime() - TMP}") } // TMP
-        }) // TMP
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(on: Boolean) {
                 playing = on
@@ -289,6 +289,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
                 if (abs(r - aspect) > .01f) { aspect = r; onShape(r) }
             }
 
+            override fun onRenderedFirstFrame() = onPicture()
             override fun onTracksChanged(t: Tracks) = tracks(t)
             override fun onCues(g: CueGroup) { live = g.cues.mapNotNull(::said) }
             override fun onAudioSessionIdChanged(id: Int) { lift?.release(); lift = null; raise() }
@@ -327,12 +328,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         val base = u.substringAfterLast('/').let { if (u.startsWith("http")) Uri.decode(it.substringBefore('?')) else it }
         val dir = u.substringBeforeLast('/')
         name = CleanName(base.substringBeforeLast('.').ifEmpty { base })
-        // the library already knows the shape: the window turns before the first frame
+        // the library already knows length and shape
         aspect = 0f
         size = VideoSize.UNKNOWN
         if (path != null) Index.pics.value?.find { it.isVideo && it.name == base && it.dir == dir }?.let {
             dur = it.dur.toLong()
-            if (it.w > 0 && it.h > 0) { aspect = it.aspect; onShape(aspect) }
+            if (it.w > 0 && it.h > 0) aspect = it.aspect
         }
 
         val w = Store.watched.value[u]
@@ -347,6 +348,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         player.prepare()
         player.play()
         if (start > 0 && !sound) resumed(start)
+        // turning the window holds this thread for a while: the film is already being read then
+        if (aspect > 0f) onShape(aspect)
 
         opening = scope.launch {
             if (w == null && Store.watched.value.isEmpty()) launch { late(u) }
@@ -736,5 +739,3 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         const val SHORT = 60_000L
     }
 }
-
-var TMP = 0L

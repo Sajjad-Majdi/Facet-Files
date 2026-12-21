@@ -100,7 +100,7 @@ class Stage(c: Context) : FrameLayout(c) {
     }
 }
 
-/** The film window. Player and surface come first; the controls are built when the surface is there. */
+/** The film window. Player and surface come first; the controls are built after the first picture (or when it takes too long). */
 @OptIn(UnstableApi::class)
 class PlayerActivity : ComponentActivity() {
     lateinit var cinema: Cinema
@@ -129,7 +129,6 @@ class PlayerActivity : ComponentActivity() {
     private var turned = false
 
     override fun onCreate(saved: Bundle?) {
-        TMP = android.os.SystemClock.elapsedRealtime()
         super.onCreate(saved)
         live?.get()?.finish()
         live = WeakReference(this)
@@ -144,12 +143,12 @@ class PlayerActivity : ComponentActivity() {
         cinema = Cinema(this, lifecycleScope)
         cinema.onShape = ::shape
         cinema.onState = ::state
+        cinema.onPicture = ::controls
         cinema.player.setVideoSurfaceView(stage.surface)
         if (!take(intent)) { finish(); return }
         setContentView(stage)
-        android.util.Log.i("TMPTIME", "player ${android.os.SystemClock.elapsedRealtime() - TMP}") // TMP
         stage.surface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(h: SurfaceHolder) { android.util.Log.i("TMPTIME", "surface ${android.os.SystemClock.elapsedRealtime() - TMP}"); h.removeCallback(this); stage.post(::controls) }
+            override fun surfaceCreated(h: SurfaceHolder) { h.removeCallback(this); stage.postDelayed(::controls, 450) }
             override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) = Unit
             override fun surfaceDestroyed(h: SurfaceHolder) = Unit
         })

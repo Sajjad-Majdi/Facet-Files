@@ -58,6 +58,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -616,10 +617,10 @@ private fun Panel(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifi
     val shown = cin.scrub ?: at
     Column(modifier.widthIn(max = 780.dp).fillMaxWidth().pane(S.shapeSheet).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false); desk.touched++ } }.padding(horizontal = 10.dp, vertical = 5.dp)) {
         Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Rolling(Fmt.time(shown), Modifier.widthIn(min = 40.dp), T.small, p.text)
+            Rolling(Fmt.time(shown), Modifier.widthIn(min = 40.dp).clipToBounds(), T.small, p.text)
             SeekBar(cin, desk, shown, loaded, Modifier.weight(1f))
             Box(Modifier.tap(S.small, .06f, label = tr("زمان مانده یا کل", "Time left or total")) { left = !left }.widthIn(min = 40.dp).heightIn(min = 36.dp), Alignment.CenterEnd) {
-                if (cin.dur > 0) { if (left) Rolling(Fmt.time(shown - cin.dur), style = T.small, color = p.dim) else SwapText(Fmt.time(cin.dur), style = T.small, color = p.dim) }
+                if (cin.dur > 0) { if (left) Rolling(Fmt.time(shown - cin.dur), Modifier.clipToBounds(), T.small, p.dim) else SwapText(Fmt.time(cin.dur), style = T.small, color = p.dim) }
             }
         }
         Box(Modifier.fillMaxWidth()) {

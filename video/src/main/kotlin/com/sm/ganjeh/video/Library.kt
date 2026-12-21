@@ -84,6 +84,7 @@ import com.sm.ganjeh.design.Line
 import com.sm.ganjeh.design.LocalClose
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.MenuButton
 import com.sm.ganjeh.design.Origin
 import com.sm.ganjeh.design.Page
@@ -554,7 +555,9 @@ private fun LazyGridItemScope.ResumeRow(list: List<Resume>, room: Room) = LazyRo
         val p = C
         val o = remember { Origin() }
         val w = room.watched[f.path]
-        Column(Modifier.animateItem().width(224.dp).tap(S.card, .03f) { room.go.film(f.path, r.show?.let { rest(it, f) } ?: emptyList(), o.rect) }) {
+        var menu by remember { mutableStateOf(false) }
+        if (menu) Menu(o.rect, { menu = false }) { resumeMenu(r, room) }
+        Column(Modifier.animateItem().width(224.dp).tap(S.card, .03f, onLong = { menu = true }) { room.go.film(f.path, r.show?.let { rest(it, f) } ?: emptyList(), o.rect) }) {
             Box(Modifier.origin(o).fillMaxWidth().height(126.dp).clip(S.shapeCard)) {
                 Thumb(f.pic.thumb(), Modifier.fillMaxSize().seen(w), 126.dp, S.shapeCard, Kind.VIDEO)
                 Box(Modifier.align(Alignment.Center).size(42.dp).drawBehind { drawCircle(p.scrim) }, Alignment.Center) { Glyph(Ic.play, size = 20.dp, color = onPicture, filled = true) }
@@ -564,6 +567,17 @@ private fun LazyGridItemScope.ResumeRow(list: List<Resume>, room: Room) = LazyRo
             SwapText(dots(if (r.show != null) partName(f.name) else "", left), Modifier.padding(horizontal = 4.dp), T.small, C.dim)
         }
     }
+}
+
+private fun resumeMenu(r: Resume, room: Room): List<Entry> {
+    val paths = r.show?.parts?.map { it.path } ?: listOf(r.film.path)
+    return listOfNotNull(
+        // without a time it is not "going on" any more; what was seen stays marked
+        Entry(tr("برداشتن از این فهرست", "Remove from this list"), Ic.close) { for (p in paths) room.watched[p]?.let { Store.setWatch(it.copy(at = 0, pos = if (it.finished) it.pos else 0)) } },
+        watchEntry(listOf(r.film.path), room.watched),
+        r.show?.let { s -> Entry(tr("همه قسمت‌ها", "All episodes"), Ic.list) { room.open(SHOW + s.key) } },
+        Entry(tr("جزئیات", "Details"), Ic.info) { room.details(r.film.pic) },
+    )
 }
 
 private fun showLine(s: Show, watched: Map<String, Watch>): String {
@@ -612,7 +626,7 @@ private fun Modifier.chosen(on: Boolean): Modifier { val t by animateFloatAsStat
 @Composable
 private fun Fresh(w: Watch?) {
     val p = C
-    AnimatedVisibility(w == null || w.at == 0L, enter = M.popIn, exit = M.popOut) { Spacer(Modifier.padding(end = 6.dp).size(6.dp).drawBehind { drawCircle(p.accent) }) }
+    AnimatedVisibility(w == null || w.pos == 0L, enter = M.popIn, exit = M.popOut) { Spacer(Modifier.padding(end = 6.dp).size(6.dp).drawBehind { drawCircle(p.accent) }) }
 }
 
 /** The picture of a film with everything it says. */
