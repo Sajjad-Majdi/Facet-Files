@@ -218,6 +218,11 @@ class SubtitlesTest {
         check("Show Name Season 2 Episode 11.mkv", "Show Name", 2, 11)
         check("Show.S01E02-GRP.mkv", "Show", 1, 2)
         check("Show.S01E01E02.mkv", "Show", 1, 1)
+        check("Friends.S10E17-18.The.Last.One.mkv", "Friends", 10, 17, ep = "The Last One")
+        check("24.S01E01.mkv", "24", 1, 1, parent = "/sdcard/Some Shows")
+        check("The.100.S02E03.Reapercussions.mkv", "The 100", 2, 3, ep = "Reapercussions")
+        check("Vikings.S06.E11.720p.mkv", "Vikings", 6, 11, quality = "720p")
+        check("Game.of.Thrones.S01.1080p", "Game of Thrones", 1, quality = "1080p")
         check("Loki S02 E03 480p DigiMoviez.mkv", "Loki", 2, 3, quality = "480p")
     }
 
@@ -228,6 +233,7 @@ class SubtitlesTest {
         check("شهرزاد_فصل_دوم_قسمت_سوم_1080p.mp4", "شهرزاد", 2, 3, quality = "1080p")
         check("دانلود سریال نون خ فصل ۴ قسمت ۵ با دوبله فارسی.mp4", "نون خ", 4, 5, dub = true)
         check("فیلم سینمایی قهرمان ۱۴۰۰ زیرنویس چسبیده.mp4", "قهرمان", year = 1400, sub = true)
+        check("یاغی قسمت چهاردهم.mp4", "یاغی", -1, 14)
         check("Zakhm.Kari.Fasl.1.Ghesmat.4.mkv", "Zakhm Kari", 1, 4)
     }
 
@@ -236,6 +242,13 @@ class SubtitlesTest {
         check("Blade.Runner.2049.2017.2160p.mkv", "Blade Runner 2049", year = 2017, quality = "2160p")
         check("2012.2009.720p.mkv", "2012", year = 2009, quality = "720p")
         check("1917.mkv", "1917")
+        check("The.Persian.Version.2023.mkv", "The Persian Version", year = 2023)
+        check("My Film 2020.mp4", "My Film", year = 2020)
+        check("Open Season 2.mkv", "Open Season 2")
+        check("Formula E 2023.mp4", "Formula E", year = 2023)
+        check("Apollo 13.mkv", "Apollo 13")
+        check("Serial Mom.mkv", "Serial Mom")
+        check("300.2006.mkv", "300", year = 2006)
         check("The Matrix (1999) Dual Audio.mkv", "The Matrix", year = 1999, dub = true)
         check("The.Net.1995.mkv", "The Net", year = 1995)
         check("Spider-Man.No.Way.Home.2021.4K.HDR.mkv", "Spider-Man No Way Home", year = 2021, quality = "4K")

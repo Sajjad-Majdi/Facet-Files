@@ -152,7 +152,7 @@ object Subtitles {
                 if (to < 0) return null
                 val m = if (s.indexOf("line:", arrow) > 0) TOP.find(s, arrow) else null
                 val v = m?.groupValues?.get(1)?.toIntOrNull()
-                return Clock(from, to, v != null && (if (m!!.groupValues[2] == "%") v < 40 else v in 0..5))
+                return Clock(from, to, v != null && (if (m.groupValues[2] == "%") v < 40 else v in 0..5))
             }
 
             /** h:mm:ss,mmm with every usual mistake: spaces, a dot for the comma, a colon before the ms, no hours, few digits. */
@@ -512,7 +512,7 @@ object Subtitles {
         if (me.isEpisode) {
             if (s.episode != me.episode) return if (s.episode < 0 && others.isEmpty()) 30 else 0
             if (s.season > 0 && me.season > 0 && s.season != me.season) return 0
-            return if (s.groupKey == me.groupKey) 80 else if (s.title.isEmpty() || inside == 1) 70 else if (alike(s.groupKey, me.groupKey)) 60 else 0
+            return if (s.groupKey == me.groupKey) 80 else if (s.title == sub || inside == 1) 70 else if (alike(s.groupKey, me.groupKey)) 60 else 0
         }
         if (s.isEpisode) return 0
         if (s.groupKey == me.groupKey && s.groupKey.isNotEmpty()) return if (s.year == me.year) 80 else if (s.year == 0 || me.year == 0) 70 else 0
