@@ -310,7 +310,10 @@ object Thumbs {
             return if (got == a.len) BitmapFactory.decodeByteArray(b, 0, a.len) else null
         }
 
-        fun put(key: ThumbKey, bmp: Bitmap) {
+        /** A full storage must not cost the picture itself: then it is only not kept. */
+        fun put(key: ThumbKey, bmp: Bitmap) { runCatching { store(key, bmp) }.onFailure { warn("tiny store", it) } }
+
+        private fun store(key: ThumbKey, bmp: Bitmap) {
             open()
             val o = java.io.ByteArrayOutputStream(4096)
             bmp.compress(Bitmap.CompressFormat.WEBP_LOSSY, 62, o)

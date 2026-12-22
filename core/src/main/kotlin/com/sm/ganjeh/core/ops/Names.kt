@@ -77,6 +77,8 @@ object Names {
             val end = stemEnd(s, false)
             val ext = s.substring(end)
             s = cut(s.substring(0, end), MAX_BYTES - utf8Length(ext)) + ext
+            // the cut can leave a new end that the volume refuses
+            if (vol.fat) s = s.trimEnd('.', ' ')
         }
         return s.ifBlank { "_" }
     }

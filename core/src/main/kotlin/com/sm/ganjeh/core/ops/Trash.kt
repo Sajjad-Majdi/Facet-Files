@@ -123,6 +123,8 @@ internal object Trash {
  */
 internal class Journal(private val file: File?) {
     private val open = LinkedHashSet<String>()
+    /** Left by a run before this one and not to be reached now (the card is out): tried again at every [recover]. */
+    private val deferred = LinkedHashSet<String>()
     private var out: FileOutputStream? = null
     private var written = 0
 
@@ -132,6 +134,9 @@ internal class Journal(private val file: File?) {
     /** [tmp] is a real file of the user under a passing name; it belongs to [home]. */
     @Synchronized fun hidden(tmp: String, home: String) { add("R\t${esc(tmp)}\t${esc(home)}"); try { out?.fd?.sync() } catch (_: IOException) { } }
     @Synchronized fun hiddenDone(tmp: String, home: String) = remove("R\t${esc(tmp)}\t${esc(home)}")
+
+    /** The work is over but [tmp] could not be cleaned up (the card was pulled out): [recover] sees to it when it is back. */
+    @Synchronized fun left(tmp: String) { val l = open.filter { it.split('\t')[1] == esc(tmp) }; open -= l.toSet(); deferred += l }
 
     private fun add(line: String) {
         file ?: return
@@ -148,7 +153,7 @@ internal class Journal(private val file: File?) {
     }
 
     /** Lines of finished files do no harm, so they go only now and then: here at the end of an operation. */
-    @Synchronized fun tidy() { if (open.isEmpty() && written > 0) rewrite() }
+    @Synchronized fun tidy() { if (open.isEmpty() && deferred.isEmpty() && written > 0) rewrite() }
 
     private fun rewrite() {
         written = 0
@@ -156,18 +161,20 @@ internal class Journal(private val file: File?) {
             out?.close()
             out = null
             val f = file ?: return
-            if (open.isEmpty()) FileOutputStream(f).close() else f.writeText(open.joinToString("") { "$it\n" })
+            if (open.isEmpty() && deferred.isEmpty()) FileOutputStream(f).close() else f.writeText((open + deferred).joinToString("") { "$it\n" })
         } catch (_: IOException) { }
     }
 
     @Synchronized fun recover(fs: Fs) {
         val f = file ?: return
         val lines = try { if (f.exists()) f.readLines() else return } catch (_: IOException) { return }
-        for (line in lines.toSet() - open) {
+        val todo = lines.toSet() + deferred - open
+        deferred.clear()
+        for (line in todo) {
             val a = line.split('\t').map(::unesc)
             val tmp = a.getOrNull(1) ?: continue
             try {
-                if (!fs.mounted(fs.volume(tmp))) { open += line; continue } // the card is out: try again next time
+                if (!fs.mounted(fs.volume(tmp))) { deferred += line; continue } // the card is out: try again next time
                 val e = fs.stat(tmp) ?: continue
                 if (a[0] == "P" && !e.isDir && Names.isPart(nameOf(tmp))) fs.delete(tmp)
                 if (a[0] == "R" && a.size > 2) {
@@ -177,7 +184,7 @@ internal class Journal(private val file: File?) {
                     fs.rename(tmp, home)
                 }
             } catch (_: IOException) {
-                open += line
+                deferred += line
             }
         }
         rewrite()

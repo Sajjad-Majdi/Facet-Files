@@ -309,10 +309,10 @@ object Music {
     fun next() = ready { it.seekToNextMediaItem() }
 
     /** Back to the start of the song, or to the one before when it has just begun. */
-    fun prev() = ready { if (it.currentPosition > 4000 || !it.hasPreviousMediaItem()) it.seekTo(0) else it.seekToPreviousMediaItem() }
+    fun prev() = ready { if (!it.hasPreviousMediaItem()) fill(it); if (it.currentPosition > 4000 || !it.hasPreviousMediaItem()) it.seekTo(0) else it.seekToPreviousMediaItem() }
 
     /** The song before, always (for the cover swipe). */
-    fun prevSong() = ready { it.seekToPreviousMediaItem() }
+    fun prevSong() = ready { if (!it.hasPreviousMediaItem()) fill(it); it.seekToPreviousMediaItem() }
     fun seek(ms: Long) { savedPos.value = ms; loaded()?.seekTo(ms) }
 
     /** To a place of the queue; [play] false keeps a paused player paused. */

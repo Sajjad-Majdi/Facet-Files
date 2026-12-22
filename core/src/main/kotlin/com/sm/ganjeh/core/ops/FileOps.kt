@@ -183,11 +183,11 @@ open class Ops {
 
     fun newFile(dir: String, name: String): Op = add(OpKind.NewFile, listOf("$dir/$name"), dir, false, listOf("$dir/$name")) { make(dir, name, false) }
 
-    fun zip(items: List<String>, destZip: String): Op = add(OpKind.Zip, items, destZip, true, listOf(destZip)) { zip(items, destZip) }
+    fun zip(items: List<String>, destZip: String): Op = add(OpKind.Zip, items, destZip, true, items + destZip) { zip(items, destZip) }
 
     /** [entries] are paths inside the archive, null = everything. [destDir] is made when it is missing. */
     fun unzip(zip: String, entries: List<String>?, destDir: String): Op =
-        add(OpKind.Unzip, listOf(zip), destDir, true, listOf(zip)) { unzip(zip, entries, destDir) }
+        add(OpKind.Unzip, listOf(zip), destDir, true, listOf(zip, destDir)) { unzip(zip, entries, destDir) }
 
     /** Saves an edited file: [with] (usually in the cache of the app) takes the place of [path]; the old one goes to the trash. */
     fun replace(path: String, with: String): Op = add(OpKind.Replace, listOf(with), path, false, listOf(path, with)) { replace(path, with) }

@@ -687,6 +687,40 @@ class FileOpsTest {
         assertEquals(0, r.journalFile.length())
     }
 
+    /** The same session: the card comes back while the app still runs. */
+    @Test fun cardComesBackInTheSameRun() {
+        val half = "$b/.x.part-abc1"
+        File(half).writeText("half")
+        val lost = r.file("$b/.rename-1")
+        r.journalFile.writeText("P\t$half\nR\t$lost\t$b/mine.jpg\n")
+        r.fs.gone += b
+        val o = r.newOps()
+        o.journal.recover(r.fs)
+        o.journal.tidy()
+        r.fs.gone.clear()
+        o.journal.recover(r.fs)
+        assertFalse(r.has(half))
+        r.same("$b/mine.jpg", lost)
+        assertEquals(0, r.journalFile.length())
+    }
+
+    @Test fun halfCopyOfAPulledCardGoesWhenItIsBack() {
+        r.file("$a/x.bin", 300_000)
+        r.fs.hook = { what, p -> if (what == "write" && p.startsWith(b)) { r.fs.gone += b } }
+        r.wait(ops.copy(listOf("$a/x.bin"), b))
+        r.fs.hook = { _, _ -> }
+        r.fs.gone.clear()
+        ops.journal.recover(r.fs)
+        assertEquals(emptyList<String>(), r.names(b))
+    }
+
+    @Test fun nothingDeletedIsAFailure() {
+        r.file("$a/d/1")
+        r.fs.hook = { what, p -> if (what == "delete" && p == "$a/d/1") throw java.nio.file.AccessDeniedException(p) }
+        r.failed(ops.deleteForever(listOf("$a/d")), Reason.Denied)
+        assertTrue(r.has("$a/d/1"))
+    }
+
     // ---- the word about moved things ----
 
     @Test fun tellsWhatMoved() {
@@ -749,6 +783,27 @@ class FileOpsTest {
         r.answer(long, Choice.KeepBoth)
         for (o in listOf(long, same, into, second)) r.done(o)
         assertEquals(listOf("n.txt", "other.txt", "x (2).txt"), r.names(b))
+    }
+
+    @Test fun zipAndUnzipGuardTheirFiles() {
+        val x = r.file("$a/t/1", 200_000)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        r.fs.hook = { what, p -> if (what == "read" && p == x) gate.await() }
+        val zip = ops.zip(listOf("$a/t"), "$b/t.zip")
+        val gone = ops.trash(listOf(x))
+        Thread.sleep(50)
+        assertEquals(OpState.Queued, gone.state.value)
+        gate.countDown()
+        r.done(zip); r.done(gone)
+        val hold = java.util.concurrent.CountDownLatch(1)
+        r.fs.hook = { what, p -> if (what == "read" && p == "$b/t.zip") hold.await() }
+        val open = ops.unzip("$b/t.zip", null, "$b/out")
+        val away = ops.trash(listOf("$b/out/t/1"))
+        Thread.sleep(50)
+        assertEquals(OpState.Queued, away.state.value)
+        hold.countDown()
+        r.done(open); r.done(away)
+        assertFalse(r.has("$b/out/t/1"))
     }
 
     @Test fun progress() {

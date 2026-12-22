@@ -166,7 +166,7 @@ object Subtitles {
                     while (i < to && s[i].isDigit()) { if (i - a < 7) x = x * 10 + Character.digit(s[i], 10); i++ }
                     val digits = i - a
                     if (digits == 0) break
-                    if (fraction || n == 3) { ms = when (digits) { 1 -> x * 100; 2 -> x * 10; 3 -> x; else -> x.toString().take(3).toInt() }; break }
+                    if (fraction || n == 3) { ms = when (digits) { 1 -> x * 100; 2 -> x * 10; 3 -> x; else -> { repeat(minOf(digits, 7) - 3) { x /= 10 }; x } }; break }
                     v[n++] = x
                     var j = i
                     while (j < to && s[j] == ' ') j++

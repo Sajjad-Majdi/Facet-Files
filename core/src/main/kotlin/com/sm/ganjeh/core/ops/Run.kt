@@ -409,7 +409,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
     /** What cannot be removed now stays in the journal for the next start. */
     private fun dropPart(tmp: String) = quiet {
         if (fs.stat(tmp) != null) fs.delete(tmp)
-        if (fs.mounted(fs.volume(tmp))) ops.journal.partDone(tmp)
+        if (fs.mounted(fs.volume(tmp))) ops.journal.partDone(tmp) else ops.journal.left(tmp)
     }
 
     /** Copies the content. Files of the user are read back piece by piece and compared before they count as copied. */
@@ -637,7 +637,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
             var all = true
             if (e.isDir) for (c in fs.list(e.path)) all = deleteTree(c) && all
             if (all) fs.delete(e.path)
-            if (!e.isDir || files == 0) files++
+            if (all && (!e.isDir || files == 0)) files++
             name = e.name
             show()
             return all
@@ -676,7 +676,7 @@ internal class Run(private val ops: Ops, private val op: Op) {
                 if (isHidden(s.from)) ops.journal.hidden(s.from, s.home)
                 fs.rename(s.to, s.from)
                 if (isHidden(s.to)) ops.journal.hiddenDone(s.to, s.from)
-            } catch (x: IOException) { Log.w("ganjeh", "rename back ${s.to}", x) }
+            } catch (x: IOException) { ops.journal.left(s.to); Log.w("ganjeh", "rename back ${s.to}", x) }
             undo.clear()
             files = 0
             throw e

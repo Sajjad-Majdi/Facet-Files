@@ -18,7 +18,10 @@ data class Sieve(val kinds: Set<Kind> = emptySet(), val minSize: Long = 0, val s
 /** Search over the names of every file on the phone, through the phone's own database (nothing is indexed twice). */
 object Finder {
     /** Letters that are written in more than one way: matched by the database as "any letter", checked exactly afterwards. */
-    private const val LOOSE = "يیىكکةهۀأإآاؤوئ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹0123456789\u200c "
+    private const val LOOSE = "يیىكکةهۀأإآاؤوئ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹0123456789 "
+
+    /** The word as the database looks for it: half spaces and vowel signs may be there or not. */
+    internal fun like(w: String) = w.map { if (it == '\u200c' || it in '\u064b'..'\u065f' || it == '\u0670') '%' else if (it in LOOSE || it == '%' || it == '_') '_' else it }.joinToString("", "%", "%")
 
     /** [match] = the exact test on the bare name (core.text.SearchText). Newest first. */
     suspend fun files(query: String, sieve: Sieve = Sieve(), limit: Int = 400, match: (String) -> Boolean): List<Found> = withContext(Io.disk) {
@@ -28,7 +31,7 @@ object Finder {
         val args = ArrayList<String>()
         for (w in q.split(' ').filter { it.isNotEmpty() }) {
             sel.append(" AND _display_name LIKE ?")
-            args.add(w.map { if (it in LOOSE || it == '%' || it == '_') '_' else it }.joinToString("", "%", "%"))
+            args.add(like(w))
         }
         if (sieve.minSize > 0) sel.append(" AND _size >= ${sieve.minSize}")
         if (sieve.since > 0) sel.append(" AND date_modified >= ${sieve.since / 1000}")
@@ -46,6 +49,8 @@ object Finder {
             while (c.moveToNext() && out.size < limit) {
                 if (c.position and 255 == 0) coroutineContext.ensureActive()
                 val p = c.getString(1) ?: continue
+                // "_" in the name of the folder stands for any letter in the question above
+                if (sieve.inside.isNotEmpty() && !p.startsWith("${sieve.inside}/")) continue
                 val f = Found(p, c.getInt(4) == 0x3001, c.getLong(2), c.getLong(3) * 1000, c.getLong(0))
                 if (sieve.kinds.isNotEmpty() && f.kind !in sieve.kinds) continue
                 if (q.isEmpty() || match(f.name)) out.add(f)

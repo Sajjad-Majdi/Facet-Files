@@ -139,6 +139,8 @@ object Index {
         } else poke()
     }
 
+    private var hadRemovable = false
+
     /** Something changed on disk: look again soon (many calls become one). */
     @Synchronized
     fun poke(waitMs: Long = 350) {
@@ -156,7 +158,9 @@ object Index {
             val v = MediaStore.getVersion(c)
             val g = MediaStore.getGeneration(c, MediaStore.VOLUME_EXTERNAL_PRIMARY)
             // an empty library is never trusted: right after access is given the phone may still answer with nothing
-            val full = _pics.value.isNullOrEmpty() || v != version || removable()
+            // the numbers above know only the inner storage: with a card, and once after it is gone, everything is read again
+            val rem = removable()
+            val full = _pics.value.isNullOrEmpty() || v != version || rem || hadRemovable
             if (!full && g == gen && sure) return
             if (full) {
                 _pics.value = queryPics(null).sortedPics()
@@ -172,6 +176,7 @@ object Index {
                 if (_songs.value!!.size != s.size) _songs.value = querySongs(null).sortedSongs()
             }
             sure = true
+            hadRemovable = rem
             version = v
             gen = g
             readTags()
@@ -329,7 +334,8 @@ object Index {
                 warn("favourite", e); ok = false
             }
         }
-        if (!ok) poke()
+        // the database did not change, so only a full look brings the true marks back
+        if (!ok) { version = ""; poke() }
         ok
     }
 

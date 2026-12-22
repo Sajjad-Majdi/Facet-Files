@@ -58,6 +58,11 @@ class SubtitlesTest {
         assertTrue(t.end[4] in 10_000..15_000)
     }
 
+    @Test fun longFractions() {
+        val t = srt("1\n00:00:01.0500 --> 00:00:02.123456789\nA\n")
+        assertEquals(1050, t.start[0]); assertEquals(2123, t.end[0])
+    }
+
     @Test fun srtWithoutNumbersKeepsNumbersOfTheText() {
         val t = srt("00:00:01,000 --> 00:00:02,000\nHow old?\n12\n00:00:03,000 --> 00:00:04,000\nReally\n\n00:00:05,000 --> 00:00:06,000\nYes\n")
         assertArrayEquals(arrayOf("How old?\n12", "Really", "Yes"), t.text)

@@ -1,6 +1,7 @@
 package com.sm.ganjeh.core.ops
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
@@ -56,13 +57,17 @@ object Zips {
 
     /** Unpacks one file of the archive into [cacheDir] and returns it. The same file is not unpacked twice. */
     suspend fun extract(zip: Zip, inner: String, cacheDir: File): File = withContext(Dispatchers.IO) {
+        try { unpack(zip, inner, cacheDir) } catch (e: OpError) { throw e } catch (e: IOException) { throw e.asOpError(zip.path) }
+    }
+
+    private suspend fun unpack(zip: Zip, inner: String, cacheDir: File): File {
         val node = zip.find(inner)?.takeIf { !it.isDir } ?: throw OpError(Reason.Missing, inner)
         val fs = FileOps.fs
         val stamp = fs.stat(zip.path)?.modified ?: throw OpError(Reason.Missing, zip.path)
         val dir = File(cacheDir, "zip-" + "${zip.path}|$stamp|$inner".hashCode().toUInt().toString(36) + "-" + node.crc.toString(36))
         val vol = Vol("/", fat = true)
         val out = File(dir, Names.fit(node.name, vol))
-        if (out.length() == node.size && out.exists()) return@withContext out
+        if (out.length() == node.size && out.exists()) return out
         dir.mkdirs()
         if (dir.usableSpace < node.size) throw OpError(Reason.NoSpace, inner)
         val tmp = File(dir, "part-" + System.nanoTime().toString(36))
@@ -71,12 +76,13 @@ object Zips {
                 val crc = CRC32()
                 tmp.outputStream().use { o ->
                     val b = ByteBuffer.allocate(1 shl 16)
-                    val src = data(ch, node)
-                    while (src.read(b) >= 0) {
-                        ensureActive()
-                        crc.update(b.array(), 0, b.position())
-                        o.write(b.array(), 0, b.position())
-                        b.clear()
+                    data(ch, node).use { src ->
+                        while (src.read(b) >= 0) {
+                            currentCoroutineContext().ensureActive()
+                            crc.update(b.array(), 0, b.position())
+                            o.write(b.array(), 0, b.position())
+                            b.clear()
+                        }
                     }
                 }
                 if (tmp.length() != node.size || crc.value != node.crc) throw OpError(Reason.BadZip, inner)
@@ -85,7 +91,7 @@ object Zips {
         } finally {
             tmp.delete()
         }
-        out
+        return out
     }
 
     // ---- reading ----

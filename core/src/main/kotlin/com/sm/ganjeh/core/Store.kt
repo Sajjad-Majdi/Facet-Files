@@ -59,7 +59,25 @@ object Store {
     val watched: StateFlow<Map<String, Watch>> get() = _watch
     val pins: StateFlow<List<String>> get() = _pins
 
-    fun start() = bg { loadLists(); loadHearts(); loadPlays(); loadWatch(); loadPins() }
+    /**
+     * Edits show at once and are written a moment later. A load that comes in between would bring back the state before them: it waits
+     * until the last of them is written.
+     */
+    private class Table(val read: () -> Unit) { val waiting = java.util.concurrent.atomic.AtomicInteger(); @Volatile var missed = false }
+    private val lists = Table(::readLists)
+    private val heart = Table(::readHearts)
+    private val play = Table(::readPlays)
+    private val watch = Table(::readWatch)
+    private val pin = Table(::readPins)
+    private fun load(vararg t: Table) { for (x in t) if (x.waiting.get() > 0) x.missed = true else x.read() }
+
+    private fun edit(t: Table, show: () -> Unit, write: () -> Unit) {
+        t.waiting.incrementAndGet()
+        show()
+        bg { try { write() } finally { if (t.waiting.decrementAndGet() == 0 && t.missed) { t.missed = false; t.read() } } }
+    }
+
+    fun start() = bg { load(lists, heart, play, watch, pin) }
 
     private fun bg(f: () -> Unit) {
         Core.scope.launch(Io.serial) { runCatching(f).onFailure { warn("store", it) } }
@@ -79,18 +97,18 @@ object Store {
 
     private fun put(table: String, v: ContentValues) = db.insertWithOnConflict(table, null, v, SQLiteDatabase.CONFLICT_REPLACE)
 
-    private fun loadLists() {
+    private fun readLists() {
         val e = rows("SELECT list, path FROM entry ORDER BY list, ord") { it.getLong(0) to it.getString(1) }.groupBy({ it.first }, { it.second })
         _lists.value = rows("SELECT id, name FROM list ORDER BY ord") { Playlist(it.getLong(0), it.getString(1), e[it.getLong(0)]?.distinct() ?: emptyList()) }
     }
 
-    private fun loadHearts() { _hearts.value = rows("SELECT path FROM heart ORDER BY at DESC") { it.getString(0) }.toCollection(LinkedHashSet()) }
-    private fun loadPlays() { _plays.value = rows("SELECT path, n, at FROM play") { it.getString(0) to Plays(it.getInt(1), it.getLong(2)) }.toMap() }
-    private fun loadWatch() {
+    private fun readHearts() { _hearts.value = rows("SELECT path FROM heart ORDER BY at DESC") { it.getString(0) }.toCollection(LinkedHashSet()) }
+    private fun readPlays() { _plays.value = rows("SELECT path, n, at FROM play") { it.getString(0) to Plays(it.getInt(1), it.getLong(2)) }.toMap() }
+    private fun readWatch() {
         _watch.value = rows("SELECT path, pos, dur, at, setup FROM watch") { Watch(it.getString(0), it.getLong(1), it.getLong(2), it.getLong(3), it.getString(4)) }.associateBy { it.path }
     }
 
-    private fun loadPins() { _pins.value = rows("SELECT path FROM pin ORDER BY ord") { it.getString(0) } }
+    private fun readPins() { _pins.value = rows("SELECT path FROM pin ORDER BY ord") { it.getString(0) } }
 
     // ---- playlists ----
 
@@ -101,17 +119,16 @@ object Store {
             id = db.insertOrThrow("list", null, values("name" to name, "ord" to (rows("SELECT IFNULL(MAX(ord), 0) FROM list") { it.getInt(0) }[0] + 1)))
             paths.forEachIndexed { i, p -> db.insertOrThrow("entry", null, values("list" to id, "ord" to i, "path" to p)) }
         }
-        loadLists()
+        load(lists)
         id
     }
 
-    fun renameList(id: Long, name: String) = bg { db.update("list", values("name" to name), "id=$id", null); loadLists() }
-    fun deleteList(id: Long) = bg { db.delete("list", "id=$id", null); loadLists() }
+    fun renameList(id: Long, name: String) = bg { db.update("list", values("name" to name), "id=$id", null); load(lists) }
+    fun deleteList(id: Long) = bg { db.delete("list", "id=$id", null); load(lists) }
 
     /** Replaces the songs of a list (reorder, remove). The flow changes at once. */
     fun setList(id: Long, paths: List<String>) {
-        _lists.value = _lists.value.map { if (it.id == id) Playlist(id, it.name, paths) else it }
-        bg {
+        edit(lists, { _lists.value = _lists.value.map { if (it.id == id) Playlist(id, it.name, paths) else it } }) {
             tx {
                 db.delete("entry", "list=$id", null)
                 paths.forEachIndexed { i, p -> db.insertOrThrow("entry", null, values("list" to id, "ord" to i, "path" to p)) }
@@ -127,8 +144,7 @@ object Store {
 
     fun orderLists(ids: List<Long>) {
         val m = _lists.value.associateBy { it.id }
-        _lists.value = ids.mapNotNull { m[it] } + _lists.value.filter { it.id !in ids }
-        bg { tx { ids.forEachIndexed { i, id -> db.update("list", values("ord" to i), "id=$id", null) } } }
+        edit(lists, { _lists.value = ids.mapNotNull { m[it] } + _lists.value.filter { it.id !in ids } }) { tx { ids.forEachIndexed { i, id -> db.update("list", values("ord" to i), "id=$id", null) } } }
     }
 
     // ---- marks ----
@@ -137,34 +153,28 @@ object Store {
     fun setHearts(paths: List<String>, on: Boolean) {
         if (paths.isEmpty()) return
         val now = System.currentTimeMillis()
-        _hearts.value = if (on) LinkedHashSet(paths).apply { addAll(_hearts.value) } else _hearts.value - paths.toSet()
-        bg { tx { paths.forEachIndexed { i, p -> if (on) put("heart", values("path" to p, "at" to now - i)) else db.delete("heart", "path=?", arrayOf(p)) } } }
+        edit(heart, { _hearts.value = if (on) LinkedHashSet(paths).apply { addAll(_hearts.value) } else _hearts.value - paths.toSet() }) { tx { paths.forEachIndexed { i, p -> if (on) put("heart", values("path" to p, "at" to now - i)) else db.delete("heart", "path=?", arrayOf(p)) } } }
     }
 
     fun setHeart(path: String, on: Boolean) {
-        _hearts.value = if (on) linkedSetOf(path).apply { addAll(_hearts.value) } else _hearts.value - path
-        bg { if (on) put("heart", values("path" to path, "at" to System.currentTimeMillis())) else db.delete("heart", "path=?", arrayOf(path)) }
+        edit(heart, { _hearts.value = if (on) linkedSetOf(path).apply { addAll(_hearts.value) } else _hearts.value - path }) { if (on) put("heart", values("path" to path, "at" to System.currentTimeMillis())) else db.delete("heart", "path=?", arrayOf(path)) }
     }
 
     fun played(path: String) {
         val p = Plays((_plays.value[path]?.count ?: 0) + 1, System.currentTimeMillis())
-        _plays.value = _plays.value + (path to p)
-        bg { put("play", values("path" to path, "n" to p.count, "at" to p.last)) }
+        edit(play, { _plays.value = _plays.value + (path to p) }) { put("play", values("path" to path, "n" to p.count, "at" to p.last)) }
     }
 
     fun setWatch(w: Watch) {
-        _watch.value = _watch.value + (w.path to w)
-        bg { put("watch", values("path" to w.path, "pos" to w.pos, "dur" to w.dur, "at" to w.at, "setup" to w.setup)) }
+        edit(watch, { _watch.value = _watch.value + (w.path to w) }) { put("watch", values("path" to w.path, "pos" to w.pos, "dur" to w.dur, "at" to w.at, "setup" to w.setup)) }
     }
 
     fun forgetWatch(paths: Collection<String>) {
-        _watch.value = _watch.value - paths.toSet()
-        bg { tx { for (p in paths) db.delete("watch", "path=?", arrayOf(p)) } }
+        edit(watch, { _watch.value = _watch.value - paths.toSet() }) { tx { for (p in paths) db.delete("watch", "path=?", arrayOf(p)) } }
     }
 
     fun setPins(paths: List<String>) {
-        _pins.value = paths
-        bg { tx { db.delete("pin", null, null); paths.forEachIndexed { i, p -> put("pin", values("path" to p, "ord" to i)) } } }
+        edit(pin, { _pins.value = paths }) { tx { db.delete("pin", null, null); paths.forEachIndexed { i, p -> put("pin", values("path" to p, "ord" to i)) } } }
     }
 
     /**
@@ -180,7 +190,7 @@ object Store {
                 if (hit.isNotEmpty()) db.execSQL("UPDATE OR REPLACE $t SET path=substr(path, 2) WHERE substr(path, 1, 1)=char(1)")
             }
         }
-        loadLists(); loadHearts(); loadPlays(); loadWatch(); loadPins()
+        load(lists, heart, play, watch, pin)
         Core.main.post { Tray.moved(m) }
     }
 }

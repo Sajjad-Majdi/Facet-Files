@@ -232,6 +232,9 @@ class ZipAndScanTest {
 
     @Test fun namesHelpers() {
         assertEquals("a (2).txt", Names.free("a.txt", false) { false })
+        // the cut of a long name must not end with something a card refuses
+        val cut = Names.fit("a".repeat(254) + " " + "b".repeat(40), Vol("/", fat = true))
+        assertEquals("a".repeat(254), cut)
         assertEquals("a (4).txt", Names.free("a (2).txt", false) { it == "a (3).txt" })
         assertEquals("v1.2 (2)", Names.free("v1.2", true) { false })
         assertEquals(".hidden (2)", Names.free(".hidden", false) { false })
