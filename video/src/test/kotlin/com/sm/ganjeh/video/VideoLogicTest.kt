@@ -110,6 +110,25 @@ class VideoLogicTest {
         assertEquals("off", Setup(sub = "off").carried().sub)
     }
 
+    @Test fun short_clips_and_their_trace() {
+        val set = Setup(speed = 2f)
+        assertFalse(leavesTrace(30_000, false, Setup(), null))
+        assertTrue(leavesTrace(45_000, false, Setup(), null))
+        assertTrue(leavesTrace(30_000, true, Setup(), null))
+        assertTrue(leavesTrace(30_000, false, set, null))
+        assertTrue("set back to the usual: the old choice must go", leavesTrace(30_000, false, Setup(), Watch("a", 9, 30_000, 1, set.text())))
+        assertTrue(leavesTrace(30_000, false, Setup(), Watch("a", 9, 30_000, 1)))
+        assertFalse("a seen mark stays", leavesTrace(30_000, false, Setup(), Watch("a", 30_000, 30_000, 1)))
+    }
+
+    @Test fun inside_text_is_counted_as_the_file_reader_counts() {
+        val cues = "application/x-media3-cues"
+        val l = listOf("t:en#0" to "application/cea-608", "t:en#1" to cues, "t:fa#0" to cues)
+        assertEquals(0, insideTrack(l, "t:en#1"))
+        assertEquals(1, insideTrack(l, "t:fa#0"))
+        assertEquals("captions have no text to read", -1, insideTrack(l, "t:en#0"))
+    }
+
     // ---- sums of the window ----
 
     @Test fun picture_in_the_window() {

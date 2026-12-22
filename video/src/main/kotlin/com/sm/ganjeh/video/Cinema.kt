@@ -110,6 +110,9 @@ enum class Fault { GONE, LINK, BAD }
 fun langName(l: String): String =
     if (l.isEmpty() || l == "und") "" else Locale.forLanguageTag(l).getDisplayLanguage(Locale.forLanguageTag(if (Lang.fa) "fa" else "en")).replaceFirstChar { it.uppercase() }
 
+/** The place of [id] among the text tracks that [Cinema.readInside] finds in the file: closed captions and the like are not among them. */
+internal fun insideTrack(tracks: List<Pair<String, String?>>, id: String): Int = tracks.filter { it.second == MimeTypes.APPLICATION_MEDIA3_CUES }.indexOfFirst { it.first == id }
+
 /** «فصل ۱، قسمت ۲» */
 fun partName(n: CleanName, season: Boolean = true): String {
     val e = Fmt.num(n.episode)
@@ -421,9 +424,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     private fun neighbours() { prev = before.lastOrNull(); next = after.firstOrNull(); arm() }
 
     private fun arm() {
+        val first = offerAt == null
         offerAt?.cancel()
         offerAt = if (next == null || dur <= SHORT) null else
             player.createMessage { _, _ -> offer = next != null }.setPosition(dur - OFFER).setDeleteAfterDelivery(false).setLooper(Looper.getMainLooper()).send()
+        // taken up behind that point: a message in the past never comes
+        if (first && offerAt != null && pos >= dur - OFFER) offer = true
     }
 
     private fun length() { if (player.playbackState != Player.STATE_IDLE && player.duration > 0 && (!known || dur != player.duration)) { known = true; dur = player.duration; ready() } }
@@ -486,7 +492,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     fun save() {
         // some files never tell their length: seen to the end counts all the same
         val d = player.duration.let { if (it <= 0 && ended) maxOf(dur, pos, 1) else it }
-        if (key.isEmpty() || d <= 0 || d < 45_000 && !ended && setup == Setup()) return
+        if (key.isEmpty() || d <= 0 || !leavesTrace(d, ended, setup, Store.watched.value[key])) return
         Store.setWatch(Watch(key, if (ended) d else pos, d, System.currentTimeMillis(), setup.text()))
     }
 
@@ -520,7 +526,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     fun speed(v: Float) { change(setup.copy(speed = v)); player.setPlaybackSpeed(v) }
 
     /** Another speed only while a finger rests; null = back to the set one. */
-    fun hold(v: Float?) = player.setPlaybackSpeed(v ?: setup.speed)
+    fun hold(v: Float?) { player.setPlaybackSpeed(v ?: setup.speed); jumps++ }
 
     fun repeatOne() { repeat = !repeat; player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF }
 
@@ -562,8 +568,13 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     private fun shift() {
         videoShift = setup.audioDelay * 1000L
-        textShift = (setup.audioDelay - setup.subDelay) * 1000L
+        val text = (setup.audioDelay - setup.subDelay) * 1000L
+        val back = text < textShift
+        textShift = text
         jumps++
+        // inside subtitles are read once, on the way forward: after a step back only a seek brings them again
+        val s = player.playbackState
+        if (back && (subNow.startsWith("t:") || sub2Now.startsWith("t:")) && (s == Player.STATE_READY || s == Player.STATE_BUFFERING)) player.seekTo(pos)
     }
 
     fun picture(mode: Int, zoom: Float, x: Float, y: Float) = change(setup.copy(mode = mode, zoom = zoom, x = x, y = y))
@@ -676,9 +687,10 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     /** Collects the text of the inside subtitle for search and sync. The film must be read once from start to end, so this happens only when asked. */
     fun readInside() {
-        val n = texts.indexOfFirst { it.id == subNow }
         val u = path ?: return
-        if (n < 0 || insideJob != null) return
+        if (!subNow.startsWith("t:") || insideJob != null) return
+        val n = insideTrack(texts.map { it.id to it.group.getTrackFormat(it.index).sampleMimeType }, subNow)
+        if (n < 0) { inside = SubTrack.EMPTY; return }
         insideJob = scope.launch {
             inside = withContext(Io.disk) {
                 val x = MediaExtractorCompat(c)
