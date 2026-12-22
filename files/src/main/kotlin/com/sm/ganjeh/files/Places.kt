@@ -112,6 +112,20 @@ enum class Group(private val fa: String, private val en: String, val icon: Icon,
     companion object { val of = IntArray(Kind.entries.size).apply { for (g in entries) for (k in g.kinds) set(k.ordinal, g.ordinal) } }
 }
 
+/** The filters of the trash; several can be on together. Folders count as files. */
+enum class Bin(private val fa: String, private val en: String, val icon: Icon) {
+    PHOTOS("عکس", "Photos", Ic.image), FILMS("ویدیو", "Videos", Ic.video), SONGS("موسیقی", "Music", Ic.music), FILES("فایل", "Files", Ic.file);
+
+    val title get() = tr(fa, en)
+    val bit get() = 1 shl ordinal
+
+    companion object {
+        fun of(k: Kind) = when (k) { Kind.IMAGE -> PHOTOS; Kind.VIDEO -> FILMS; Kind.AUDIO -> SONGS; else -> FILES }
+        /** [bins] = the bits of the chosen ones, 0 = no filter. */
+        fun shows(bins: Int, k: Kind) = bins == 0 || bins and of(k).bit != 0
+    }
+}
+
 /** What the root page shows. Everything comes from the media database; the last sizes are kept for the first frame. */
 object Home {
     private val saved = Pref("files.types", "")

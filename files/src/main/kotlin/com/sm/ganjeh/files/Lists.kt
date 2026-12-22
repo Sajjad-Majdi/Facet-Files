@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -18,15 +19,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +57,7 @@ import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.Buttons
 import com.sm.ganjeh.design.C
+import com.sm.ganjeh.design.Chip
 import com.sm.ganjeh.design.Empty
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.FastScroll
@@ -85,8 +91,7 @@ import com.sm.ganjeh.core.ops.Entry as Disk
 
 /** Rows from many folders: the second line says where each one is. */
 @Composable
-fun FileRows(items: List<Item>, sel: Selection<String>, pad: PaddingValues, note: (Item) -> String, bubble: (Item) -> String, onOpen: (Item, Rect) -> Unit) {
-    val list = rememberLazyListState()
+fun FileRows(items: List<Item>, sel: Selection<String>, pad: PaddingValues, note: (Item) -> String, bubble: (Item) -> String, list: LazyListState = rememberLazyListState(), onOpen: (Item, Rect) -> Unit) {
     val scroller = rememberScroller(list)
     val keys = remember(items) { items.map { it.path } }
     LaunchedEffect(keys) { sel.keep(keys) }
@@ -162,26 +167,42 @@ fun TrashPage() {
     var one by remember { mutableStateOf<TrashItem?>(null) }
     val keep by Prefs.trashDays.flow.collectAsStateWithLifecycle()
     LaunchedEffect(seen) { if (seen) FileOps.trashVersion.collect { all = FileOps.trashItems() } }
-    val items = remember(all) { all?.map { t -> Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) } }
+    val whole = remember(all) { all?.map { t -> Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) } }
+    // one bit per [Bin]; none = everything
+    var bins by rememberSaveable { mutableIntStateOf(0) }
+    val list = rememberLazyListState()
+    val items = remember(whole, bins) { whole?.filter { Bin.shows(bins, it.kind) } }
     val byPath = remember(all) { all.orEmpty().associateBy { it.path } }
-    fun ids() = all.orEmpty().filter { it.path in sel }.map { it.id }
+    fun shown() = items.orEmpty().mapNotNull { byPath[it.path] }
+    fun ids() = shown().filter { it.path in sel }.map { it.id }
     if (seen) SelectionBar(
         sel, {
             listOf(
                 Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { ids().let { if (it.isNotEmpty()) ask = it } },
                 Entry(tr("برگرداندن", "Restore"), Ic.undo) { desk.restore(ids()); sel.clear() },
             )
-        }, { if (sel.count < byPath.size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(byPath.keys) }) else emptyList() },
+        }, { if (sel.count < items.orEmpty().size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(items.orEmpty().map { it.path }) }) else emptyList() },
     )
     Page(
         tr("سطل زباله", "Trash"), onBack = { desk.stack.pop() },
-        actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) { Btn(tr("خالی کردن", "Empty"), { ask = emptyList() }, kind = BtnKind.PLAIN) } },
+        actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) {
+            // with a filter only what is seen goes; an empty list would mean the whole trash
+            Btn(if (bins == 0) tr("خالی کردن", "Empty") else tr("حذف این‌ها", "Delete these"), { if (bins == 0) ask = emptyList() else shown().map { it.id }.let { if (it.isNotEmpty()) ask = it } }, kind = BtnKind.PLAIN)
+        } },
+        under = {
+            AnimatedVisibility(!whole.isNullOrEmpty(), enter = M.growIn, exit = M.growOut) {
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+                    for (b in Bin.entries) Chip(b.title, on = bins and b.bit != 0, icon = b.icon) { bins = bins xor b.bit; list.requestScrollToItem(0) }
+                }
+            }
+        },
     ) { pad ->
-        Swap(items?.isEmpty()) { none ->
-            when (none) {
-                null -> Waiting(pad)
-                true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
-                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { parts(from(it), left(it, keep)) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
+        Swap(if (whole == null) 0 else if (whole.isEmpty()) 1 else if (items.isNullOrEmpty()) 2 else 3) { state ->
+            when (state) {
+                0 -> Waiting(pad)
+                1 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
+                2 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("چیزی از این نوع نیست", "Nothing of this type")) }
+                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { parts(from(it), left(it, keep)) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }, list) { x, _ -> one = byPath[x.path] }
             }
         }
     }

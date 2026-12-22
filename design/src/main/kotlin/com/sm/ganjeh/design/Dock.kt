@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -56,6 +57,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -224,7 +227,7 @@ private fun Disc(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val part = rememberProgress(now)
-    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway(on).origin(at)) {
+    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway(if (on) true else null, Music::stop).origin(at)) {
         Box(
             Modifier.size(56.dp).tap(S.pill, .08f, label = now.song.title) { onDisc(at) }.drawWithContent {
                 drawContent()
@@ -273,7 +276,7 @@ private fun MusicStrip(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val part = rememberProgress(now)
-    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway(on).origin(at)) {
+    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway(if (on) true else null, Music::stop).origin(at)) {
         HandRow(
             Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).heightIn(min = 56.dp).padding(vertical = 3.dp), 10.dp, fixed = true,
             hand = { Row {
@@ -300,24 +303,31 @@ private fun MusicStrip(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     }
 }
 
-/** Throwing it sideways stops the music. */
+/** Pulled far enough or thrown sideways it is gone: [onGone]. A new [key] that is not null puts it back in its place. */
 @Composable
-private fun Modifier.flingAway(on: Boolean): Modifier {
+private fun Modifier.flingAway(key: Any?, onGone: () -> Unit): Modifier {
     val x = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = rememberCoroutineScope()
     // new music before it was gone: it is back in its place
-    LaunchedEffect(on) { if (on) x.snapTo(0f) }
+    LaunchedEffect(key) { if (key != null) x.snapTo(0f) }
+    val gone by rememberUpdatedState(onGone)
     return this.offset { IntOffset(x.value.roundToInt(), 0) }.graphicsLayer { alpha = (1f - abs(x.value) / (size.width * 1.6f + 1)).coerceIn(0f, 1f) }.pointerInput(Unit) {
         val far = 90.dp.toPx()
+        val quick = 500.dp.toPx()
+        val speed = VelocityTracker()
         detectHorizontalDragGestures(
+            onDragStart = { speed.resetTracking() },
             onDragEnd = {
+                val v = speed.calculateVelocity().x
+                // a short flick counts too, when it goes on the way it was pulled
+                val away = abs(x.value) > far || abs(v) > quick && v * x.value > 0
                 scope.launch {
                     // it stays outside while its place closes
-                    if (abs(x.value) > far) { x.animateTo(if (x.value > 0) 1600f else -1600f, M.settle()); Music.stop() } else x.animateTo(0f, M.move())
+                    if (away) { x.animateTo(if (x.value > 0) 1600f else -1600f, tween(170)); gone() } else x.animateTo(0f, M.move())
                 }
             },
             onDragCancel = { scope.launch { x.animateTo(0f, M.move()) } },
-        ) { c, d -> c.consume(); scope.launch { x.snapTo(x.value + d) } }
+        ) { c, d -> speed.addPointerInputChange(c); c.consume(); scope.launch { x.snapTo(x.value + d) } }
     }
 }
 
@@ -363,9 +373,10 @@ fun ToastStrip() {
     val m = Toaster.now
     var last by remember { mutableStateOf(m) }
     if (m != null) last = m
-    LaunchedEffect(m) { if (m != null) { delay(if (m.action != null) 6000 else 3200); Toaster.clear(m) } }
+    // short: what was deleted can still be taken back from the trash
+    LaunchedEffect(m) { if (m != null) { delay(if (m.action != null || m.danger) 3000 else 1800); Toaster.clear(m) } }
     val act = last?.action
-    Strip(m != null, hand = if (act == null) null else ({ Btn(act, { last?.let { if (Toaster.now === it) { it.onAction(); Toaster.clear(it) } } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
+    Strip(m != null, Modifier.flingAway(m) { Toaster.clear(Toaster.now) }, hand = if (act == null) null else ({ Btn(act, { last?.let { if (Toaster.now === it) { it.onAction(); Toaster.clear(it) } } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
         val x = last ?: return@Strip
         Reads { SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text) }
     }

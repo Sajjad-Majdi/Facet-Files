@@ -47,7 +47,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val heart = Ic.heart.path.asAndroidPath()
     private val broken = Ic.image.path.asAndroidPath()
-    private val film = Ic.video.path.asAndroidPath()
+    private val play = Ic.play.path.asAndroidPath()
     private val tick = Path().apply { moveTo(7f, 12.3f); lineTo(10.8f, 15.8f); lineTo(17.2f, 8.7f) }
 
     private var now = 0L
@@ -297,10 +297,22 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
                 fill.color = if (tone != 0) tone else p.card.toArgb()
                 fill.alpha = (alpha * 255).toInt()
                 if (r < 1f) c.drawRect(0f, 0f, iw, ih, fill) else c.drawRoundRect(0f, 0f, iw, ih, r, r, fill)
-                if (q.none) icon(c, if (q.pic.isVideo) film else broken, iw / 2, ih / 2, side * .34f, p.faint, alpha)
+                if (q.none && !q.pic.isVideo) icon(c, broken, iw / 2, ih / 2, side * .34f, p.faint, alpha)
             }
         } else q.below = null
         skin?.draw(c, iw, ih, r, alpha * fade)
+        // a film is known at the first look, however small it is
+        if (q.pic.isVideo && side > 16 * dp) {
+            val z = (side * .36f).coerceIn(13 * dp, 42 * dp)
+            fill.color = p.scrim.toArgb()
+            fill.alpha = (140 * alpha).toInt()
+            c.drawCircle(iw / 2, ih / 2, z / 2, fill)
+            line.color = WHITE
+            line.alpha = (235 * alpha).toInt()
+            line.strokeWidth = (z * .045f).coerceAtLeast(.8f * dp)
+            c.drawCircle(iw / 2, ih / 2, z / 2, line)
+            icon(c, play, iw / 2 + z * .03f, ih / 2, z * .5f, Color.White, alpha, true)
+        }
         if (side > 48 * dp) {
             val e = 6 * dp
             val long = q.length

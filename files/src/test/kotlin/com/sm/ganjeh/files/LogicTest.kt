@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.ops.Reason
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -163,5 +164,12 @@ class LogicTest {
         val r = "/storage/emulated/0"
         assertTrue(isClosed("$r/Android/data", r)); assertTrue(isClosed("$r/Android/obb/com.x", r)); assertTrue(isClosed("$r/android/DATA", r))
         assertFalse(isClosed("$r/Android", r)); assertFalse(isClosed("$r/Android/media", r)); assertFalse(isClosed("$r/Android/database", r))
+    }
+
+    @Test fun filtersOfTheTrash() {
+        val two = Bin.PHOTOS.bit or Bin.SONGS.bit
+        assertTrue(Kind.entries.all { Bin.shows(0, it) })
+        assertEquals(listOf(Kind.IMAGE, Kind.AUDIO), Kind.entries.filter { Bin.shows(two, it) })
+        assertEquals(Kind.entries - listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO), Kind.entries.filter { Bin.shows(Bin.FILES.bit, it) })
     }
 }
