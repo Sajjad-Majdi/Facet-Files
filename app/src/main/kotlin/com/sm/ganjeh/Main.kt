@@ -211,7 +211,8 @@ private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdr
                 },
             ) {
                 val active = i == pane && !covered
-                CompositionLocalProvider(LocalOnScreen provides (on && !covered)) {
+                // glass inside of the panes must not look at the layer it is part of (it would draw itself for ever)
+                CompositionLocalProvider(LocalOnScreen provides (on && !covered), LocalBackdrop provides null) {
                     Tint(panePalette(i)) {
                         when (i) {
                             Pane.FILES -> FilesPane(active)

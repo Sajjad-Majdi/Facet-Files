@@ -54,6 +54,9 @@ fun FullPage(onClose: () -> Unit, content: @Composable () -> Unit) = Over {
                 scaleX = 1f - .06f * drag.value; scaleY = scaleX
                 if (drag.value > 0f) { clip = true; shape = S.shapeSheet }
             }.pointerInput(Unit) { detectTapGestures { } }.backdrop(back, p.bg).drawBehind { drawRect(p.bg) },
-        ) { content() }
+        ) {
+            // glass inside of the page must not look at the layer it is part of: it would draw itself for ever
+            CompositionLocalProvider(LocalBackdrop provides null, content = content)
+        }
     }
 }

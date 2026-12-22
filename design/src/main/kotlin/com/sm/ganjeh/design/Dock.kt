@@ -109,8 +109,8 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
             // content goes dark behind the bars, so glass edges stay calm
             .drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .8f), p.bg.copy(alpha = .96f))), alpha = 1f - away) }
             .graphicsLayer { translationY = away * (size.height + 40) }
-            .navigationBarsPadding()
             .onSizeChanged { shell.bottom = with(density) { it.height.toDp() } }
+            .navigationBarsPadding()
             .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {

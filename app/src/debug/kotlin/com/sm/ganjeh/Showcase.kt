@@ -70,7 +70,7 @@ private fun Parts(pane: Int, onPane: (Int) -> Unit, sel: Int, at: Int) {
     var err by remember { mutableStateOf(true) }
     CompositionLocalProvider(LocalShell provides shell, LocalBackdrop provides back) {
         Box(Modifier.fillMaxSize().drawBehind { drawRect(p.bg) }) {
-            Box(Modifier.fillMaxSize().backdrop(back, p.bg)) {
+            Box(Modifier.fillMaxSize().backdrop(back, p.bg)) { CompositionLocalProvider(LocalBackdrop provides null) {
                 Page(
                     paneName(pane),
                     actions = {
@@ -145,7 +145,7 @@ private fun Parts(pane: Int, onPane: (Int) -> Unit, sel: Int, at: Int) {
                     }
                     FastScroll(rememberScroller(ls), pad.calculateTopPadding(), pad.calculateBottomPadding()) { Fmt.num(it) }
                 }
-            }
+            } }
             SelectionBar(picks, { listOf(Entry("tray", Ic.tray) {}, Entry("share", Ic.share) {}, Entry("trash", Ic.trash) {}) }, { listOf(Entry("rename", Ic.edit) {}) })
             Dock(shell, pane, onPane, now.value, {}, {}, Modifier.align(Alignment.BottomCenter)) { ToastStrip() }
         }

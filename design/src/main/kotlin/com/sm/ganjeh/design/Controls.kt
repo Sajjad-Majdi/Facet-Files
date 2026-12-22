@@ -56,9 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -275,7 +277,16 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
         }
     }
     Row(
-        modifier.horizontalScroll(sc).padding(pad).drawBehind {
+        // what goes on at the sides fades out instead of being cut
+        modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+            drawContent()
+            val w = 28.dp.toPx()
+            val l = (sc.value / w).coerceIn(0f, 1f)
+            val r = ((sc.maxValue - sc.value) / w).coerceIn(0f, 1f)
+            val mode = androidx.compose.ui.graphics.BlendMode.DstIn
+            if (l > 0f) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
+            if (r > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - r)), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = mode)
+        }.horizontalScroll(sc).padding(pad).drawBehind {
             if (x.value >= 0f) drawRoundRect(p.soft, Offset(x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
         },
         verticalAlignment = Alignment.CenterVertically,

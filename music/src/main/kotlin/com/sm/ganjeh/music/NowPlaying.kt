@@ -195,7 +195,10 @@ private fun Player(now: Now, from: Rect?, onClose: () -> Unit) {
                 },
         ) {
             Stage(now, start, part, { turn }, words.value, lyrics, acts, { words.value = it }, { panel = it }, { leave() })
-            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 74.dp)) { ToastStrip() }
+            Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 74.dp)) {
+                // it is part of the layer behind the glass, so its own glass must not look at that layer
+                CompositionLocalProvider(LocalBackdrop provides null) { ToastStrip() }
+            }
         }
         when (panel) {
             Panel.QUEUE -> QueueSheet(acts) { panel = null }

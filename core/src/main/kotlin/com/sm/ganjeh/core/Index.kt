@@ -79,7 +79,9 @@ class Song(
             else -> Uri.fromFile(java.io.File(path))
         }
 
-    override fun equals(other: Any?) = other is Song && other.id == id && (id > 0 || other.path == path) && other.modified == modified && other.name == name && other.dir == dir
+    override fun equals(other: Any?) = other is Song && other.id == id && (id > 0 || other.path == path) &&
+        // the texts count too: a list with repaired names must not look equal to the old one (a flow would drop it)
+        other.title == title && other.artist == artist && other.album == album && other.modified == modified && other.name == name && other.dir == dir
     override fun hashCode() = id.hashCode()
 }
 
