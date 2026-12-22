@@ -77,7 +77,8 @@ internal class TestFs(private val base: String) : NioFs() {
         act("rename", from)
         gate(to)
         if (rootOf(from) != rootOf(to)) throw CrossVolume(from, to)
-        super.rename(from, to)
+        // Windows refuses to move a folder that somebody lists at this moment; Android does not. That is no matter of these tests.
+        for (i in 1..200) try { return super.rename(from, to) } catch (e: java.nio.file.AccessDeniedException) { if (i == 200) throw e; Thread.sleep(2) }
     }
     override fun delete(path: String) { act("delete", path); super.delete(path) }
     override fun space(path: String): Space { gate(path); return free[rootOf(path)]?.let { Space(it) } ?: super.space(path) }

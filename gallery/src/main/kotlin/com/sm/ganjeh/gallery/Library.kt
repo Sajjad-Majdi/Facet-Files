@@ -89,7 +89,7 @@ internal object Albums {
     }
 
     private fun isCamera(dir: String) = dir.endsWith("/DCIM/Camera")
-    private fun isShots(dir: String) = dir.substringAfterLast('/').let { it.equals("Screenshots", true) || it.equals("Screenshot", true) }
+    internal fun isShots(dir: String) = dir.substringAfterLast('/').let { it.equals("Screenshots", true) || it.equals("Screenshot", true) }
 
     fun name(dir: String): String = when {
         isCamera(dir) -> tr("دوربین", "Camera")

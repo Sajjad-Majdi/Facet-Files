@@ -191,7 +191,7 @@ object Thumbs {
                     runCatching { cr.loadThumbnail(ContentUris.withAppendedId(base, key.id), Size(side, side), null) }.getOrNull()?.let { return shrink(it, side) }
                 }
                 if (key.kind == ThumbKey.IMAGE) image(ImageDecoder.createSource(File(key.path)), side)
-                else runCatching { ThumbnailUtils.createVideoThumbnail(File(key.path), Size(side, side), null) }.getOrNull()?.let { shrink(it, side) }
+                else runCatching { ThumbnailUtils.createVideoThumbnail(File(key.path), Size(side, side), null) }.getOrNull()?.let { shrink(it, side) } ?: FilmFrame.of(key.path, side)
             }
 
             ThumbKey.AUDIO -> cover(key.path)?.let { image(ImageDecoder.createSource(ByteBuffer.wrap(it)), side) } ?: folderCover(File(key.path).parentFile, side)

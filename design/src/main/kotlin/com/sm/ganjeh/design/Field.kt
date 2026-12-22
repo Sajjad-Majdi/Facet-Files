@@ -123,7 +123,7 @@ fun Field(
                     },
                     color = labelColor,
                 )
-                Box(Modifier.fillMaxWidth().padding(top = 16.dp)) { inner() }
+                Box(Modifier.fillMaxWidth().padding(top = 16.dp), propagateMinConstraints = lines > 1) { inner() }
             }
         }
     }

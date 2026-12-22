@@ -131,8 +131,13 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** The photo being worked on: a bitmap for the screen, the full size, and all steps back and forward. */
-private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int, val scope: CoroutineScope) {
-    var now by mutableStateOf(Edits())
+internal class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int, val scope: CoroutineScope) {
+    val pad = Pad(w, h, scope)
+    private var state by mutableStateOf(Edits())
+    private var quiet = false
+    var now: Edits
+        get() = state
+        set(e) { pad.change(state.marks, e.marks, quiet); state = e }
     val past = mutableStateListOf<Edits>()
     val future = mutableStateListOf<Edits>()
     private var before: Edits? = null
@@ -150,6 +155,22 @@ private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int
 
     var areaW = 1f
     var areaH = 1f
+
+    /** the part that is looked at while drawing, null = all of it */
+    var near: Cut? = null
+        private set
+
+    fun look(c: Cut) { near = c; live(now) }
+
+    /** The fingers leave the picture: it goes to a good place. */
+    fun rest() { near = near?.let { if (it.w > frame.w * .97f) null else it.within(frame) }; settle(0) }
+    fun drawing(on: Boolean) { pad.on = on; if (!on) { pad.pick(0); if (near != null) { near = null; settle(0) } } }
+
+    /** The drawing as the finger makes it: nothing flows. */
+    fun slip(e: Edits) { quiet = true; now = e; quiet = false }
+
+    /** What was done since [b] is one step back. */
+    fun step(b: Edits) { if (b != now) { past.add(b); if (past.size > 200) past.removeAt(0); future.clear() } }
 
     fun scale(c: Cut) = min(areaW / c.w, areaH / c.h)
 
@@ -171,7 +192,7 @@ private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int
         now = e
         tilt = e.angle
         frame = e.real(w, h)
-        if (follow) view = frame
+        if (follow) view = near ?: frame
         colours = e.colours()
         dark = e.vignette
     }
@@ -179,6 +200,7 @@ private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int
     /** A change by a tap: everything flows to it. */
     fun set(e: Edits, step: Boolean = true) {
         if (step && e != now) { past.add(now); future.clear() }
+        if (e.cut != now.cut || e.turns != now.turns || e.flip != now.flip || e.angle != now.angle) near = null
         now = e
         settle(0)
     }
@@ -212,14 +234,15 @@ private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int
             delay(wait)
             val v0 = view; val f0 = frame; val t0 = tilt; val s0 = spin; val q0 = squeeze; val m0 = mirror; val c0 = colours; val d0 = dark
             val goal = now.real(w, h)
+            val seen = near ?: goal
             val col = now.colours()
             coroutineScope {
                 animate(0f, 1f, animationSpec = M.settle(.0008f)) { t, _ ->
-                    view = v0.mix(goal, t); frame = f0.mix(goal, t); tilt = t0 + (now.angle - t0) * t; spin = s0 * (1 - t); squeeze = q0 + (1 - q0) * t; mirror = m0 + (1 - m0) * t
+                    view = v0.mix(seen, t); frame = f0.mix(goal, t); tilt = t0 + (now.angle - t0) * t; spin = s0 * (1 - t); squeeze = q0 + (1 - q0) * t; mirror = m0 + (1 - m0) * t
                     colours = Colours.mix(c0, col, t.coerceIn(0f, 1f)); dark = d0 + (now.vignette - d0) * t
                 }
             }
-            view = goal; frame = goal; tilt = now.angle; spin = 0f; squeeze = 1f; mirror = 1f; colours = col; dark = now.vignette
+            view = seen; frame = goal; tilt = now.angle; spin = 0f; squeeze = 1f; mirror = 1f; colours = col; dark = now.vignette
         }
     }
 }
@@ -234,11 +257,13 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     val t = remember { Animatable(0f) }
     LaunchedEffect(Unit) { t.animateTo(1f, M.settle()) }
     fun leave() { scope.launch { t.animateTo(0f, M.settle()); done() } }
+    var tool by remember { mutableIntStateOf(if (pic.isShot) 1 else 0) }
     val work by produceState<Work?>(null) {
-        value = withContext(Lanes.whole) { load(pic, scope) }
+        // the pen is ready together with the photo: the very first stroke counts
+        value = withContext(Lanes.whole) { load(pic, scope) }?.also { it.pad.on = tool == 1 }
         if (value == null) { Toaster.show(tr("این فایل باز نمی‌شود", "This file cannot be opened"), danger = true); leave() }
     }
-    var tool by remember { mutableIntStateOf(0) }
+    LaunchedEffect(tool, work) { work?.drawing(tool == 1) }
     var saving by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Rect?>(null) }
@@ -271,14 +296,14 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
         val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) } }
         val tools: @Composable (Modifier) -> Unit = { m ->
             AnimatedContent(tool, m, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "") { x ->
-                if (w != null && t.value > 0f) when (x) { 0 -> CutTool(w); 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
+                if (w != null && t.value > 0f) when (x) { 0 -> CutTool(w); 1 -> DrawTool(w); 2 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
             }
         }
         val foot: @Composable () -> Unit = {
             HandRow(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), hand = {
                 Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
             }) {
-                Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
+                Tabs(listOf(tr("برش", "Crop"), tr("نقاشی", "Draw"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
             }
         }
         // a lying phone: the photo gets the height, the tools stand beside it
@@ -355,6 +380,7 @@ private fun Board(w: Work, cutting: Boolean) {
     val place = remember { Matrix() }
     val filter = remember(w.colours) { if (w.colours.contentEquals(Colours.ONE)) null else ColorMatrixColorFilter(w.colours) }
     val edge = remember(w.dark, w.frame.w, w.frame.h) { if (w.dark > 0f) vignette(w.dark, w.frame.w, w.frame.h) else null as Shader? }
+    val ink = remember { Matrix() }
     val now by rememberUpdatedState(cutting)
     Spacer(
         Modifier.fillMaxSize().clipToBounds()
@@ -388,6 +414,13 @@ private fun Board(w: Work, cutting: Boolean) {
                     c.save(); c.translate(l, t); c.drawRect(0f, 0f, f.w, f.h, shade); c.restore()
                 }
                 if (orig > 0f) { bare.alpha = (255 * orig).toInt(); c.drawBitmap(w.bitmap, place, bare) }
+                // the drawing lies on top: no light and no look colours it
+                w.pad.fit = min(w.areaW / w.w, w.areaH / w.h)
+                c.save()
+                c.onPhoto(ink, w.now, w.w, w.h, w.tilt)
+                w.pad.paint(c, w.now.marks, s, if (w.now.flip == w.mirror < 0) 1f else -1f, 1f - orig)
+                w.pad.hands(c, w.now.marks, density / s, p.accent.toArgb(), p.bg.toArgb())
+                c.restore()
                 // what is cut away stays visible only while cutting
                 veil.color = p.bg.toArgb()
                 veil.alpha = (255 * (1f - .38f * cut)).toInt()
@@ -434,6 +467,7 @@ private fun Board(w: Work, cutting: Boolean) {
 private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, compare: (Boolean) -> Unit, hold: (Boolean) -> Unit) = awaitEachGesture {
     val d = awaitFirstDown()
     d.consume()
+    if (w.pad.on) { sketch(w, d); return@awaitEachGesture }
     if (!cutting()) {
         val quick = withTimeoutOrNull(160) { while (true) { val e = awaitPointerEvent(); if (e.changes.none { it.pressed }) break } }
         if (quick != null) return@awaitEachGesture
