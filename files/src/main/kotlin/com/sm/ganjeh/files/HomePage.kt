@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,7 +60,6 @@ import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.Origin
 import com.sm.ganjeh.design.Page
 import com.sm.ganjeh.design.S
-import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Txt
@@ -135,7 +133,7 @@ fun HomePage() {
             val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
             item("fh", wide) { Title(tr("پوشه‌ها", "Folders"), Modifier.animateItem()) }
-            items(shelves.orEmpty(), { it.path }) { x -> Tile(x, Modifier.animateItem()) }
+            items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
             item("trash", wide) {
                 val t = trash
                 Line(
@@ -202,25 +200,24 @@ private fun New(x: Found, all: List<Found>, modifier: Modifier) {
     }
 }
 
-/** A folder on the first page with its inside looking out. */
+/** A folder on the first page: its inside looks out, its name and how much is in it stand beside. */
 @Composable
-private fun Tile(x: Shelf, modifier: Modifier) {
+private fun FolderLine(x: Shelf, modifier: Modifier) {
     val desk = LocalDesk.current
     val peek = rememberPeek(x.path, x.stamp)
     val at = remember { Origin() }
     var menu by remember { mutableStateOf(false) }
-    Column(modifier.tap(S.card, .04f, onLong = { menu = true }) { desk.open(x.path, true) }.padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth(.86f).aspectRatio(1.12f).origin(at)) {
-            FolderArt(peek, Modifier.fillMaxSize(), 92.dp)
-            // the sign of the storage on the front of its folder
-            if (x.store != null) Glyph(x.store.icon, Modifier.align(BiasAlignment(0f, .43f)), 28.dp, C.text)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 12.dp, color = C.accent) }
-            Txt(if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path), Modifier.weight(1f, false), T.strong, middle = true)
-        }
-        SwapText(things(peek), style = T.tiny, color = C.dim)
-    }
+    Line(
+        if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path), modifier, sub = things(peek), pad = 8.dp, onLong = { menu = true },
+        lead = {
+            Box(Modifier.size(48.dp, 43.dp).origin(at)) {
+                FolderArt(peek, Modifier.fillMaxSize(), 48.dp)
+                // the sign of the storage on the front of its folder
+                if (x.store != null) Glyph(x.store.icon, Modifier.align(BiasAlignment(0f, .5f)), 17.dp, C.text)
+            }
+        },
+        tail = { AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) } }, onward = true,
+    ) { desk.open(x.path, true) }
     if (menu) Menu(at.rect, { menu = false }) {
         listOfNotNull(
             // a storage stands first anyway
