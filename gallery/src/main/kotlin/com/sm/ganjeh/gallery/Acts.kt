@@ -59,7 +59,7 @@ import java.io.File
 internal object Acts {
     /** [back] is called when the user takes it back. */
     fun trash(items: List<Pic>, back: () -> Unit = {}) = leave(items.map { it.path }, back) { FileOps.trash(it) }
-    fun move(paths: List<String>, dir: String) = leave(paths.filter { it.substringBeforeLast('/') != dir }) { FileOps.move(it, dir) }
+    fun move(paths: List<String>, dir: String, back: () -> Unit = {}) = leave(paths.filter { it.substringBeforeLast('/') != dir }, back) { FileOps.move(it, dir) }
     fun copy(paths: List<String>, dir: String) { FileOps.copy(paths, dir).tell() }
 
     /** Things that go away leave the walls at once. They come back by themselves after an undo or when it did not work. */
@@ -125,12 +125,12 @@ internal fun PickBar(sel: Selection<Long>, items: List<Pic>, go: Go) {
             )
         },
     )
-    album?.let { paths -> AlbumSheet(paths, { album = null }) { sel.clear() } }
+    album?.let { paths -> AlbumSheet(paths, { album = null }) { _, _ -> sel.clear() } }
 }
 
-/** Where to? An album, or a new one; then copy or move. */
+/** Where to? An album, or a new one; then copy or move. [back] = a moved thing is where it was again. */
 @Composable
-internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, onDone: () -> Unit) {
+internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, back: () -> Unit = {}, onDone: (moved: Boolean, dir: String) -> Unit) {
     val lib by Albums.library.collectAsStateWithLifecycle()
     var to by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf(false) }
@@ -148,7 +148,7 @@ internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, onDone: () -> 
             }
         }
         Buttons {
-            fun go(move: Boolean) { val d = to ?: return; if (move) Acts.move(paths, d) else Acts.copy(paths, d); onDone(); close() }
+            fun go(move: Boolean) { val d = to ?: return; if (move) Acts.move(paths, d, back) else Acts.copy(paths, d); onDone(move, d); close() }
             Btn(tr("کپی", "Copy"), { go(false) }, Modifier.weight(1f), kind = BtnKind.SOFT, enabled = to != null)
             Btn(tr("انتقال", "Move"), { go(true) }, Modifier.weight(1f), Ic.moveTo, enabled = to != null)
         }
