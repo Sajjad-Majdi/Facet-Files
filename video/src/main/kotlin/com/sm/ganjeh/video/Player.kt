@@ -206,11 +206,12 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { maxOf(up * panel, lift * cardAt) }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
         if (!act.small) {
             Fingers(act, cin, desk, zoom, win, picture)
-            Shade(up, low)
             // upright the controls stand under the film, lying in its middle
-            val heart by animateFloatAsState(Frame.stand(win.height, picture.bottom, panel, with(density) { 100.dp.toPx() }), M.settle(), label = "")
+            // (a window of a new size starts there at once)
+            val heart by androidx.compose.runtime.key(win) { animateFloatAsState(Frame.stand(win.height, picture.bottom, panel, with(density) { 100.dp.toPx() }), M.settle(), label = "") }
+            Shade(up, low, picture.bottom > heart)
             Waiting(cin, Modifier.align(Alignment.Center).graphicsLayer { translationY = (heart - win.height / 2) * up })
-            Come(tools, Modifier.align(Alignment.Center).offset { IntOffset(0, (heart - win.height / 2).roundToInt()) }, fadeIn(M.slowFade) + scaleIn(M.move(), .9f), fadeOut(M.fade) + scaleOut(M.move(), .94f)) { Heart(act, cin, desk, Modifier) }
+            Come(tools && panel > 0f, Modifier.align(Alignment.Center).offset { IntOffset(0, (heart - win.height / 2).roundToInt()) }, fadeIn(M.slowFade) + scaleIn(M.move(), .9f), fadeOut(M.fade) + scaleOut(M.move(), .94f)) { Heart(act, cin, desk, Modifier) }
             Scrub(cin, desk)
             var broken by remember { mutableStateOf(Fault.BAD) }
             cin.fault?.let { broken = it }
@@ -554,7 +555,7 @@ private fun Waiting(cin: Cinema, modifier: Modifier) {
     var late by remember { mutableStateOf(false) }
     val on = cin.waiting && cin.fault == null
     LaunchedEffect(on) { if (on) { delay(450); late = true } else late = false }
-    AnimatedVisibility(late, modifier, M.popIn, M.popOut) { Ring(size = 104.dp, width = 3.dp) }
+    AnimatedVisibility(late, modifier, M.popIn, M.popOut) { Ring(size = 90.dp, width = 3.dp) }
 }
 
 @Composable

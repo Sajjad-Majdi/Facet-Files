@@ -413,7 +413,7 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
         for (t in row) Cell(t, Modifier.weight(1f))
         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     } }
-    Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
+    Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
 }
 
 private fun resize(cin: Cinema) = cin.picture(when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }, 1f, 0f, 0f)

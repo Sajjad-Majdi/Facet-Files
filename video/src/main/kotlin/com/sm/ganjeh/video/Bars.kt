@@ -143,8 +143,8 @@ internal fun TextStyle.lit(): TextStyle = merge(shadow = Shadow(C.scrim.copy(alp
 internal fun Modifier.halo(strength: Float = .5f, reach: Float = 1f): Modifier {
     val dark = C.scrim
     return drawWithCache {
-        val r = size.maxDimension * .72f * reach
-        val b = Brush.radialGradient(0f to dark.copy(alpha = strength), .45f to dark.copy(alpha = strength * .62f), 1f to dark.copy(alpha = 0f), center = Offset(size.width / 2, size.height / 2), radius = r)
+        val r = size.maxDimension * .95f * reach
+        val b = Brush.radialGradient(0f to dark.copy(alpha = strength), .3f to dark.copy(alpha = strength * .72f), .6f to dark.copy(alpha = strength * .26f), .82f to dark.copy(alpha = strength * .06f), 1f to dark.copy(alpha = 0f), center = Offset(size.width / 2, size.height / 2), radius = r)
         onDrawBehind { scale(size.width / size.maxDimension, size.height / size.maxDimension) { drawCircle(b, r) } }
     }
 }
@@ -158,9 +158,9 @@ internal fun Key(
     modifier.tap(S.pill, .12f, label = label, onLong = onLong?.let { f -> { desk.touched++; f() } }) { desk.touched++; onClick() }.size(target).halo(shade, .8f), Alignment.Center,
 ) { SwapIcon(icon, size, if (on) C.accent else C.text, filled, if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier) }
 
-/** Dusk at the two edges and a breath of it over the film; [line] = only the time line is there. */
+/** Dusk at the two edges and a breath of it over the film when the signs stand on it ([veil]); [line] = only the time line is there. */
 @Composable
-internal fun Shade(up: Float, line: Float) {
+internal fun Shade(up: Float, line: Float, veil: Boolean) {
     val d = C.scrim
     if (up > 0f || line > 0f) Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -170,7 +170,7 @@ internal fun Shade(up: Float, line: Float) {
             val a = Brush.verticalGradient(*fall(1f), startY = 0f, endY = top)
             val b = Brush.verticalGradient(*fall(1f), startY = size.height, endY = size.height - low)
             onDrawBehind {
-                if (up > 0f) { drawRect(d, alpha = .2f * up); drawRect(a, size = Size(size.width, top), alpha = up) }
+                if (up > 0f) { if (veil) drawRect(d, alpha = .3f * up); drawRect(a, size = Size(size.width, top), alpha = up) }
                 drawRect(b, Offset(0f, size.height - low), Size(size.width, low), alpha = maxOf(up, line))
             }
         },
@@ -198,12 +198,12 @@ internal fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Reads {
 @Composable
 internal fun Heart(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifier) {
     val wide = act.landscape
-    Row(modifier, Arrangement.spacedBy(if (wide) 26.dp else 4.dp), Alignment.CenterVertically) {
-        Side(cin.prev != null) { Key(Ic.prev, tr("قبلی", "Previous"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .5f) { cin.prev() } }
+    Row(modifier.halo(.34f, .8f), Arrangement.spacedBy(if (wide) 26.dp else 4.dp), Alignment.CenterVertically) {
+        Side(cin.prev != null) { Key(Ic.prev, tr("قبلی", "Previous"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .26f) { cin.prev() } }
         Step(cin, desk, -1)
         Play(cin, desk)
         Step(cin, desk, 1)
-        Side(cin.next != null) { Key(Ic.next, tr("بعدی", "Next"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .5f) { cin.next() } }
+        Side(cin.next != null) { Key(Ic.next, tr("بعدی", "Next"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .26f) { cin.next() } }
     }
 }
 
@@ -216,7 +216,7 @@ private fun Play(cin: Cinema, desk: Desk) {
     val white = C.text
     // 0 = play, 1 = pause: the triangle opens into two bars
     val t by animateFloatAsState(if (cin.wanted) 1f else 0f, M.move(), label = "")
-    Box(Modifier.tap(S.pill, .1f, label = if (cin.ended) tr("از اول", "Start over") else if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play")) { desk.touched++; cin.toggle() }.size(96.dp).halo(.6f), Alignment.Center) {
+    Box(Modifier.tap(S.pill, .1f, label = if (cin.ended) tr("از اول", "Start over") else if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play")) { desk.touched++; cin.toggle() }.size(96.dp).halo(.34f), Alignment.Center) {
         AnimatedContent(cin.ended, transitionSpec = { M.popIn.togetherWith(M.popOut).using(null) }, contentAlignment = Alignment.Center, label = "") { over ->
             if (over) Glyph(Ic.refresh, size = 54.dp, color = white) else {
                 val path = remember { Path() }
@@ -248,10 +248,10 @@ private fun Step(cin: Cinema, desk: Desk, way: Int) {
         Modifier.tap(S.pill, .1f, label = if (way < 0) tr("۱۰ ثانیه عقب", "Back 10 seconds") else tr("۱۰ ثانیه جلو", "Forward 10 seconds")) {
             desk.touched++; n++; cin.jump(way * 10_000L)
             scope.launch { turn.animateTo(0f, M.move(), way * 1400f) }
-        }.size(78.dp).halo(.5f),
+        }.size(78.dp).halo(.28f),
         Alignment.Center,
     ) {
-        Glyph(Ic.rotateCw, Modifier.graphicsLayer { rotationZ = turn.value; scaleX = if (way < 0) -1f else 1f }, 50.dp, white, stroke = 1.15f)
+        Glyph(Ic.rotateCw, Modifier.graphicsLayer { rotationZ = turn.value; scaleX = if (way < 0) -1f else 1f }, 54.dp, white, stroke = 1.1f)
         Rolling(Fmt.num(n.coerceAtLeast(1) * 10), Modifier.clearAndSetSemantics { }, T.strong, white)
     }
 }
