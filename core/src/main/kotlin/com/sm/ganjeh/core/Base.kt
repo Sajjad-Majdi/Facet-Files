@@ -96,6 +96,9 @@ object Prefs {
     val lastPane = Pref("last", 0)
     val showHidden = Pref("hidden", false)
 
+    /** the folders on the first page of Files: false = by name, true = the last changed first */
+    val foldersByDate = Pref("foldersByDate", false)
+
     /** days a deleted file stays, 0 = until emptied by hand */
     val trashDays = Pref("trashDays", 30)
 }

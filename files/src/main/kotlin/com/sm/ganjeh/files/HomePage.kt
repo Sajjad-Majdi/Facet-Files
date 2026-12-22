@@ -74,9 +74,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The folders every phone has, in the order people look for them. */
-private val usual = arrayOf("Download", "Documents", "DCIM", "Pictures", "Movies", "Music", "Recordings")
-
 /** [store] = it is a whole storage. */
 private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val store: VolumeKind? = null)
 
@@ -103,15 +100,17 @@ fun HomePage() {
     }
     val main = remember { android.os.Environment.getExternalStorageDirectory().path }
     val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
-    val shelves by produceState(known, pins, volumes, seen, recent, hidden) {
+    val byDate by Prefs.foldersByDate.flow.collectAsStateWithLifecycle()
+    val shelves by produceState(known, pins, volumes, seen, recent, hidden, byDate) {
         if (seen) value = withContext(Io.disk) {
             // the phone itself is there before the storages are read
             val stores = volumes.orEmpty().associate { it.path to it.kind }.ifEmpty { mapOf(main to VolumeKind.Internal) }
-            val all = stores.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
-            val p = pins.filter { it !in stores }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
-            // every folder of the phone: the usual ones first, the rest by name
-            val rest = File(main).listFiles { f -> f.name !in usual && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty().sortedWith { a, b -> NameOrder.compare(a.name, b.name) }
-            all + p + (usual.map { File(main, it) }.filter { it.isDirectory } + rest).filter { it.path !in pins }.map { Shelf(it.path, it.lastModified(), false) }
+            val up = pins.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true, stores[f]) } }
+            val name = Comparator<Shelf> { a, b -> NameOrder.compare(nameOf(a.path), nameOf(b.path)) }
+            val rest = File(main).listFiles { f -> f.path !in pins && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty()
+                .map { Shelf(it.path, it.lastModified(), false) }.sortedWith(if (byDate) compareByDescending<Shelf> { it.stamp }.then(name) else name)
+            // what is pinned, every folder of the phone, and the storages as a whole
+            up + rest + stores.filter { it.key !in pins }.map { (f, k) -> Shelf(f, File(f).lastModified(), false, k) }
         }.also { known = it }
     }
     val grid = rememberLazyGridState()
@@ -135,7 +134,17 @@ fun HomePage() {
         LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), grid, SidePad(pad, 12.dp)) {
             val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
-            item("fh", wide) { Title(tr("پوشه‌ها", "Folders"), Modifier.animateItem()) }
+            item("fh", wide) {
+                Row(Modifier.animateItem().fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Title(tr("پوشه‌ها", "Folders"), Modifier.weight(1f))
+                    MenuButton(Ic.sort, tr("ترتیب پوشه‌ها", "Order of the folders")) {
+                        listOf(
+                            Entry(tr("نام", "Name"), Ic.type, checked = !byDate) { Prefs.foldersByDate.value = false },
+                            Entry(tr("تاریخ", "Date"), Ic.calendar, checked = byDate) { Prefs.foldersByDate.value = true },
+                        )
+                    }
+                }
+            }
             items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
             if (shelves != null) item("trash", wide) {
                 val t = trash
@@ -223,9 +232,8 @@ private fun FolderLine(x: Shelf, modifier: Modifier) {
         tail = { AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) } }, onward = true,
     ) { desk.open(x.path, true) }
     if (menu) Menu(at.rect, { menu = false }) {
-        listOfNotNull(
-            // a storage stands first anyway
-            if (x.store == null || x.pinned) desk.pin(x.path) else null,
+        listOf(
+            desk.pin(x.path),
             Entry(tr("نقشه حافظه", "Storage map"), Ic.pie) { desk.stack.push(Place.Map(x.path)) },
             Entry(tr("جزئیات", "Details"), Ic.info) { desk.job = Job.Details(listOf(x.path)) },
         )
