@@ -168,8 +168,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         private set
     var name by mutableStateOf(CleanName(""))
         private set
-    private var before = emptyList<String>()
-    private var after = emptyList<String>()
+    /** the films before and after this one */
+    var before = emptyList<String>()
+        private set
+    var after = emptyList<String>()
+        private set
     var prev by mutableStateOf<String?>(null)
         private set
     var next by mutableStateOf<String?>(null)
@@ -330,9 +333,9 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     // ---- opening ----
 
     /** Plays [u] (a path, content:// or http(s)://); [next] = the films after it; [at] = the place somebody else played it to, -1 = the remembered one. */
-    fun open(u: String, next: List<String> = emptyList(), at: Long = -1) {
+    fun open(u: String, next: List<String> = emptyList(), at: Long = -1, prev: List<String> = emptyList()) {
         save()
-        before = emptyList()
+        before = prev
         after = next
         load(u, null, at)
     }
