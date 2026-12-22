@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -155,10 +156,13 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
         }
     }
     fun keep() { remember(q); keys?.hide() }
+    // the bar below with the keyboard: the results stand on it
+    var bar by remember { mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize()) {
         Page(tr("جستجو", "Search"), onBack = LocalClose.current) { pad ->
             val h = hits
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 150.dp), verticalArrangement = Arrangement.Bottom) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = with(density) { bar.toDp() }), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
                     val old = recent.value.split('\n').filter { it.isNotEmpty() }
                     items(old, { "r$it" }) { r ->
@@ -188,7 +192,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg, p.bg))) }
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bar = it.height }.drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg, p.bg))) }
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = 18.dp, bottom = 10.dp),
         ) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
