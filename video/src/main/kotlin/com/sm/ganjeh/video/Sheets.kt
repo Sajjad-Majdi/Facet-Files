@@ -365,12 +365,16 @@ private fun SpeedPage(cin: Cinema) {
 @Composable
 private fun SleepPage(cin: Cinema) {
     val close = LocalClose.current
-    var left by remember { mutableFloatStateOf(0f) }
     val at = cin.sleepAt
-    LaunchedEffect(at) { while (at != null && at > 0) { left = (at - System.currentTimeMillis()).coerceAtLeast(0).toFloat(); delay(1000) } }
+    // the line keeps its last words while it leaves; the time left is worked out as it is drawn, so it is right from the first frame
+    var end by remember { mutableStateOf(at) }
+    if (at != null) end = at
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(at) { while (at != null && at > 0) { delay(1000); tick++ } }
+    fun left() = tick.let { ((end ?: 0) - System.currentTimeMillis()).coerceAtLeast(0) }
     AnimatedVisibility(at != null, enter = M.growIn, exit = M.growOut) {
         Line(
-            if (at == 0L) tr("در پایان این فیلم", "At the end of this film") else tr("خاموشی تا ", "Stops in ") + Fmt.time(left.toLong()), icon = Ic.moon,
+            if (end == 0L) tr("در پایان این فیلم", "At the end of this film") else tr("خاموشی تا ", "Stops in ") + Fmt.time(left()), icon = Ic.moon,
             end = { Btn(tr("لغو", "Turn off"), { cin.sleep(null); close() }, kind = BtnKind.SOFT) },
         )
     }

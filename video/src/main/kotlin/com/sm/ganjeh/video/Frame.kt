@@ -36,6 +36,16 @@ object Frame {
     /** The furthest the picture may move to one side, in parts of the window; it never leaves an edge open. */
     fun room(picture: Float, scale: Float, window: Float): Float = if (window <= 0f) 0f else max(0f, (picture * scale - window) / 2 / window)
 
+    /** A moved picture in px: [part] of the window as it was kept, held where no edge opens in the window of now. */
+    fun held(part: Float, picture: Float, scale: Float, window: Float): Float = room(picture, scale, window).let { part.coerceIn(-it, it) * window }
+
+    /** The widest a subtitle may be, in px. [aside] 0..1 = how far a page stands beside the film; both sides stay alike, so the middle holds. */
+    fun textWidth(window: Int, side: Int, inset: Int, page: Float, aside: Float): Int =
+        (window - 2 * max(side, (inset * aside).roundToInt()) - (page * aside).roundToInt()).coerceAtLeast(0)
+
+    /** Lying, the gap of the play group in one row between the keys at both ends, in dp of [width]; 0 = it needs a row of its own. */
+    fun driveGap(width: Float): Int = if (width >= 578f) 16 else if (width >= 538f) 6 else 0
+
     /** Where a pinch comes to rest: the whole picture and the full window catch it lightly. */
     fun rest(zoom: Float, fill: Float): Int = if (zoom < 1.05f) FIT else if (abs(zoom / fill - 1f) < .06f) FILL else FREE
 

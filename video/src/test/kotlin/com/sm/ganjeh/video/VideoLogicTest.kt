@@ -180,6 +180,29 @@ class VideoLogicTest {
         assertEquals(0L, Frame.startAt(3_000, 600_000))
     }
 
+    @Test fun a_kept_place_stays_inside_the_window_of_now() {
+        // filled upright and moved far to the side, then turned
+        val (w, h) = Frame.fit(2400f, 1080f, 16 / 9f)
+        val s = Frame.fill(2400f, 1080f, 16 / 9f)
+        assertEquals(0f, Frame.held(1.2f, w, s, 2400f), .001f)
+        assertEquals(0f, Frame.held(.01f, h, s, 1080f) - 10.8f, .001f)
+        assertEquals(-Frame.room(w, 2f, 2400f) * 2400f, Frame.held(-9f, w, 2f, 2400f), .001f)
+    }
+
+    @Test fun subtitle_wraps_beside_a_page() {
+        assertEquals("no page: as ever", 2000 - 2 * 40, Frame.textWidth(2000, 40, 130, 900f, 0f))
+        assertEquals(2000 - 2 * 40 - 900, Frame.textWidth(2000, 40, 0, 900f, 1f))
+        assertEquals("clear of the buttons of the phone too", 2000 - 2 * 130 - 900, Frame.textWidth(2000, 40, 130, 900f, 1f))
+        assertEquals(0, Frame.textWidth(500, 40, 0, 900f, 1f))
+    }
+
+    @Test fun play_group_in_a_lying_window() {
+        assertEquals(16, Frame.driveGap(844f))
+        assertEquals(16, Frame.driveGap(578f))
+        assertEquals(6, Frame.driveGap(564f))
+        assertEquals(0, Frame.driveGap(480f))
+    }
+
     // ---- subtitle text ----
 
     @Test fun persian_lines_are_marked_and_styles_follow() {
