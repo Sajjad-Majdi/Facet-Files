@@ -201,6 +201,9 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     var frames by mutableStateOf<Frames?>(null)
         private set
 
+    /** where the film went on from, as long as it is told */
+    var begun by mutableStateOf<Long?>(null)
+
     /** where the finger wants to go, null = no finger */
     var scrub by mutableStateOf<Long?>(null)
         private set
@@ -330,7 +333,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         loop?.cancel(); loop = null; offerAt?.cancel(); offerAt = null
         key = u
         path = if (u.startsWith("/")) u else null
-        a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null
+        a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null; begun = null
         audios = emptyList(); texts = emptyList(); files = emptyList(); filesReady = false; badFiles.clear()
         subNow = ""; sub2Now = ""; cues = null; cues2 = null; live = emptyList()
         neighbours()
@@ -407,10 +410,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         if (s > 0) { player.seekTo(s); resumed(s) }
     }
 
-    private fun resumed(at: Long) {
-        val t = Fmt.time(at)
-        Toaster.show(tr("ادامه از $t", "Resumed at $t"), tr("از اول", "Start over")) { player.seekTo(0) }
-    }
+    private fun resumed(at: Long) { begun = at }
 
     private fun neighbours() { prev = before.lastOrNull(); next = after.firstOrNull(); arm() }
 

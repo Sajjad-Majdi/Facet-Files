@@ -4,6 +4,7 @@ import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.fromRight
 import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.parts
+import com.sm.ganjeh.design.pathText
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -82,7 +83,6 @@ import com.sm.ganjeh.design.LocalClose
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Rolling
 import com.sm.ganjeh.design.S
-import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.Slide
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.Switch
@@ -105,14 +105,16 @@ fun Leaves(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val leaf = desk.leaf ?: return
     androidx.compose.runtime.key(leaf) {
         val close = { if (desk.leaf == leaf) desk.leaf = null }
+        val side = act.landscape
         when (leaf) {
-            Leaf.SUBS -> Sheet(close, tr("زیرنویس", "Subtitles")) { SubsPage(cin, desk) }
-            Leaf.SOUND -> Sheet(close, tr("صدا", "Sound")) { SoundPage(cin) }
-            Leaf.SPEED -> Sheet(close, tr("سرعت", "Speed")) { SpeedPage(cin) }
-            Leaf.MORE -> Sheet(close) { MorePage(act, cin, desk) }
-            Leaf.SLEEP -> Sheet(close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
-            Leaf.LINES -> Sheet(close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
-            Leaf.FILES -> Sheet(close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
+            Leaf.SUBS -> Page(side, close, tr("زیرنویس", "Subtitles")) { SubsPage(cin, desk) }
+            Leaf.SOUND -> Page(side, close, tr("صدا", "Sound")) { SoundPage(cin) }
+            Leaf.SPEED -> Page(side, close, tr("سرعت", "Speed")) { SpeedPage(cin) }
+            Leaf.MORE -> Page(side, close) { MorePage(act, cin, desk) }
+            Leaf.SLEEP -> Page(side, close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
+            Leaf.LINES -> Page(side, close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
+            Leaf.FILES -> Page(side, close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
+            Leaf.ABOUT -> Page(side, close, tr("جزئیات", "Details")) { AboutPage(cin) }
         }
     }
 }
@@ -378,30 +380,56 @@ private fun SleepPage(cin: Cinema) {
 
 // ---- everything else ----
 
-private class Tile(val icon: Icon, val text: String, val on: Boolean = false, val stay: Boolean = false, val onClick: () -> Unit)
+private class Tile(val icon: Icon, val text: String, val on: Boolean = false, val onClick: () -> Unit)
 
-/** The rest of the player as a small grid: everything one tap away, nothing hidden in a second list. */
+/** The rest of the player, one tap away. A row for how it plays, one for picture and sound, one for where the film goes. */
 @Composable
 private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val close = LocalClose.current
     val auto by VideoPrefs.autoNext.flow.collectAsStateWithLifecycle()
     val loop = when { cin.a < 0 -> tr("تکرار یک بخش", "Loop a part"); cin.b < 0 -> tr("پایان بخش", "End of the part"); else -> tr("پایان تکرار", "Stop the loop") }
-    val tiles = listOf(
-        Tile(Ic.gauge, if (cin.setup.speed == 1f) tr("سرعت", "Speed") else times(cin.setup.speed), cin.setup.speed != 1f) { desk.leaf = Leaf.SPEED },
-        Tile(Ic.audioTrack, tr("صدا", "Sound")) { desk.leaf = Leaf.SOUND },
-        Tile(Ic.timer, tr("زمان خواب", "Sleep timer"), cin.sleepAt != null) { desk.leaf = Leaf.SLEEP },
-        Tile(Ic.camera, tr("ذخیره قاب", "Save frame")) { close(); act.shot() },
-        Tile(Ic.repeatOne, tr("تکرار فیلم", "Repeat"), cin.repeat, true) { cin.repeatOne() },
-        Tile(Ic.spline, loop, cin.a >= 0) { cin.ab(); close() },
-        Tile(Ic.openWith, tr("برنامه دیگر", "Other app")) { close(); act.elsewhere() },
-    ) + if (cin.path != null) listOf(Tile(Ic.share, tr("فرستادن", "Share")) { close(); act.share() }) else emptyList()
-    val n = 4
+    val frame = when (cin.setup.mode) { Frame.FIT -> tr("اندازه تصویر", "Picture size"); Frame.FILL -> tr("تمام‌صفحه", "Fill the screen"); Frame.STRETCH -> tr("کشیده", "Stretched"); else -> Fmt.percent((cin.setup.zoom * 100).roundToInt()) }
+    val rows = listOf(
+        listOf(
+            Tile(Ic.gauge, if (cin.setup.speed == 1f) tr("سرعت", "Speed") else times(cin.setup.speed), cin.setup.speed != 1f) { desk.leaf = Leaf.SPEED },
+            Tile(Ic.repeatOne, tr("تکرار فیلم", "Repeat"), cin.repeat) { cin.repeatOne() },
+            Tile(Ic.spline, loop, cin.a >= 0) { cin.ab(); close() },
+            Tile(Ic.timer, tr("زمان خواب", "Sleep timer"), cin.sleepAt != null) { desk.leaf = Leaf.SLEEP },
+        ),
+        listOf(
+            Tile(Ic.aspect, frame, cin.setup.mode != Frame.FIT) { resize(cin) },
+            Tile(Ic.camera, tr("ذخیره قاب", "Save frame")) { close(); act.shot() },
+            Tile(Ic.audioTrack, tr("صدا", "Sound")) { desk.leaf = Leaf.SOUND },
+            Tile(Ic.info, tr("جزئیات", "Details")) { desk.leaf = Leaf.ABOUT },
+        ),
+        listOf(
+            Tile(Ic.pip, tr("پنجره کوچک", "Small window")) { close(); act.shrink() },
+            Tile(Ic.headphones, tr("فقط صدا", "Sound only")) { act.listen() },
+            Tile(Ic.openWith, tr("برنامه دیگر", "Other app")) { close(); act.elsewhere() },
+        ) + if (cin.path != null) listOf(Tile(Ic.share, tr("فرستادن", "Share")) { close(); act.share() }) else emptyList(),
+    )
     // buttons: the same places in every language
-    for (row in tiles.chunked(n)) Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+    for (row in rows) Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         for (t in row) Cell(t, Modifier.weight(1f))
-        repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
+        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     } }
     Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
+}
+
+private fun resize(cin: Cinema) = cin.picture(when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }, 1f, 0f, 0f)
+
+/** What this film is: its file, place, size, length and picture. */
+@Composable
+private fun AboutPage(cin: Cinema) {
+    val path = cin.path
+    val bytes by produceState(0L, path) { if (path != null) value = withContext(Io.disk) { File(path).length() } }
+    val name = path?.substringAfterLast('/') ?: cin.key
+    Line(fileText(name), icon = Ic.video, sub = tr("نام فایل", "File name"), lines = 3)
+    if (path != null) Line(pathText(path.substringBeforeLast('/')), icon = Ic.folder, sub = tr("جای فایل", "Folder"), lines = 2, ltr = true)
+    if (bytes > 0) Line(Fmt.size(bytes), icon = Ic.storage, sub = tr("حجم", "Size"))
+    if (cin.dur > 0) Line(Fmt.time(cin.dur), icon = Ic.clock, sub = tr("مدت", "Length"))
+    val v = cin.size
+    if (v.width > 0) Line(Fmt.digits("${v.width} × ${v.height}"), icon = Ic.maximize, sub = tr("ابعاد تصویر", "Picture"), ltr = true)
 }
 
 @Composable
@@ -409,7 +437,7 @@ private fun Cell(t: Tile, modifier: Modifier) {
     val p = C
     val on by animateFloatAsState(if (t.on) 1f else 0f, M.slowFade, label = "")
     Column(modifier.tap(S.card, .05f, onClick = t.onClick).padding(vertical = 8.dp, horizontal = 2.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(46.dp).drawBehind { drawCircle(p.card); if (on > 0f) drawCircle(p.accent, size.minDimension / 2 * on) }, Alignment.Center) { Glyph(t.icon, color = if (t.on) p.onAccent else p.text) }
+        Box(Modifier.size(50.dp).drawBehind { drawCircle(p.soft); if (on > 0f) drawCircle(p.accent, size.minDimension / 2 * on) }, Alignment.Center) { Glyph(t.icon, color = if (t.on) p.onAccent else p.text) }
         AnimatedContent(t.text, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)).using(SizeTransform(false)) }, label = "") {
             Txt(it, Modifier.heightIn(min = 32.dp), T.tiny, p.dim, 2, TextAlign.Center)
         }
