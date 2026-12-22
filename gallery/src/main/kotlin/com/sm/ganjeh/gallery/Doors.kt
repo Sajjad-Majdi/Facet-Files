@@ -158,7 +158,7 @@ class PickActivity : ComponentActivity() {
                     OverlayHost {
                         Box(Modifier.fillMaxSize().drawBehind { drawRect(p.bg) }, Alignment.Center) {
                             if (access) Chooser(title, only, many, ::finish, { give(listOf(it)) }, Modifier.backdrop(back, p.bg)) { l -> Btn(tr("انتخاب", "Choose"), { give(l()) }) }
-                            else Empty(Ic.lock, tr("گنجه هنوز به عکس‌ها دسترسی ندارد", "Ganjeh has no access to your photos yet"), action = tr("باز کردن گنجه", "Open Ganjeh")) {
+                            else Empty(Ic.lock, tr("فایل‌نما هنوز به عکس‌ها دسترسی ندارد", "Facet Files has no access to your photos yet"), action = tr("باز کردن فایل‌نما", "Open Facet Files")) {
                                 packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
                             }
                         }

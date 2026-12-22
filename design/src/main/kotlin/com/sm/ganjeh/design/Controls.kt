@@ -422,22 +422,13 @@ fun Dancing(playing: Boolean, modifier: Modifier = Modifier, color: Color = C.ac
     )
 }
 
-/** Loading: the four panes light up one after another. */
+/** Loading: photo, film and song look out of the folder one after another. */
 @Composable
 fun Loading(modifier: Modifier = Modifier) {
-    val p = C
     val t = if (LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(0f, 4f, infiniteRepeatable(tween(1300, easing = LinearEasing)), "") else null
     Box(modifier.fillMaxWidth().padding(40.dp), Alignment.Center) {
-        Spacer(Modifier.size(44.dp).drawBehind { panes({ i -> val d = (((t?.value ?: 0f) - i + 4) % 4); (1f - d / 2.2f).coerceIn(.18f, 1f) }, p) })
+        Spacer(Modifier.size(44.dp).drawBehind { mark { i -> .3f + .7f * (.5f + .5f * kotlin.math.cos(((t?.value ?: 0f) - i * .8f) * (Math.PI.toFloat() / 2))) } })
     }
-}
-
-/** The four-pane window mark. [light] = strength per pane: files, gallery, music, video. */
-fun androidx.compose.ui.graphics.drawscope.DrawScope.panes(light: (Int) -> Float, p: Palette, one: Boolean = false) {
-    val g = size.width * .08f
-    val w = (size.width - g) / 2
-    val r = CornerRadius(size.width * .13f)
-    for (i in 0..3) drawRoundRect(if (one) p.accent else p.tone(Pane.hues[i]), Offset((i % 2) * (w + g), (i / 2) * (w + g)), Size(w, w), r, alpha = light(i))
 }
 
 /** Nothing here: an icon in soft light, one short sentence, at most one action. */

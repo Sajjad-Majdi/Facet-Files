@@ -50,7 +50,7 @@ import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.OverlayHost
 import com.sm.ganjeh.design.PaneTitle
 import com.sm.ganjeh.design.lightPool
-import com.sm.ganjeh.design.panes
+import com.sm.ganjeh.design.mark
 import com.sm.ganjeh.design.tr
 import com.sm.ganjeh.design.wideWindow
 import kotlinx.coroutines.cancel
@@ -149,21 +149,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** The first run: the door of the cupboard and one button. */
+/** The first run: the mark of the app and one button. */
 @Composable
 private fun Welcome(refused: Boolean, onAsk: () -> Unit) {
     val p = C
-    val t = remember { List(4) { Animatable(0f) } }
-    LaunchedEffect(Unit) { for (i in 0..3) launch { delay(180L * i); t[i].animateTo(1f, spring(.6f, 120f)) } }
+    val t = remember { List(3) { Animatable(0f) } }
+    LaunchedEffect(Unit) { for (i in 0..2) launch { delay(180L * i); t[i].animateTo(1f, spring(.6f, 120f)) } }
     Column(Modifier.fillMaxSize().lightPool(p).navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(1f))
-        Spacer(Modifier.size(132.dp).drawBehind { panes({ t[it].value.coerceIn(0f, 1f) }, p) })
+        Spacer(Modifier.size(132.dp).drawBehind { mark { t[it].value } })
         Spacer(Modifier.size(22.dp))
-        PaneTitle(tr("گنجه", "Ganjeh"), size = 44f)
+        PaneTitle(tr("فایل‌نما", "Facet Files"), size = 44f)
         Spacer(Modifier.weight(1.2f))
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             AnimatedVisibility(refused, enter = M.growIn, exit = M.growOut) {
-                com.sm.ganjeh.design.Txt(tr("گنجه بدون این اجازه نمی‌تواند فایل‌ها را نشان دهد", "Without this Ganjeh cannot show your files"), style = com.sm.ganjeh.design.T.body, color = p.dim, lines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+                com.sm.ganjeh.design.Txt(tr("فایل‌نما بدون این اجازه نمی‌تواند فایل‌ها را نشان دهد", "Without this Facet Files cannot show your files"), style = com.sm.ganjeh.design.T.body, color = p.dim, lines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
             }
             Btn(tr("اجازه دسترسی به فایل‌ها", "Allow access to files"), onAsk, Modifier.fillMaxWidth())
         }

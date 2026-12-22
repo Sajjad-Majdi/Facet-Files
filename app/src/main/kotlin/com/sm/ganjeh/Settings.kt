@@ -97,7 +97,7 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
             Line(tr("فایل‌های پنهان", "Hidden files"), Modifier.padding(top = 8.dp), Ic.eye, end = { Switch(hidden, onChange = null) }) { Prefs.showHidden.value = !hidden }
             Head(tr("آیکون جدا روی صفحه اصلی", "Own icon on the home screen"))
             for (i in 0..3) Line(paneName(i), icon = paneIcon(i), end = { com.sm.ganjeh.design.Glyph(Ic.plus, color = C.accent) }) { pin(i) }
-            Txt(tr("گنجه", "Ganjeh") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
+            Txt(tr("فایل‌نما", "Facet Files") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
         }
     }
 }
