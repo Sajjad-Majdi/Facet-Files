@@ -1,5 +1,10 @@
 package com.sm.ganjeh
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -68,7 +73,13 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
         val start by Prefs.startPane.flow.collectAsStateWithLifecycle()
         val days by Prefs.trashDays.flow.collectAsStateWithLifecycle()
         val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad).navigationBarsPadding()) {
+        val ground = C.bg
+        val under = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toFloat() }
+        Column(Modifier.fillMaxSize().drawWithContent {
+            drawContent()
+            // the list goes out above the system buttons
+            if (under > 0f) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), .35f to ground, 1f to ground, startY = size.height - under * 1.4f, endY = size.height), Offset(0f, size.height - under * 1.4f))
+        }.verticalScroll(rememberScrollState()).padding(pad).navigationBarsPadding()) {
             Head(tr("زبان", "Language"))
             Tabs(listOf(tr("مثل گوشی", "Same as phone"), "فارسی", "English"), listOf("", "fa", "en").indexOf(lang).coerceAtLeast(0)) { Prefs.lang.value = listOf("", "fa", "en")[it]; GanjehApp.language() }
             Head(tr("پوسته", "Theme"))

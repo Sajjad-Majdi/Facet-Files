@@ -273,11 +273,13 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
     // places are counted from where the reading starts, so a change of the language turns the light over together with the row
     val goal = at[selected]
     val rtl = fromRight
+    val was = remember { booleanArrayOf(rtl) }
     LaunchedEffect(goal) {
         if (goal == null) return@LaunchedEffect
         val mid = goal.first + goal.second / 2
         val to = (mid - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0)
-        if (w.value == 0f) { x.snapTo(goal.first); w.snapTo(goal.second); sc.scrollTo(to); return@LaunchedEffect }
+        // in another language the words are other words at once: the light stands under the right one with them
+        if (w.value == 0f || was[0] != rtl) { was[0] = rtl; x.snapTo(goal.first); w.snapTo(goal.second); sc.scrollTo(to); return@LaunchedEffect }
         kotlinx.coroutines.coroutineScope {
             launch { x.animateTo(goal.first, M.settle()) }
             launch { w.animateTo(goal.second, M.settle()) }
