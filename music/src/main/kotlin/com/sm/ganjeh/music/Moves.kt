@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.fromRight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineStart
 import androidx.activity.compose.PredictiveBackHandler
@@ -131,6 +132,7 @@ fun <P : Any> GrowHost(stack: Stack<P>, active: Boolean, origin: () -> Rect?, co
     }
     val top = stack.top.id
     val p = C
+    val side = if (fromRight) -1 else 1
     Box(Modifier.fillMaxSize()) {
         sheaves.forEachIndexed { i, s ->
             key(s.at.id) {
@@ -146,7 +148,7 @@ fun <P : Any> GrowHost(stack: Stack<P>, active: Boolean, origin: () -> Rect?, co
                             if (i == 0) return@graphicsLayer
                             val v = part()
                             if (v >= 1f) return@graphicsLayer
-                            if (s.from == null) { alpha = smooth(0f, .7f, v); translationX = (1f - v) * 48.dp.toPx() } else {
+                            if (s.from == null) { alpha = smooth(0f, .7f, v); translationX = (1f - v) * 48.dp.toPx() * side } else {
                                 alpha = smooth(0f, .22f, v)
                                 val r = lerp(s.from, Rect(0f, 0f, size.width, size.height), v)
                                 val c = S.card.toPx() * (1f - v * .4f)

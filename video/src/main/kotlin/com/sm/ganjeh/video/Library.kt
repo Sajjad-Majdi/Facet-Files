@@ -1,5 +1,8 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Onward
+import com.sm.ganjeh.design.nameAlign
 import com.sm.ganjeh.design.Toaster
 import androidx.compose.ui.text.style.TextAlign
 import com.sm.ganjeh.design.pathText
@@ -295,10 +298,7 @@ private fun Modifier.outside(by: Dp = 10.dp) = layout { m, c ->
 @Composable
 private fun LazyGridItemScope.SectionHead(c: HeadCell, room: Room) {
     val m = Modifier.animateItem().outside()
-    Head(c.text, (if (c.place != null) m.tap(0.dp, .012f) { room.open(c.place) } else m).padding(top = 6.dp)) {
-        if (c.count > 0) SwapText(Fmt.num(c.count), style = T.small, color = C.faint)
-        if (c.place != null) Glyph(Ic.chevronRight, size = 18.dp)
-    }
+    Head(c.text, (if (c.place != null) m.tap(0.dp, .012f) { room.open(c.place) } else m).padding(top = 6.dp), c.place != null, tail = if (c.count > 0) ({ SwapText(Fmt.num(c.count), style = T.small, color = C.faint) }) else null)
 }
 
 // ---- pages ----
@@ -392,7 +392,7 @@ private fun Folders(room: Room, pad: PaddingValues) {
                         Txt(f.name, style = T.strong)
                         Txt(remember(f, Fmt.fa) { parts(Fmt.count(f.list.size, "ویدیو", "video", "videos"), Fmt.size(f.list.sumOf { it.size })) }, style = T.small, color = C.dim)
                     }
-                    Glyph(Ic.chevronRight, size = 18.dp, color = C.faint)
+                    Onward()
                 }
             }
         }
@@ -629,7 +629,7 @@ private fun ShowRow(s: Show, room: Room, modifier: Modifier) = Row(
         Txt(s.title, style = T.strong)
         SwapText(remember(s, room.watched, Fmt.fa) { showLine(s, room.watched) }, style = T.small, color = C.dim)
     }
-    Glyph(Ic.chevronRight, Modifier.padding(end = 8.dp), 18.dp, C.faint)
+    Onward(Modifier.padding(end = 8.dp))
 }
 
 /** The selection mark in the corner of a picture. */
@@ -668,10 +668,11 @@ private fun FilmTile(f: Film, next: List<String>, room: Room, large: Boolean, mo
     val w = room.watched[f.path]
     Column(modifier.tap(S.card, .03f) { if (room.sel.active) room.sel.toggle(f.path) else room.go.film(f.path, next, o.rect) }.padding(6.dp)) {
         Still(f.pic, w, f.path in room.sel, room.sel.active, if (large) 110.dp else 72.dp, Modifier.origin(o).fillMaxWidth().aspectRatio(1.6f))
-        Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 2.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        HandRow(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 2.dp, top = 2.dp), hand = if (!large) null else ({
+            AnimatedVisibility(!room.sel.active, enter = M.popIn, exit = M.popOut) { MenuButton(Ic.more, tr("بیشتر", "More"), Modifier.width(34.dp)) { menu(f.pic, room) } }
+        })) {
             Fresh(w)
-            Txt(remember(f, Fmt.fa) { name(f) }, Modifier.weight(1f), if (large) T.body else T.small, lines = 2, align = TextAlign.Left)
-            if (large) AnimatedVisibility(!room.sel.active, enter = M.popIn, exit = M.popOut) { MenuButton(Ic.more, tr("بیشتر", "More"), Modifier.width(34.dp)) { menu(f.pic, room) } }
+            Txt(remember(f, Fmt.fa) { name(f) }, Modifier.weight(1f), if (large) T.body else T.small, lines = 2, align = nameAlign)
         }
     }
 }
@@ -680,16 +681,15 @@ private fun FilmTile(f: Film, next: List<String>, room: Room, large: Boolean, mo
 private fun FilmRow(f: Film, next: List<String>, room: Room, modifier: Modifier) {
     val o = remember { Origin() }
     val w = room.watched[f.path]
-    Row(
+    HandRow(
         modifier.tap(S.card, .012f) { if (room.sel.active) room.sel.toggle(f.path) else room.go.film(f.path, next, o.rect) }.fillMaxWidth().padding(start = 6.dp, top = 5.dp, bottom = 5.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        12.dp, hand = { MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) } },
     ) {
         Still(f.pic, w, f.path in room.sel, room.sel.active, 62.dp, Modifier.origin(o).size(104.dp, 62.dp), false)
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(remember(f, Fmt.fa) { name(f) }, lines = 2, align = TextAlign.Left) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(remember(f, Fmt.fa) { name(f) }, lines = 2, align = nameAlign) }
             Txt(remember(f, Fmt.fa) { parts(length(f.pic), Fmt.size(f.pic.size), Fmt.digits(f.name.quality)) }, style = T.small, color = C.dim)
         }
-        MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) }
     }
 }
 
@@ -698,9 +698,9 @@ private fun FilmRow(f: Film, next: List<String>, room: Room, modifier: Modifier)
 private fun PartRow(f: Film, room: Room, modifier: Modifier, onPlay: (Origin) -> Unit) {
     val o = remember { Origin() }
     val w = room.watched[f.path]
-    Row(
+    HandRow(
         modifier.tap(0.dp, .012f) { if (room.sel.active) room.sel.toggle(f.path) else onPlay(o) }.fillMaxWidth().padding(start = S.margin, end = 4.dp, top = 5.dp, bottom = 5.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        12.dp, hand = { MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) } },
     ) {
         Still(f.pic, w, f.path in room.sel, room.sel.active, 62.dp, Modifier.origin(o).size(104.dp, 62.dp), false)
         Column(Modifier.weight(1f)) {
@@ -708,7 +708,6 @@ private fun PartRow(f: Film, room: Room, modifier: Modifier, onPlay: (Origin) ->
             if (f.name.episodeTitle.isNotEmpty()) Txt(f.name.episodeTitle, style = T.small)
             Txt(remember(f, Fmt.fa) { parts(length(f.pic), Fmt.digits(f.name.quality), Fmt.size(f.pic.size)) }, style = T.small, color = C.dim)
         }
-        MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) }
     }
 }
 
@@ -747,7 +746,7 @@ private fun LazyGridItemScope.ClipStrip(c: Clips, room: Room) = LazyRow(
 private fun DetailsSheet(p: Pic, w: Watch?, go: Go, onClose: () -> Unit) = Sheet(onClose, label(p)) {
     val close = LocalClose.current
     Line(p.name, icon = Ic.file, lines = 4, ltr = true)
-    Line(pathText(p.dir.removePrefix("/storage/emulated/0/")), icon = Ic.folder, lines = 3, ltr = true, end = { Glyph(Ic.chevronRight, size = 18.dp, color = C.faint) }) { close(); go.folder(p.dir, p.path) }
+    Line(pathText(p.dir.removePrefix("/storage/emulated/0/")), icon = Ic.folder, lines = 3, ltr = true, onward = true) { close(); go.folder(p.dir, p.path) }
     if (p.dur > 0) Line(Fmt.time(p.dur.toLong()), icon = Ic.clock, sub = if (Shelves.begun(w)) Fmt.time(w!!.pos).let { tr("دیده‌شده تا $it", "Watched up to $it") } else null)
     Line(Fmt.size(p.size), icon = Ic.storage, sub = if (p.w > 0) Fmt.digits("${p.w} × ${p.h}") else null)
     Line(Fmt.dateTime(p.time), icon = Ic.calendar)

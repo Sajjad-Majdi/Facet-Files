@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.HandRow
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.C
@@ -191,9 +192,11 @@ private fun SongsTab(active: Boolean, acts: Acts, pad: PaddingValues) {
     SongList(
         songs, active, acts, pad, label = { songLabel(it, by, now) },
         head = if (songs?.isEmpty() == true) null else { m ->
-            Row(m.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = S.margin), verticalAlignment = Alignment.CenterVertically) {
+            HandRow(
+                m.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = S.margin), 10.dp,
+                hand = { Btn(tr("پخش درهم", "Shuffle all"), { songs?.let(Music::shuffleAll) }, icon = Ic.shuffle, enabled = songs != null) },
+            ) {
                 SwapText(songsText(songs?.size ?: 0), Modifier.weight(1f), T.small, C.dim)
-                Btn(tr("پخش درهم", "Shuffle all"), { songs?.let(Music::shuffleAll) }, icon = Ic.shuffle, enabled = songs != null)
             }
         },
         empty = { NoSongs() },

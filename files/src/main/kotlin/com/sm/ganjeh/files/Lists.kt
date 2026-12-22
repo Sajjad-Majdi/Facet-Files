@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -209,7 +210,7 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (t.isDir) FolderArt(rememberPeek(t.path, t.trashed), Modifier.size(72.dp), 72.dp) else Thumb(x.thumb, Modifier.size(72.dp), 72.dp, S.shapeSmall, x.kind)
         Column(Modifier.weight(1f)) {
-            Txt(t.name, style = T.head, lines = 3, ltr = true, align = androidx.compose.ui.text.style.TextAlign.Left)
+            Txt(t.name, style = T.head, lines = 3, ltr = true)
             Txt(parts(Fmt.size(t.size), left(t, keep)), style = T.small, color = C.dim)
         }
     }
@@ -291,7 +292,7 @@ fun ZipPage(path: String, inner: String) {
                     }
                     FastScroll(scroller, pad.calculateTopPadding(), pad.calculateBottomPadding()) { list.getOrNull(it)?.name?.take(1)?.uppercase() ?: "" }
                     AnimatedVisibility(
-                        !sel.active, Modifier.align(Alignment.BottomEnd).padding(bottom = pad.calculateBottomPadding(), end = 16.dp),
+                        !sel.active, Modifier.align(androidx.compose.ui.AbsoluteAlignment.BottomRight).absolutePadding(bottom = pad.calculateBottomPadding(), right = 16.dp),
                         enter = M.popIn + slideInVertically(M.place) { it / 2 }, exit = M.popOut + slideOutVertically(M.place) { it / 2 },
                     ) {
                         Btn(if (inner.isEmpty()) tr("بیرون آوردن همه", "Extract all") else tr("بیرون آوردن پوشه", "Extract folder"), { out = if (inner.isEmpty()) emptyList() else listOf(inner) }, icon = Ic.restore)

@@ -193,7 +193,8 @@ fun BoxScope.FastScroll(s: Scroller, top: Dp, bottom: Dp, minItems: Int = 40, la
     val part = { if (held) at else (s.first.toFloat() / (s.total - s.visible).coerceAtLeast(1)).coerceIn(0f, 1f) }
     if (show == 0f) return
     val knob = 46.dp
-    Box(Modifier.align(Alignment.TopEnd).padding(top = top, bottom = bottom).fillMaxHeight().onSizeChanged { track = it.height.toFloat() }) {
+    val right = Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight)
+    Hands { Box(right.padding(top = top, bottom = bottom).fillMaxHeight().onSizeChanged { track = it.height.toFloat() }) {
         Box(
             Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (part() * (track - knob.toPx())).roundToInt()) }.graphicsLayer { alpha = show; translationX = (1 - show) * 20.dp.toPx() }
                 .width(30.dp).padding(start = 8.dp)
@@ -224,7 +225,7 @@ fun BoxScope.FastScroll(s: Scroller, top: Dp, bottom: Dp, minItems: Int = 40, la
                 .graphicsLayer { alpha = grow.coerceIn(0f, 1f); scaleX = .6f + .4f * grow; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, .5f) }
                 .background(p.accent, S.shapePill).padding(horizontal = 16.dp, vertical = 9.dp),
         ) { SwapText(label(s.first), style = T.strong, color = p.onAccent) }
-    }
+    } }
 }
 
 /**

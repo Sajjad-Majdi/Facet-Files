@@ -1,5 +1,8 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.Lang
 import com.sm.ganjeh.design.MenuButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -92,10 +95,18 @@ fun SongRow(
     val spot = remember { Spot() }
     val menu by rememberUpdatedState(onMenu)
     val long by rememberUpdatedState(onLong)
-    Row(
+    // without a button at its end the row keeps the margin there
+    val bare = Lang.fa && onMenu == null && !selecting && grip == null
+    HandRow(
         modifier.fillMaxWidth().semantics { this.selected = selected }.drawBehind { if (on > 0f) drawRect(p.soft, alpha = on * .6f) }
-            .then(if (onLong != null) Modifier.spot(spot) else Modifier).tap(S.small, .012f, onLong = onLong?.let { { long?.invoke(spot.rect) } }, onClick = onClick).heightIn(min = 60.dp).padding(start = S.margin, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .then(if (onLong != null) Modifier.spot(spot) else Modifier).tap(S.small, .012f, onLong = onLong?.let { { long?.invoke(spot.rect) } }, onClick = onClick).heightIn(min = 60.dp).padding(start = S.margin, end = if (bare) S.margin else 4.dp),
+        hand = {
+            if (onMenu != null || selecting) AnimatedContent(selecting, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.Center, label = "") {
+                if (it) Box(Modifier.size(44.dp), Alignment.Center) { Check(selected) }
+                else IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot), 20.dp, color = p.faint) { menu?.invoke(spot.rect) }
+            }
+            AnimatedVisibility(grip != null && !selecting, enter = M.popIn, exit = M.popOut) { grip?.invoke() }
+        },
     ) {
         if (number < 0) Box(contentAlignment = Alignment.Center) {
             Thumb(s.thumb(), Modifier.size(46.dp), 46.dp, S.shapeSmall, Kind.AUDIO)
@@ -111,12 +122,7 @@ fun SongRow(
             Txt(s.title, style = if (current) T.strong else T.body, color = title)
             if (sub.isNotEmpty()) Txt(sub, style = T.small, color = p.dim)
         }
-        if (length && s.dur > 0) Txt(Fmt.time(s.dur.toLong()), Modifier.padding(end = if (onMenu == null && !selecting) 12.dp else 0.dp), T.small, p.dim)
-        if (onMenu != null || selecting) AnimatedContent(selecting, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.Center, label = "") {
-            if (it) Box(Modifier.size(44.dp), Alignment.Center) { Check(selected) }
-            else IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot), 20.dp, color = p.faint) { menu?.invoke(spot.rect) }
-        }
-        AnimatedVisibility(grip != null && !selecting, enter = M.popIn, exit = M.popOut) { grip?.invoke() }
+        if (length && s.dur > 0) Txt(Fmt.time(s.dur.toLong()), Modifier.padding(end = if (!Lang.fa && onMenu == null && !selecting) 12.dp else 0.dp), T.small, p.dim)
     }
 }
 
@@ -126,14 +132,15 @@ fun GroupRow(title: String, sub: String, modifier: Modifier = Modifier, onLong: 
     val spot = remember { Spot() }
     val pic = remember { Spot() }
     val long by rememberUpdatedState(onLong)
-    Row(
+    HandRow(
         modifier.fillMaxWidth().tap(S.small, .012f, onLong = { long(spot.rect) }) { onClick(pic.rect) }.heightIn(min = 68.dp).padding(start = S.margin, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        hand = {
+            IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot), 20.dp, color = C.faint) { long(spot.rect) }
+            end?.invoke()
+        },
     ) {
         Box(Modifier.spot(pic)) { picture() }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) { Txt(title); Txt(sub, style = T.small, color = C.dim) }
-        IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot), 20.dp, color = C.faint) { long(spot.rect) }
-        end?.invoke()
     }
 }
 
@@ -183,10 +190,10 @@ fun SortButton(sort: SortPref) = MenuButton(Ic.sort, tr("چینش", "Sort")) {
 
 /** Shuffle and play, the main one on the right. */
 @Composable
-fun PlayRow(songs: List<Song>, modifier: Modifier = Modifier) = Row(modifier.fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+fun PlayRow(songs: List<Song>, modifier: Modifier = Modifier) = Hands { Row(modifier.fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
     Btn(tr("پخش درهم", "Shuffle"), { Music.shuffleAll(songs) }, Modifier.weight(1f), Ic.shuffle, BtnKind.SOFT, songs.isNotEmpty())
     Btn(tr("پخش", "Play"), { Music.play(songs, 0, shuffle = false) }, Modifier.weight(1f), Ic.play, enabled = songs.isNotEmpty())
-}
+} }
 
 /** Rows that stand in while the library is read. */
 fun LazyListScope.waiting(n: Int = 9) = items(n, { "wait$it" }, { "wait" }) {

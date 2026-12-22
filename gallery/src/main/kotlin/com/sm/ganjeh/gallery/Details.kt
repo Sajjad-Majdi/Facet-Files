@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
 import android.content.Intent
@@ -128,7 +129,7 @@ internal fun Details(pic: Pic, onClose: () -> Unit, onChange: (Pic) -> Unit) {
         val w = f?.w ?: pic.w
         val h = f?.h ?: pic.h
         val date = if (pic.time > 0) Fmt.dateTime(pic.time) else tr("تاریخ نامعلوم", "Unknown date")
-        if (f?.datable == true) Line(date, icon = Ic.calendar, end = { Glyph(Ic.edit, size = 18.dp) }) { dating = true } else Line(date, icon = Ic.calendar)
+        if (f?.datable == true) Line(date, icon = Ic.calendar, tail = { Glyph(Ic.edit, size = 18.dp) }) { dating = true } else Line(date, icon = Ic.calendar)
         val mp = w.toLong() * h
         Line(
             pic.name, icon = if (pic.isVideo) Ic.video else Ic.image, lines = 2,
@@ -226,9 +227,12 @@ private fun DateSheet(start: Long, onClose: () -> Unit, onDone: (Long) -> Unit) 
         Wheel(12, mo - 1, 104.dp, { months[it] }) { mo = it + 1 }
         Wheel(Jalali.year(now) - first + 2, y - first, 62.dp, { Fmt.digits((first + it).toString()) }) { y = first + it }
         Box(Modifier.width(14.dp))
+        // hours before minutes, as clocks show it
+        Hands { Row(verticalAlignment = Alignment.CenterVertically) {
         Wheel(24, hh, 42.dp, { Fmt.digits(it.toString().padStart(2, '0')) }) { hh = it }
         Txt(":", style = T.head)
         Wheel(60, mi, 42.dp, { Fmt.digits(it.toString().padStart(2, '0')) }) { mi = it }
+        } }
     }
     Buttons {
         val close = LocalClose.current

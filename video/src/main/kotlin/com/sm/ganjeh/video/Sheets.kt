@@ -1,5 +1,7 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.fromRight
 import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.parts
 import androidx.compose.animation.AnimatedContent
@@ -143,16 +145,13 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
             for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, parts(tr("درون فیلم", "Inside the film"), t.detail)))
         }
     }
-    Line(tr("بدون زیرنویس", "No subtitles"), icon = Ic.captionsOff, end = { Tick(cin.subNow.isEmpty()) }) { cin.sub("off") }
+    Line(tr("بدون زیرنویس", "No subtitles"), icon = Ic.captionsOff, tail = { Tick(cin.subNow.isEmpty()) }) { cin.sub("off") }
     for (c in list) {
         val one = cin.subNow == c.id
         val two = cin.sub2Now == c.id
         // the inside tracks come one at a time
         val able = !one && cin.subNow.isNotEmpty() && !(c.id.startsWith("t:") && cin.subNow.startsWith("t:"))
-        Line(c.name, icon = Ic.captions, sub = c.sub, end = {
-            AnimatedVisibility(able || two, enter = M.popIn, exit = M.popOut) { Chip(tr("دوم", "Second"), on = two) { cin.sub2(if (two) "" else c.id) } }
-            Tick(one)
-        }) { cin.sub(c.id) }
+        Line(c.name, icon = Ic.captions, sub = c.sub, tail = { Tick(one) }, end = if (!able && !two) null else ({ Chip(tr("دوم", "Second"), on = two) { cin.sub2(if (two) "" else c.id) } })) { cin.sub(c.id) }
     }
     Line(tr("فایل دیگر", "Another file"), icon = Ic.folder) { desk.leaf = Leaf.FILES }
 }
@@ -169,11 +168,11 @@ private fun SubLook(cin: Cinema) {
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p.tone(205f), p.soft, p.tone(50f)))),
         Alignment.Center,
     ) { SubText(remember(Fmt.fa) { Said(tr("سلام، حالت چطوره؟", "Hello, how are you?"), emptyList(), false) }, size, colour, back, Rect(0f, 0f, 1500f, 900f)) }
-    Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Hands { Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Glyph(Ic.textSize, size = 20.dp)
         Slide(size, { VideoPrefs.subSize.value = (it * 20).roundToInt() / 20f }, Modifier.weight(1f), .5f..2f, label = tr("اندازه", "Size"))
         Rolling(Fmt.percent((size * 100).roundToInt()), Modifier.widthIn(min = 44.dp), T.small, p.dim)
-    }
+    } }
     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val all = subColours(p)
         val names = listOf(tr("سفید", "White"), tr("زرد", "Yellow"), tr("فیروزه‌ای", "Cyan"), tr("سبز", "Green"), tr("نارنجی", "Orange"))
@@ -204,13 +203,14 @@ private fun delayText(ms: Int): String {
 /** A delay with steps; the number itself puts it back to zero. */
 @Composable
 private fun Delay(ms: Int, onChange: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // earlier at the left, later at the right
+    Hands { Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Chip(delayText(-500)) { onChange(ms - 500) }
         Chip(delayText(-100)) { onChange(ms - 100) }
         Box(Modifier.width(92.dp).tap(S.small, .05f, label = tr("صفر کردن", "Reset")) { onChange(0) }, Alignment.Center) { Rolling(delayText(ms), style = T.big) }
         Chip(delayText(100)) { onChange(ms + 100) }
         Chip(delayText(500)) { onChange(ms + 500) }
-    }
+    } }
     SwapText(if (ms > 0) tr("ثانیه دیرتر", "seconds later") else if (ms < 0) tr("ثانیه زودتر", "seconds earlier") else tr("بدون تأخیر", "No delay"), style = T.small, color = C.dim)
 }
 
@@ -276,7 +276,7 @@ private fun ColumnScope.Lines(cin: Cinema, t: SubTrack) {
                     Arrangement.spacedBy(12.dp),
                 ) {
                     Txt(Fmt.time((t.start[i] + cin.setup.subDelay).toLong().coerceAtLeast(0)), Modifier.widthIn(min = 48.dp).padding(top = 2.dp), T.small, if (on) p.accent else p.faint)
-                    BasicText(marks(t.text[i], words, p.accent), Modifier.weight(1f), T.body.merge(color = if (on) p.onSoft else p.text, textAlign = TextAlign.Start), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    BasicText(marks(t.text[i], words, p.accent), Modifier.weight(1f), T.body.merge(color = if (on) p.onSoft else p.text, textAlign = if (fromRight) TextAlign.Right else TextAlign.Start), maxLines = 4, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -319,7 +319,7 @@ private fun ColumnScope.FilesPage(cin: Cinema) {
                 if (list.isEmpty()) return
                 item(name) { Head(name, Modifier.animateItem()) }
                 items(list, { it.path }) { f ->
-                    Line(fileText(f.name), Modifier.animateItem(), Ic.captions, f.parent?.substringAfterLast('/'), end = { Tick(cin.subNow == "f:" + f.path) }) { cin.sub("f:" + f.path); close() }
+                    Line(fileText(f.name), Modifier.animateItem(), Ic.captions, f.parent?.substringAfterLast('/'), tail = { Tick(cin.subNow == "f:" + f.path) }) { cin.sub("f:" + f.path); close() }
                 }
             }
             part(tr("کنار فیلم", "Near the film"), l.first)
@@ -334,14 +334,14 @@ private fun ColumnScope.FilesPage(cin: Cinema) {
 private fun SoundPage(cin: Cinema) {
     val p = C
     for (t in cin.audios) Line(
-        t.name, icon = Ic.audioTrack, sub = if (t.ok) t.detail.ifEmpty { null } else tr("روی این گوشی پخش نمی‌شود", "Cannot be played on this phone"), enabled = t.ok, end = { Tick(t.on) },
+        t.name, icon = Ic.audioTrack, sub = if (t.ok) t.detail.ifEmpty { null } else tr("روی این گوشی پخش نمی‌شود", "Cannot be played on this phone"), enabled = t.ok, tail = { Tick(t.on) },
     ) { cin.audio(t.id) }
     if (cin.audios.isEmpty()) Line(tr("این فیلم صدا ندارد", "This film has no sound"), icon = Ic.mute)
-    Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Hands { Row(Modifier.padding(horizontal = 20.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Glyph(if (cin.loud <= 0f) Ic.mute else Ic.volume, size = 20.dp)
         Slide(cin.loud, cin::loud, Modifier.weight(1f), 0f..2f, label = tr("بلندی صدا", "Volume"))
         Rolling(Fmt.percent((cin.loud * 100).roundToInt()), Modifier.widthIn(min = 44.dp), T.small, p.dim)
-    }
+    } }
     if (cin.audios.isNotEmpty()) {
         Head(tr("تأخیر صدا", "Sound delay"), Modifier.padding(top = 4.dp))
         Delay(cin.setup.audioDelay, cin::audioDelay)
@@ -355,9 +355,9 @@ private fun SpeedPage(cin: Cinema) {
     // slow and fast take the same room: the slider runs over the steps of doubling
     val lg = { x: Float -> kotlin.math.ln(x) / kotlin.math.ln(2f) }
     Slide(lg(v), { cin.speed(Frame.speedStep(Math.pow(2.0, it.toDouble()).toFloat()).coerceIn(.25f, 3f)) }, Modifier.padding(horizontal = 14.dp), lg(.25f)..lg(3f), 0f, tr("سرعت", "Speed"))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    Hands { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         for (s in floatArrayOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)) Chip(times(s), on = abs(v - s) < .01f) { cin.speed(s) }
-    }
+    } }
 }
 
 @Composable
@@ -373,7 +373,7 @@ private fun SleepPage(cin: Cinema) {
         )
     }
     for (m in intArrayOf(15, 30, 45, 60, 90)) Line(Fmt.count(m, "دقیقه", "minute", "minutes"), icon = Ic.timer) { cin.sleep(m); close() }
-    Line(tr("در پایان این فیلم", "At the end of this film"), icon = Ic.video, end = { Tick(at == 0L) }) { cin.sleep(0); close() }
+    Line(tr("در پایان این فیلم", "At the end of this film"), icon = Ic.video, tail = { Tick(at == 0L) }) { cin.sleep(0); close() }
 }
 
 // ---- everything else ----
@@ -396,10 +396,11 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
         Tile(Ic.openWith, tr("برنامه دیگر", "Other app")) { close(); act.elsewhere() },
     ) + if (cin.path != null) listOf(Tile(Ic.share, tr("فرستادن", "Share")) { close(); act.share() }) else emptyList()
     val n = 4
-    for (row in tiles.chunked(n)) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+    // buttons: the same places in every language
+    for (row in tiles.chunked(n)) Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
         for (t in row) Cell(t, Modifier.weight(1f))
         repeat(n - row.size) { Spacer(Modifier.weight(1f)) }
-    }
+    } }
     Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
 }
 

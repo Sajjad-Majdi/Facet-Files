@@ -101,7 +101,7 @@ fun rememberProgress(now: Now?): () -> Float {
  * selection bar that takes their place. [paneHues] = colour of each pane's icon.
  */
 @Composable
-fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Origin) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, strips: @Composable () -> Unit = {}) {
+fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Origin) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, strips: @Composable () -> Unit = {}) = Hands {
     val density = LocalDensity.current
     val away by animateFloatAsState(if (shell.hidden > 0) 1f else 0f, M.settle(), label = "")
     val p = C
@@ -115,7 +115,7 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
             .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
-        strips()
+        Reads(strips)
         val sel = shell.selection
         // a message takes the place of the strip for its few seconds: never more than two bars
         AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null && Toaster.now == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
@@ -250,9 +250,12 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
     val at = remember { Origin() }
     val part = rememberProgress(now)
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
-        Row(
-            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).height(56.dp),
-            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        HandRow(
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = if (Lang.fa) 18.dp else 7.dp, end = 4.dp).height(56.dp), 10.dp,
+            hand = {
+                IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
+                IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
+            },
         ) {
             val turn = spin(now.playing)
             Box(
@@ -268,8 +271,6 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
                 SwapText(now.song.title, style = T.strong)
                 if (now.song.artist.isNotEmpty()) SwapText(now.song.artist, style = T.small, color = p.dim)
             }
-            IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
-            IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
         }
     }
 }
@@ -320,11 +321,11 @@ private fun SelectBar(ui: SelectionUi) {
 
 /** A glass strip above the dock: tray, running copy, message. */
 @Composable
-fun Strip(visible: Boolean, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(
+fun Strip(visible: Boolean, modifier: Modifier = Modifier, hand: (@Composable RowScope.() -> Unit)? = null, content: @Composable RowScope.() -> Unit) = AnimatedVisibility(
     visible, enter = M.growIn + slideInVertically(M.place) { it / 2 } + scaleIn(M.move(), .9f), exit = M.growOut + slideOutVertically(M.place) { it / 2 },
 ) {
     Glass(modifier.widthIn(max = 420.dp).fillMaxWidth(), S.shapeCard) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically, content = content)
+        HandRow(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = if (hand != null) 6.dp else 14.dp), 8.dp, hand = hand, content = content)
     }
 }
 
@@ -335,9 +336,9 @@ fun ToastStrip() {
     var last by remember { mutableStateOf(m) }
     if (m != null) last = m
     LaunchedEffect(m) { if (m != null) { delay(if (m.action != null) 6000 else 3200); Toaster.clear(m) } }
-    Strip(m != null) {
+    val act = last?.action
+    Strip(m != null, hand = if (act == null) null else ({ Btn(act, { last?.let { it.onAction(); Toaster.clear(it) } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
         val x = last ?: return@Strip
         SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text)
-        if (x.action != null) Btn(x.action, { x.onAction(); Toaster.clear(x) }, Modifier.height(42.dp), kind = BtnKind.SOFT)
     }
 }

@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.Reads
 import com.sm.ganjeh.design.parts
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -230,7 +231,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
             Spacer(Modifier.fillMaxSize().drawBehind { if (veil > 0f) drawRect(ground, alpha = veil) })
             AnimatedVisibility(cin.fault != null && !desk.locked, Modifier.align(Alignment.Center), M.popIn, M.popOut) { Broken(act, cin, broken) }
 
-            Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe).padding(top = 64.dp, start = 12.dp, end = 12.dp).widthIn(max = 440.dp)) { ToastStrip() }
+            Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe).padding(top = 64.dp, start = 12.dp, end = 12.dp).widthIn(max = 440.dp)) { Reads { ToastStrip() } }
             AnimatedVisibility(
                 desk.shown && !desk.locked, Modifier.align(Alignment.TopCenter), fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 },
             ) { Top(act, cin, desk) }
@@ -606,11 +607,11 @@ private fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Row(
 ) {
     val p = C
     IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), color = p.text) { act.finish() }
-    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+    Reads { Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         val n = cin.name
         SwapText(n.title, style = T.strong)
         AnimatedVisibility(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(parts(partName(n), n.episodeTitle), style = T.small, color = p.dim) }
-    }
+    } }
     IconBtn(Ic.pip, tr("پنجره کوچک", "Small window"), color = p.text) { act.shrink() }
     IconBtn(Ic.headphones, tr("فقط صدا", "Sound only"), color = p.text) { act.listen() }
     IconBtn(Ic.rotateCw, tr("چرخاندن", "Turn"), color = p.text) { desk.touched++; act.turn() }
@@ -776,11 +777,13 @@ private fun Next(cin: Cinema) {
     Row(
         Modifier.pane(S.shapeCard).tap(S.card, .03f) { cin.next() }.padding(6.dp).widthIn(max = 330.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
+        Reads { Row(Modifier.weight(1f, false), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Thumb(thumb, Modifier.size(92.dp, 54.dp), 54.dp, S.shapeSmall, Kind.VIDEO)
         Column(Modifier.weight(1f, false)) {
             Txt(if (name.isEpisode) tr("قسمت بعدی", "Next episode") else tr("ویدیوی بعدی", "Next video"), style = T.small, color = p.accent)
             Txt(if (name.isEpisode) partName(name) else name.title, style = T.strong)
         }
+        } }
         Box(contentAlignment = Alignment.Center) {
             if (auto) Ring(1f - left, size = 36.dp)
             IconBtn(Ic.close, tr("بستن", "Close"), size = 18.dp, color = p.text) { cin.offer = false }

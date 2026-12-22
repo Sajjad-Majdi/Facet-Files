@@ -1,5 +1,10 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.Reads
+import com.sm.ganjeh.design.Lang
+import androidx.compose.ui.layout.layout
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.activity.compose.PredictiveBackHandler
@@ -103,6 +108,8 @@ import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+private val HEART = 44.dp
+
 private enum class Panel { QUEUE, SLEEP, SPEED, EQ }
 
 /** The big player over everything of the window. Grows from [from] (root bounds) and calls [onClose] when it has left. */
@@ -115,7 +122,8 @@ fun NowPlaying(from: Rect?, onClose: () -> Unit) = Over {
     if (now == null) { LaunchedEffect(Unit) { onClose() }; return@Over }
     val base = C
     val palette = coverPalette(now.song, base)
-    Tint(palette) { Player(now, live == null, from, onClose) }
+    // a player looks the same in every language; only its words start where the reading starts
+    Tint(palette) { Hands { Player(now, live == null, from, onClose) } }
 }
 
 /** The colours of a cover; the one before stays until the new one is known. */
@@ -203,7 +211,7 @@ private fun Player(now: Now, over: Boolean, from: Rect?, onClose: () -> Unit) {
             Stage(now, start, part, { turn }, words.value, lyrics, acts, { words.value = it }, { panel = it }, { leave() })
             Box(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 74.dp)) {
                 // it is part of the layer behind the glass, so its own glass must not look at that layer
-                CompositionLocalProvider(LocalBackdrop provides null) { ToastStrip() }
+                CompositionLocalProvider(LocalBackdrop provides null) { Reads { ToastStrip() } }
             }
         }
         when (panel) {
@@ -236,7 +244,7 @@ private fun Stage(
                 IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot)) { acts.menu(spot.rect) { acts.song(now.song, player = true) } }
             }
             Covers(now, part, turn, place, words, onWords)
-            Names(now, acts, fade)
+            Names(now, acts, fade) { if (Lang.fa && !it) turn() else 0f }
             Box(fade.graphicsLayer { alpha = smooth(.3f, 1f, turn()) }) { if (words || turn() > 0f) LyricsView(lyrics, now, Modifier.fillMaxSize()) }
             Column(fade) {
                 WaveBar(now, lyrics, Modifier.padding(horizontal = 24.dp))
@@ -263,14 +271,17 @@ private fun Stage(
         // the words side: small cover with the name beside it
         val small = 54.dp.roundToPx()
         val side = 24.dp.roundToPx()
-        val shift = if (wide) 0 else ((small + 14.dp.roundToPx()) * t).roundToInt()
+        // in Persian the small cover stands at the right of the name, before the heart; the row of the name leaves room for it there
+        val fa = Lang.fa
+        val shift = if (wide || fa) 0 else ((small + 14.dp.roundToPx()) * t).roundToInt()
         val names = m[2].measure(Constraints(maxWidth = colW - side - 10.dp.roundToPx() - shift, minWidth = colW - side - 10.dp.roundToPx() - shift))
         val roomH = if (wide) end - head - gap else keysY - head - names.height - 3 * gap
         val cover = min((if (wide) w / 2 else w) - 2 * 28.dp.roundToPx(), roomH).coerceAtLeast(small)
         val spare = if (wide) 0 else (roomH - cover).coerceAtLeast(0)
         val coverW = if (wide) w / 2 else w
         val big = Rect(Offset((coverW - cover) / 2f, head + (if (wide) (roomH - cover) / 2 else gap / 2 + spare * 2 / 5).toFloat()), Size(cover.toFloat(), cover.toFloat()))
-        val little = Rect(Offset(side.toFloat(), (if (wide) head + bar.height - sys else head + 4.dp.roundToPx()).toFloat()), Size(small.toFloat(), small.toFloat()))
+        val littleX = if (!fa) side else if (wide) coverW - side - small else w - 10.dp.roundToPx() - (HEART + 8.dp).roundToPx() - small - 4.dp.roundToPx()
+        val little = Rect(Offset(littleX.toFloat(), (if (wide) head + bar.height - sys else head + 4.dp.roundToPx()).toFloat()), Size(small.toFloat(), small.toFloat()))
         if (place.value != big) place.value = big
         val covers = m[1].measure(Constraints.fixed(coverW, cover))
         val wordsTop = little.bottom.roundToInt() + 10.dp.roundToPx()
@@ -280,7 +291,7 @@ private fun Stage(
                 // the cover flies: from the disc to its place, and to its small place beside the name
                 val goal = lerp(big, little, turn())
                 val v = part()
-                val r = if (v < 1f) lerp(disc(start), goal, v) else goal
+                val r = if (v < 1f) lerp(disc(start, density, fa), goal, v) else goal
                 val k = r.width / big.width
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = k; scaleY = k
@@ -299,9 +310,10 @@ private fun Stage(
 }
 
 /** The round cover inside the strip or the disc of the dock. */
-private fun disc(r: Rect): Rect {
+private fun disc(r: Rect, dp: Float, fa: Boolean): Rect {
     val s = r.height * .75f
-    val x = if (r.width > r.height * 1.5f) r.left + r.height * .125f else r.center.x - s / 2
+    // in the strip: at its left end, in Persian before the two buttons
+    val x = if (r.width > r.height * 1.5f) (if (fa) r.right - 112 * dp - 44 * dp else r.left + r.height * .125f) else r.center.x - s / 2
     return Rect(Offset(x, r.center.y - s / 2), Size(s, s))
 }
 
@@ -376,15 +388,26 @@ private fun Sharp(s: Song) {
 }
 
 @Composable
-private fun Names(now: Now, acts: Acts, modifier: Modifier) {
+private fun Names(now: Now, acts: Acts, modifier: Modifier, room: (Boolean) -> Float) {
     val s = now.song
     val hearts by Store.hearts.collectAsStateWithLifecycle()
     val lib by Library.lib.collectAsStateWithLifecycle()
     val artist = remember(s, lib) { artistsOf(s.artist).firstOrNull()?.let { SearchText.norm(it) }?.takeIf { lib?.byArtist?.containsKey(it) == true } }
     val on = s.path in hearts
-    Row(modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    val win = LocalWindowInfo.current.containerSize
+    HandRow(
+        modifier.fillMaxWidth(), 8.dp,
+        hand = {
+            if (s.isFile) {
+                // the place of the small cover opens while the words come
+                if (Lang.fa) Spacer(Modifier.layout { m, _ -> val w = (62.dp.toPx() * room(win.width > win.height)).roundToInt(); m.measure(Constraints.fixed(w, 0)).let { x -> layout(w, 0) { x.place(0, 0) } } })
+                val beat by animateFloatAsState(if (on) 1f else 0f, M.touch(), label = "")
+                IconBtn(Ic.heart, tr("محبوب", "Favourite"), Modifier.graphicsLayer { scaleX = 1f + .12f * beat; scaleY = scaleX }, 25.dp, filled = on, color = if (on) C.accent else C.dim) { Store.setHeart(s.path, !on) }
+            }
+        },
+    ) {
         androidx.compose.animation.AnimatedContent(
-            s, Modifier.weight(1f), { androidx.compose.animation.ContentTransform(M.popIn, M.popOut, sizeTransform = androidx.compose.animation.SizeTransform(false)) }, contentAlignment = Alignment.CenterStart, label = "",
+            s, Modifier.weight(1f), { androidx.compose.animation.ContentTransform(M.popIn, M.popOut, sizeTransform = androidx.compose.animation.SizeTransform(false)) }, contentAlignment = if (Lang.fa) androidx.compose.ui.AbsoluteAlignment.CenterRight else Alignment.CenterStart, label = "",
         ) { x ->
             Column {
                 androidx.compose.foundation.text.BasicText(x.title, Modifier.basicMarquee(iterations = 2, repeatDelayMillis = 2500, initialDelayMillis = 2500), T.head.merge(color = C.text), maxLines = 1)
@@ -392,10 +415,6 @@ private fun Names(now: Now, acts: Acts, modifier: Modifier) {
                     artistText(x), if (artist != null && x == s) Modifier.tap(S.small, label = tr("هنرمند", "Artist")) { acts.open(Place.OfArtist(artist), s.dir) } else Modifier, T.body, C.dim,
                 )
             }
-        }
-        if (s.isFile) {
-            val beat by animateFloatAsState(if (on) 1f else 0f, M.touch(), label = "")
-            IconBtn(Ic.heart, tr("محبوب", "Favourite"), Modifier.graphicsLayer { scaleX = 1f + .12f * beat; scaleY = scaleX }, 25.dp, filled = on, color = if (on) C.accent else C.dim) { Store.setHeart(s.path, !on) }
         }
     }
 }

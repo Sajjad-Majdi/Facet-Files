@@ -1,5 +1,8 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.fromRight
 import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ClipData
@@ -149,6 +152,8 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     stage.onDetails = { details = true }
     stage.onPlay = { stage.list.getOrNull(stage.index)?.let { go.film(it.path) } }
     val gap = with(density) { 22.dp.toPx() }
+    // the next picture waits on the side where the reading goes to, as in the wall
+    stage.way = if (fromRight) -1 else 1
     DisposableEffect(stage) { onDispose { stage.dispose() } }
     SystemBars(stage)
     com.sm.ganjeh.design.Sides(p.bg)
@@ -172,10 +177,10 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                 AnimatedVisibility(calm && pic?.isVideo == true && !stage.scrubbing && !stage.playing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
                     Glass { BigBtn(Ic.play, tr("پخش", "Play"), Modifier.padding(5.dp), 62.dp) { stage.onPlay() } }
                 }
-                AnimatedVisibility(stage.playing, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
+                AnimatedVisibility(stage.playing, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft), enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
                     val x = remember { pic }
                     val at = remember { stage.place() }
-                    if (x != null && at != null) with(density) { Glimpse(x, Modifier.offset(at.left.toDp(), at.top.toDp()).size(at.width.toDp(), at.height.toDp())) }
+                    if (x != null && at != null) with(density) { Hands { Glimpse(x, Modifier.offset(at.left.toDp(), at.top.toDp()).size(at.width.toDp(), at.height.toDp())) } }
                 }
                 val bars = calm && stage.bars && !stage.playing
                 AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 }) {
@@ -257,12 +262,12 @@ private fun SystemBars(stage: Stage) {
 @Composable
 private fun TopBar(pic: Pic?, stage: Stage, onInfo: () -> Unit) {
     val p = C
-    Row(
+    HandRow(
         Modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = .88f), .6f to p.bg.copy(alpha = .5f), 1f to p.bg.copy(alpha = 0f))) }
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 4.dp, end = 4.dp, bottom = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        left = { IconBtn(Ic.arrowLeft, tr("بازگشت", "Back")) { stage.close() } },
+        hand = { IconBtn(Ic.info, tr("جزئیات", "Details"), onClick = onInfo) },
     ) {
-        IconBtn(Ic.arrowLeft, tr("بازگشت", "Back")) { stage.close() }
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             if (pic != null) {
                 SwapText(if (pic.time > 0) Fmt.dayTitle(pic.time, System.currentTimeMillis()) else tr("عکس", "Photo"), style = T.strong)
@@ -272,7 +277,6 @@ private fun TopBar(pic: Pic?, stage: Stage, onInfo: () -> Unit) {
                 }
             }
         }
-        IconBtn(Ic.info, tr("جزئیات", "Details"), onClick = onInfo)
     }
 }
 
@@ -285,7 +289,7 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     var ask by remember { mutableStateOf<Pic?>(null) }
     // a tap between the buttons is not a tap on the picture
     Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Hands { Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (pic.isBinned) {
                 IconBtn(Ic.trash, tr("حذف همیشگی", "Delete forever"), color = p.danger) { ask = pic }
                 BigBtn(Ic.restore, tr("برگرداندن", "Restore"), size = 46.dp, filled = false) {
@@ -309,7 +313,7 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 }
                 BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { go.share(listOf(pic.path)) }
             }
-        }
+        } }
     }
     name?.let { x ->
         NameSheet(tr("تغییر نام", "Rename"), x.name, tr("ذخیره", "Save"), x.dir, { name = null }) { n -> FileOps.rename(x.path, n).tell { s -> if (s.files > 0) stage.replace(x, x.with(name = n)) } }
@@ -362,7 +366,7 @@ private fun Film(stage: Stage) {
     val wide = with(density) { 25.dp.toPx() }
     val air = with(density) { 7.dp.toPx() }
     val fill = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
-    fun x(i: Int, page: Float, mid: Float): Float { val d = i - page; return mid + d * step + sign(d) * min(abs(d), 1f) * (wide / 2 + air) }
+    fun x(i: Int, page: Float, mid: Float): Float { val d = i - page; return mid + (d * step + sign(d) * min(abs(d), 1f) * (wide / 2 + air)) * stage.way }
     LaunchedEffect(stage.index) { if (stage.scrubbing) buzz.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
     Spacer(
         Modifier.fillMaxWidth().height(46.dp)
@@ -383,9 +387,9 @@ private fun Film(stage: Stage) {
                         val dx = c.position.x - c.previousPosition.x
                         c.consume()
                         speed.addPosition(c.uptimeMillis, c.position)
-                        stage.page = (stage.page - dx / step).coerceIn(-.4f, stage.list.lastIndex + .4f)
+                        stage.page = (stage.page - dx * stage.way / step).coerceIn(-.4f, stage.list.lastIndex + .4f)
                     }
-                    stage.settleStrip(-speed.calculateVelocity().x / step)
+                    stage.settleStrip(-speed.calculateVelocity().x * stage.way / step)
                 }
             }
             .drawBehind {

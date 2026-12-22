@@ -128,4 +128,24 @@ class WallLayoutTest {
         println("four levels of 20000: $ms ms")
         assertTrue("$ms ms", ms < 15)
     }
+
+    /** In Persian every row begins at the right: the same cells, seen in a mirror, and fingers find them there. */
+    @Test fun fromTheRight() {
+        val g = intArrayOf(9, 9, 250, 3000)
+        specs.forEachIndexed { k, sp ->
+            val a = WallLayout.build(aspects(3000), groups(3000, g[k]), 1080, sp)
+            val b = WallLayout.build(aspects(3000), groups(3000, g[k]), 1080, sp, true)
+            for (i in 0 until 3000) {
+                assertEquals(1080 - a.x(i) - a.w(i), b.x(i))
+                assertEquals(a.w(i), b.w(i))
+                val y = b.top[b.rowOf(i)] + b.high[b.rowOf(i)] / 2
+                assertEquals(i, b.hit(b.x(i) + b.w(i) / 2f, y))
+                assertEquals(i, b.near(b.x(i) + b.w(i) / 2f, y))
+            }
+            // over the edges: the first and the last cell of the row
+            val y = b.top[0] + 5
+            assertEquals(0, b.near(2000f, y))
+            assertEquals(b.rows[1] - 1, b.near(-50f, y))
+        }
+    }
 }

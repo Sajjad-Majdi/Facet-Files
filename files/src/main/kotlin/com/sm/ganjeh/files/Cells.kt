@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.fromRight
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -163,6 +164,7 @@ fun Cell(
     val at = remember { Origin() }
     val mark by animateFloatAsState(if (on) 1f else 0f, M.slowFade, label = "")
     val glow by animateFloatAsState(if (lit) 1f else 0f, M.tone, label = "")
+    val rtl = fromRight
     val peek = inside ?: if (x.e.isDir) rememberPeek(x.path, x.e.modified) else null
     Layout(
         {
@@ -172,7 +174,7 @@ fun Cell(
                     val k = (1f + (morph.side / size.width - 1f) * (1f - t)) * (1f - .1f * mark * (if (level == 0) 0f else 1f))
                     if (k != 1f) {
                         scaleX = k; scaleY = k
-                        if (t != 1f) { transformOrigin = TransformOrigin(0f, 0f); translationX = morph.x * (1f - t); translationY = morph.y * (1f - t) } else transformOrigin = TransformOrigin.Center
+                        if (t != 1f) { transformOrigin = TransformOrigin(if (rtl) 1f else 0f, 0f); translationX = morph.x * (1f - t) * (if (rtl) -1 else 1); translationY = morph.y * (1f - t) } else transformOrigin = TransformOrigin.Center
                     }
                 },
             ) {
@@ -200,9 +202,9 @@ fun Cell(
             val tx = m[1].measure(Constraints(maxWidth = (w - left - ROW_X.roundToPx() - if (mk.width > 0) mk.width + 10.dp.roundToPx() else 0).coerceAtLeast(0)))
             val h = maxOf(ROW.roundToPx(), tx.height + 8.dp.roundToPx())
             layout(w, h) {
-                a.place(ROW_X.roundToPx(), (h - s) / 2)
-                tx.place(left, (h - tx.height) / 2)
-                mk.place(w - mk.width - ROW_X.roundToPx(), (h - mk.height) / 2)
+                a.placeRelative(ROW_X.roundToPx(), (h - s) / 2)
+                tx.placeRelative(left, (h - tx.height) / 2)
+                mk.placeRelative(w - mk.width - ROW_X.roundToPx(), (h - mk.height) / 2)
             }
         } else {
             val g = TILE_GAP.roundToPx() / 2
@@ -210,9 +212,9 @@ fun Cell(
             val a = m[0].measure(Constraints.fixed(s, s))
             val tx = m[1].measure(Constraints(maxWidth = s - g))
             layout(w, g + s + 3.dp.roundToPx() + tx.height + 7.dp.roundToPx()) {
-                a.place(g, g)
-                tx.place(g + g / 2, g + s + 3.dp.roundToPx())
-                mk.place(w - g - mk.width, g)
+                a.placeRelative(g, g)
+                tx.placeRelative(g + g / 2, g + s + 3.dp.roundToPx())
+                mk.placeRelative(w - g - mk.width, g)
             }
         }
     }

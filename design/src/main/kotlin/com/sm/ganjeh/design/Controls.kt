@@ -90,6 +90,7 @@ enum class BtnKind { MAIN, SOFT, PLAIN, DANGER }
 @Composable
 fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Icon? = null, kind: BtnKind = BtnKind.MAIN, enabled: Boolean = true, busy: Boolean = false) {
     val p = C
+    Hands {
     val bg by animateColorAsState(when (kind) { BtnKind.MAIN -> p.accent; BtnKind.SOFT -> p.soft; BtnKind.PLAIN -> p.soft.copy(alpha = 0f); BtnKind.DANGER -> p.danger }, M.color, label = "")
     val fg = when (kind) { BtnKind.MAIN -> p.onAccent; BtnKind.SOFT -> p.onSoft; BtnKind.PLAIN -> p.accent; BtnKind.DANGER -> p.onDanger }
     Row(
@@ -104,6 +105,7 @@ fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: 
             }
         }
         FitTxt(text, style = T.strong, color = fg)
+    }
     }
 }
 
@@ -141,12 +143,12 @@ fun SwapIcon(icon: Icon, size: Dp = S.rowIcon, color: Color = C.dim, filled: Boo
 /** Text that gives way to a new one with a short upward move. */
 @Composable
 fun SwapText(text: String, modifier: Modifier = Modifier, style: TextStyle = T.body, color: Color = C.text, lines: Int = 1, ltr: Boolean = false) = AnimatedContent(
-    text, modifier, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 3 }).togetherWith(fadeOut(M.fade) + slideOutVertically(M.place) { -it / 3 }).using(SizeTransform(false)) }, label = "",
-) { Txt(it, style = style, color = color, lines = lines, ltr = ltr, align = if (ltr) TextAlign.Left else TextAlign.Unspecified) }
+    text, modifier, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 3 }).togetherWith(fadeOut(M.fade) + slideOutVertically(M.place) { -it / 3 }).using(SizeTransform(false)) }, contentAlignment = if (fromRight) androidx.compose.ui.AbsoluteAlignment.TopRight else Alignment.TopStart, label = "",
+) { Txt(it, style = style, color = color, lines = lines, ltr = ltr) }
 
 /** A number (or time) whose digits roll. Use it for digits and their signs only; words stand beside it as [Txt]. */
 @Composable
-fun Rolling(text: String, modifier: Modifier = Modifier, style: TextStyle = T.body, color: Color = C.text) = Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+fun Rolling(text: String, modifier: Modifier = Modifier, style: TextStyle = T.body, color: Color = C.text) = Hands { Row(modifier.clearAndSetSemantics { contentDescription = text }) {
     val n = text.length
     for (i in text.indices) key(n - i) {
         AnimatedContent(
@@ -156,7 +158,7 @@ fun Rolling(text: String, modifier: Modifier = Modifier, style: TextStyle = T.bo
             }, label = "",
         ) { Txt(it.toString(), style = style, color = color) }
     }
-}
+} }
 
 /** On / off. */
 @Composable
@@ -268,13 +270,16 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
     val x = remember { Animatable(-1f) }
     val w = remember { Animatable(0f) }
     val goal = at[selected]
+    val rtl = fromRight
     LaunchedEffect(goal) {
         if (goal == null) return@LaunchedEffect
         if (x.value < 0f) { x.snapTo(goal.first); w.snapTo(goal.second); return@LaunchedEffect }
         kotlinx.coroutines.coroutineScope {
             launch { x.animateTo(goal.first, M.move()) }
             launch { w.animateTo(goal.second, M.move()) }
-            launch { sc.animateScrollTo((goal.first + goal.second / 2 - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue), M.settle()) }
+            // the scroll counts from where the content starts
+            val mid = goal.first + goal.second / 2
+            launch { sc.animateScrollTo(((if (rtl) sc.maxValue + sc.viewportSize - mid else mid) - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue), M.settle()) }
         }
     }
     Row(
@@ -282,10 +287,12 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
         modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
             drawContent()
             val w = 28.dp.toPx()
-            val l = (sc.value / w).coerceIn(0f, 1f)
-            val r = ((sc.maxValue - sc.value) / w).coerceIn(0f, 1f)
+            val a = (sc.value / w).coerceIn(0f, 1f)
+            val z = ((sc.maxValue - sc.value) / w).coerceIn(0f, 1f)
+            val l = if (rtl) z else a
+            val r = if (rtl) a else z
             val mode = androidx.compose.ui.graphics.BlendMode.DstIn
-            if (l > 0f) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
+            if (l > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
             if (r > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - r)), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = mode)
         }.horizontalScroll(sc).padding(pad).drawBehind {
             if (x.value >= 0f) drawRoundRect(p.soft, Offset(x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
@@ -323,7 +330,7 @@ fun Chip(text: String, modifier: Modifier = Modifier, on: Boolean = false, icon:
     }
 }
 
-/** A setting or action row: icon, name, second line, something at the end. */
+/** A setting or action row: icon, name, second line, a button ([end], at the right in every language) or a sign at the end of the reading ([tail], [onward]). */
 @Composable
 fun Line(
     title: String, modifier: Modifier = Modifier, icon: Icon? = null, sub: String? = null, danger: Boolean = false, enabled: Boolean = true, pad: Dp = 20.dp, lines: Int = 1,
@@ -331,30 +338,32 @@ fun Line(
     /** a file name or a path */
     ltr: Boolean = false,
     /** a picture in the place of the icon */
-    lead: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null,
+    lead: (@Composable () -> Unit)? = null, onward: Boolean = false, tail: (@Composable RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val p = C
-    Row(
+    HandRow(
         (if (onClick != null) modifier.usable(enabled).tap(0.dp, .012f, enabled, onLong = onLong, onClick = onClick) else modifier)
             .fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = pad, vertical = 5.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+        14.dp, hand = end,
     ) {
         if (lead != null) lead() else if (icon != null) Glyph(icon, color = if (danger) p.danger else p.dim)
         Column(Modifier.weight(1f)) {
-            Txt(title, color = if (danger) p.danger else p.text, lines = lines, ltr = ltr, align = if (ltr) TextAlign.Left else TextAlign.Unspecified)
+            Txt(title, color = if (danger) p.danger else p.text, lines = lines, ltr = ltr)
             AnimatedVisibility(sub != null, enter = M.growIn, exit = M.growOut) { SwapText(sub ?: "", style = T.small, color = p.dim) }
         }
-        end?.invoke(this)
+        tail?.invoke(this)
+        if (onward) Onward()
     }
 }
 
 /** The head of a group inside a list. */
 @Composable
-fun Head(text: String, modifier: Modifier = Modifier, end: (@Composable RowScope.() -> Unit)? = null) = Row(
-    modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = S.margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+fun Head(text: String, modifier: Modifier = Modifier, onward: Boolean = false, tail: (@Composable RowScope.() -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null) = HandRow(
+    modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = S.margin), 8.dp, hand = end,
 ) {
     Txt(text, Modifier.weight(1f), T.strong, C.dim)
-    end?.invoke(this)
+    tail?.invoke(this)
+    if (onward) Onward()
 }
 
 /** Progress as a thin bar; [value] < 0 = running without a known end. */

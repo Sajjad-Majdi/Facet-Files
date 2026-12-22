@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.nameAlign
 import com.sm.ganjeh.design.pathText
 import androidx.compose.ui.text.style.TextAlign
 import android.content.ClipData
@@ -297,8 +298,8 @@ private fun InfoSheet(a: Acts, s: Song, onClose: () -> Unit) = Sheet(onClose) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Thumb(s.thumb(), Modifier.size(84.dp), 84.dp, S.shapeCard, Kind.AUDIO)
         Column(Modifier.weight(1f)) {
-            Txt(s.title, style = T.head, lines = 2, align = TextAlign.Left)
-            Txt(artistText(s), color = C.dim, lines = 2, align = TextAlign.Left)
+            Txt(s.title, style = T.head, lines = 2, align = nameAlign)
+            Txt(artistText(s), color = C.dim, lines = 2, align = nameAlign)
         }
     }
     val comma = tr("، ", ", ")
@@ -342,7 +343,7 @@ private fun Fact(name: String, value: String, path: Boolean = false) {
             Arrangement.spacedBy(16.dp),
         ) {
             Txt(name, Modifier.weight(.36f), T.body, C.dim)
-            Txt(if (path) pathText(value) else value, Modifier.weight(.64f), T.body, lines = 4, align = TextAlign.Left, ltr = path)
+            Txt(if (path) pathText(value) else value, Modifier.weight(.64f), T.body, lines = 4, align = nameAlign, ltr = path)
         }
     }
 }

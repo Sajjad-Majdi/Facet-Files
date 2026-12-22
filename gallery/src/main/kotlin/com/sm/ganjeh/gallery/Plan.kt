@@ -71,7 +71,7 @@ internal class Plan private constructor(
             )
             val months = coarser(5)
             val years = coarser(9)
-            val levels = Array(4) { WallLayout.build(aspect, when (it) { Level.MONTH -> months; Level.YEAR -> years; else -> days }, width, specs[it]) }
+            val levels = Array(4) { WallLayout.build(aspect, when (it) { Level.MONTH -> months; Level.YEAR -> years; else -> days }, width, specs[it], fa) }
             var was: IntArray? = null
             var now: IntArray? = null
             if (before != null && before.items !== items) {

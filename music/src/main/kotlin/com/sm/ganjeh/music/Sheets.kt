@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.Entry
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -141,7 +142,7 @@ fun SleepSheet(onClose: () -> Unit) = Sheet(onClose, tr("زمان خواب", "Sl
     LaunchedEffect(at) { while (at != null && at != 0L) { tick = System.currentTimeMillis(); delay(1000 - tick % 1000) } }
     var pick by remember { mutableFloatStateOf(30f) }
     val left = at?.takeIf { it > 0 }?.let { (it - tick).coerceAtLeast(0) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
+    Hands { Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
         if (at == 0L) SwapText(tr("پایان این آهنگ", "End of this song"), style = T.big, color = C.accent)
         else {
             // read from the right: the number stands before its word
@@ -149,11 +150,12 @@ fun SleepSheet(onClose: () -> Unit) = Sheet(onClose, tr("زمان خواب", "Sl
             Rolling(if (left != null) Fmt.time(left + 999) else Fmt.num(pick.roundToInt()), style = T.big, color = if (left != null) C.accent else C.text)
             AnimatedVisibility(left == null && !Fmt.fa) { Txt("min", Modifier.padding(start = 8.dp), T.body, C.dim) }
         }
-    }
+    } }
     Slide(pick, { pick = (it / 5).roundToInt() * 5f; if (at != null) Music.sleep(pick.toInt()) }, Modifier.padding(horizontal = 12.dp), 5f..120f, label = tr("دقیقه", "Minutes"))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+    // in step with the slider above
+    Hands { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         for (m in intArrayOf(10, 15, 20, 30, 45, 60, 90)) Chip(Fmt.num(m), on = pick.roundToInt() == m) { pick = m.toFloat(); if (at != null) Music.sleep(m) }
-    }
+    } }
     Buttons {
         Btn(tr("پایان آهنگ", "End of song"), { Music.sleep(if (at == 0L) null else 0) }, Modifier.weight(1f), if (at == 0L) Ic.check else Ic.music, BtnKind.SOFT)
         if (at != null) Btn(tr("لغو زمان خواب", "Cancel timer"), { Music.sleep(null) }, Modifier.weight(1f), Ic.close)
@@ -171,14 +173,14 @@ private fun speedText(v: Float): String {
 fun SpeedSheet(onClose: () -> Unit) = Sheet(onClose, tr("سرعت پخش", "Speed")) {
     val now by Music.now.collectAsStateWithLifecycle()
     val v = now?.speed ?: 1f
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
+    Hands { Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), Arrangement.Center, Alignment.CenterVertically) {
         Rolling(speedText(v), style = T.big, color = if (v == 1f) C.text else C.accent)
         Txt("×", Modifier.padding(start = 6.dp), T.head, C.dim)
-    }
+    } }
     Slide(v, { Music.setSpeed((it * 20).roundToInt() / 20f) }, Modifier.padding(horizontal = 12.dp), .5f..2f, 1f, tr("سرعت", "Speed"))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         for (s in floatArrayOf(.75f, 1f, 1.25f, 1.5f, 2f)) Chip(speedText(s), on = abs(v - s) < .01f) { Music.setSpeed(s) }
-    }
+    } }
 }
 
 private class Preset(val fa: String, val en: String, vararg val db: Float)
@@ -212,7 +214,8 @@ fun EqSheet(onClose: () -> Unit) {
             }
         },
     ) {
-        Curve(st)
+        // low tones at the left, high ones at the right
+        Hands { Curve(st) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
             for (x in presets) {
                 val l = x.db.toList()
@@ -227,7 +230,7 @@ fun EqSheet(onClose: () -> Unit) {
 }
 
 @Composable
-private fun Curve(st: EqState) {
+private fun Curve(st: EqState) = androidx.compose.foundation.layout.Column {
     val p = C
     val n = Eq.bands.size
     val on by animateFloatAsState(if (st.on) 1f else 0f, M.slowFade, label = "")

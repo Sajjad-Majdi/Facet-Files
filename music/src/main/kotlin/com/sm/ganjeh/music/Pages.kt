@@ -1,5 +1,7 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.nameAlign
 import com.sm.ganjeh.design.fileText
 import androidx.compose.ui.geometry.Offset
 import com.sm.ganjeh.design.placeName
@@ -184,10 +186,10 @@ fun AlbumPage(key: String, active: Boolean, acts: Acts, onBack: () -> Unit, open
                             val artist = artistsOf(album.artist).firstOrNull()?.let { SearchText.norm(it) }?.takeIf { lib?.byArtist?.containsKey(it) == true }
                             if (album.artist.isNotEmpty()) Txt(
                                 album.artist, if (artist != null) Modifier.tap(S.small) { open(Place.OfArtist(artist), null) }.padding(vertical = 4.dp) else Modifier, T.head, if (artist != null) C.accent else C.text, 3,
-                                TextAlign.Left,
+                                nameAlign,
                             )
                             if (album.year > 0) Txt(Fmt.digits(album.year.toString()), color = C.dim)
-                            Txt(sumText(album.songs), style = T.small, color = C.dim, lines = 2, align = TextAlign.Left)
+                            Txt(sumText(album.songs), style = T.small, color = C.dim, lines = 2, align = nameAlign)
                         }
                     }
                     PlayRow(album.songs, Modifier.arriving())
@@ -295,10 +297,10 @@ fun ListsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Place, Rect
             }
         }
         item("new") {
-            Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
+            Hands { Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
                 Btn(tr("وارد کردن فهرست", "Import"), onImport, Modifier.weight(1f), Ic.download, BtnKind.SOFT)
                 Btn(tr("فهرست تازه", "New playlist"), { acts.newList { open(Place.OfList(it), null) } }, Modifier.weight(1f), Ic.plus)
-            }
+            } }
         }
         items(lists, { it.id }, { 0 }) { l ->
             val songs = remember(l, lib) { l.paths.mapNotNull { lib?.byPath?.get(it) } }
@@ -380,7 +382,7 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
                 Column(m) {
                     Row(Modifier.padding(horizontal = S.margin, vertical = 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                         Mosaic(songs ?: emptyList(), 104.dp, Modifier.grown(), if (mine) Ic.queue else listIcon(id))
-                        Txt(sumText(songs ?: emptyList()), Modifier.arriving(), color = C.dim, lines = 2, align = TextAlign.Left)
+                        Txt(sumText(songs ?: emptyList()), Modifier.arriving(), color = C.dim, lines = 2, align = nameAlign)
                     }
                     PlayRow(songs ?: emptyList(), Modifier.arriving())
                 }

@@ -33,6 +33,8 @@ import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.ops.Op
 import com.sm.ganjeh.core.ops.OpState
 import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.Bar
 import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.BtnKind
@@ -100,14 +102,15 @@ fun TrayStrip(pane: Int) {
             }
         }
     }
-    Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }) {
+    Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }, hand = {
+        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
+        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
+    }) {
         Fan(last, 34)
         Row(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Rolling(Fmt.num(last.size), style = T.strong, color = C.accent)
             Txt(tr("در سینی", "on the tray"), style = T.body, color = C.dim)
         }
-        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
-        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
     }
     if (open) TraySheet { open = false }
 }
@@ -138,22 +141,21 @@ private fun TraySheet(onClose: () -> Unit) {
     val items by Tray.items.collectAsStateWithLifecycle()
     val go = LocalGo.current
     val folder = LocalShell.current.folder
-    Sheet(onClose, tr("سینی", "Tray"), scroll = false, actions = { Txt(Fmt.size(items.sumOf { if (it.isDir) 0 else it.size }), Modifier.padding(end = 10.dp), T.small, C.dim) }) {
+    Sheet(onClose, tr("سینی", "Tray"), scroll = false, tail = { Txt(Fmt.size(items.sumOf { if (it.isDir) 0 else it.size }), style = T.small, color = C.dim) }) {
         val close = LocalClose.current
         LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) close() }
         LazyColumn(Modifier.weight(1f, false).heightIn(min = 60.dp)) {
             items(items, { it.path }) { c ->
-                Row(Modifier.animateItem().fillMaxWidth().padding(start = 20.dp, end = 8.dp).height(56.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                HandRow(Modifier.animateItem().fillMaxWidth().padding(start = 20.dp, end = 8.dp).height(56.dp), 12.dp, hand = { IconBtn(Ic.close, tr("برداشتن از سینی", "Take off the tray"), size = 18.dp) { Tray.remove(c.path) } }) {
                     Thumb(c.thumb(), Modifier.size(42.dp), 42.dp, S.shapeSmall, c.kind)
                     Column(Modifier.weight(1f)) {
                         Txt(c.name, middle = true)
                         Txt(placeName(c.path.substringBeforeLast('/')), style = T.small, color = C.dim)
                     }
-                    IconBtn(Ic.close, tr("برداشتن از سینی", "Take off the tray"), size = 18.dp) { Tray.remove(c.path) }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
+        Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
             Btn(tr("خالی کردن", "Empty"), { emptyTray() }, kind = BtnKind.PLAIN, icon = Ic.close)
             Btn(tr("فشرده‌سازی", "Zip"), {
                 val l = Tray.items.value.map { it.path }
@@ -163,7 +165,7 @@ private fun TraySheet(onClose: () -> Unit) {
                 FileOps.zip(l, "$dir/$name.zip").tell { s -> Tray.clear(); s.results.firstOrNull()?.let { go.folder(dir, it) } }
             }, kind = BtnKind.PLAIN, icon = Ic.zip)
             Btn(tr("فرستادن", "Share"), { go.share(items.map { it.path }) }, kind = BtnKind.SOFT, icon = Ic.share)
-        }
+        } }
     }
 }
 
@@ -175,7 +177,7 @@ fun OpStrip() {
     var last by remember { mutableStateOf<Op?>(null) }
     LaunchedEffect(op) { if (op == null) shown = null else { if (shown == null) delay(600); shown = op; last = op } }
     var open by remember { mutableStateOf(false) }
-    Strip(shown != null, Modifier.tap(S.card, .015f) { open = true }) {
+    Strip(shown != null, Modifier.tap(S.card, .015f) { open = true }, hand = { IconBtn(Ic.close, tr("توقف", "Stop")) { last?.cancel() } }) {
         val o = last ?: return@Strip
         val st by o.state.collectAsStateWithLifecycle()
         val run = st as? OpState.Running
@@ -185,7 +187,6 @@ fun OpStrip() {
             Txt(run?.name ?: "", style = T.small, color = C.dim, middle = true)
         }
         if (run != null) Rolling(Fmt.percent((run.part * 100).toInt()), style = T.strong, color = C.accent)
-        IconBtn(Ic.close, tr("توقف", "Stop")) { o.cancel() }
     }
     if (open) OpsSheet { open = false }
 }

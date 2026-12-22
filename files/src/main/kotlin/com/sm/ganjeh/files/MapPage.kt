@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.HandRow
 import android.graphics.Paint
 import android.text.TextPaint
 import android.text.TextUtils
@@ -130,7 +131,8 @@ private fun kindOf(n: DiskNode, sums: LongArray = LongArray(Kind.entries.size)):
     return if (sums[i] == 0L) Kind.OTHER else Kind.entries[i]
 }
 
-private fun build(node: DiskNode, w: Float, h: Float, pens: Pens): Scene {
+/** [rtl] = the largest part stands at the right. */
+private fun build(node: DiskNode, w: Float, h: Float, pens: Pens, rtl: Boolean): Scene {
     val out = ArrayList<Block>(200)
     val gap = 1.5f * pens.dp
     fun lay(n: DiskNode, x: Float, y: Float, ww: Float, hh: Float, level: Int) {
@@ -149,7 +151,7 @@ private fun build(node: DiskNode, w: Float, h: Float, pens: Pens): Scene {
             val open = k != null && k.isDir && !trash && level == 0 && k.children.isNotEmpty() && bw > 54 * pens.dp && bh > pens.head + 34 * pens.dp && title != null
             val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) Fmt.size(k?.size ?: n.restSize).takeIf { pens.sub.measureText(it) <= bw - 12 * pens.dp } else null
             val path = if (k == null) n.path + "/\u0000" else k.path
-            out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, if (k == null) Kind.OTHER else kindOf(k), level, l, t, rr, b, title, sub)
+            out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, if (k == null) Kind.OTHER else kindOf(k), level, if (rtl) w - rr else l, t, if (rtl) w - l else rr, b, title, sub)
             if (open) lay(k, l + 2 * pens.dp, t + pens.head, bw - 4 * pens.dp, bh - pens.head - 2 * pens.dp, 1)
         }
     }
@@ -225,10 +227,12 @@ private class Stage {
             if (label > 0f && b.title != null) drawIntoCanvas {
                 val y = t + 2 * pens.dp - pens.title.fontMetrics.ascent
                 pens.title.color = text; pens.title.alpha = (255 * label * a).toInt()
-                it.nativeCanvas.drawText(b.title, l + 6 * pens.dp, y, pens.title)
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                fun x(s: String, q: TextPaint) = if (rtl) r - 6 * pens.dp - q.measureText(s) else l + 6 * pens.dp
+                it.nativeCanvas.drawText(b.title, x(b.title, pens.title), y, pens.title)
                 if (b.sub != null) {
                     pens.sub.color = dim; pens.sub.alpha = (255 * label * a).toInt()
-                    it.nativeCanvas.drawText(b.sub, l + 6 * pens.dp, y + pens.title.fontMetrics.descent - pens.sub.fontMetrics.ascent, pens.sub)
+                    it.nativeCanvas.drawText(b.sub, x(b.sub, pens.sub), y + pens.title.fontMetrics.descent - pens.sub.fontMetrics.ascent, pens.sub)
                 }
             }
         }
@@ -339,7 +343,7 @@ private fun Treemap(node: DiskNode?, root: String, pad: PaddingValues, sel: Sele
     LaunchedEffect(node, area, pens, fa) {
         val n = node ?: return@LaunchedEffect
         if (area.width == 0) return@LaunchedEffect
-        stage.show(withContext(Dispatchers.Default) { build(n, area.width.toFloat(), area.height.toFloat(), pens) })
+        stage.show(withContext(Dispatchers.Default) { build(n, area.width.toFloat(), area.height.toFloat(), pens, fa) })
     }
     val buzz = LocalHapticFeedback.current
     val dive by rememberUpdatedState(onDive)
@@ -347,13 +351,14 @@ private fun Treemap(node: DiskNode?, root: String, pad: PaddingValues, sel: Sele
     val home by rememberUpdatedState(node)
     fun real(b: Block) = !b.path.endsWith("\u0000")
     Column(Modifier.fillMaxSize().padding(pad).padding(horizontal = 10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        HandRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), 8.dp, hand = {
+            AnimatedVisibility(node != null && node.complete && node.path != root, enter = M.popIn, exit = M.popOut) {
+                Btn(tr("باز کردن پوشه", "Open folder"), { home?.let { desk.show(it.path) } }, kind = BtnKind.SOFT, icon = Ic.folder)
+            }
+        }) {
             Column(Modifier.weight(1f)) {
                 SwapText(node?.let { Fmt.size(it.size) } ?: " ", style = T.head)
                 SwapText(node?.let { Fmt.count(it.files, "فایل", "file", "files") } ?: " ", style = T.small, color = p.dim)
-            }
-            AnimatedVisibility(node != null && node.complete && node.path != root, enter = M.popIn, exit = M.popOut) {
-                Btn(tr("باز کردن پوشه", "Open folder"), { home?.let { desk.show(it.path) } }, kind = BtnKind.SOFT, icon = Ic.folder)
             }
         }
         AnimatedVisibility(node == null || !node.complete, enter = M.growIn, exit = M.growOut) { Bar(-1f, Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
@@ -410,12 +415,14 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
                 1 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.check, tr("فایل تکراری نیست", "No duplicate files")) }
                 else -> LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, extra.toList()), state, pad) {
                     item("head") {
-                        Row(Modifier.animateItem().fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                        HandRow(
+                            Modifier.animateItem().fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 4.dp), 8.dp,
+                            hand = { Btn(tr("انتخاب اضافه‌ها", "Select copies"), { sel.setAll(extra) }, kind = BtnKind.SOFT) },
+                        ) {
                             Column(Modifier.weight(1f)) {
                                 SwapText(Fmt.size(gain), style = T.head)
                                 Txt(tr("با حذف نسخه‌های اضافه آزاد می‌شود", "can be freed by removing the copies"), style = T.small, color = p.dim)
                             }
-                            Btn(tr("انتخاب اضافه‌ها", "Select copies"), { sel.setAll(extra) }, kind = BtnKind.SOFT)
                         }
                         AnimatedVisibility(c?.done != true, enter = M.growIn, exit = M.growOut) { Bar(c?.progress ?: -1f, Modifier.padding(horizontal = 18.dp, vertical = 4.dp)) }
                     }

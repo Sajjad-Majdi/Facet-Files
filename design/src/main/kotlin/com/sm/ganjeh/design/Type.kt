@@ -101,8 +101,11 @@ fun Txt(
     ltr: Boolean = middle,
 ) = BasicText(
     text, modifier,
-    // one line starts at its icon in both languages; longer Persian text is right aligned
-    style.merge(color = color, textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content, textAlign = if (align == TextAlign.Unspecified && lines == 1) TextAlign.Left else align),
+    // names of every script start where the content starts
+    style.merge(
+        color = color, textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content,
+        textAlign = if (align != TextAlign.Unspecified) align else if (fromRight) TextAlign.Right else if (lines == 1) TextAlign.Left else align,
+    ),
     overflow = if (middle && lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, maxLines = lines,
 )
 

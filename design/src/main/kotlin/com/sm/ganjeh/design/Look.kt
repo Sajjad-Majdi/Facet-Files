@@ -55,7 +55,7 @@ fun Sides(color: Color) {
     DisposableEffect(me) { onDispose { sides.removeAll { it.first === me } } }
 }
 
-/** Root of every window: layout never mirrored, colours of [pane], right icon colour in the system bars. */
+/** Root of every window: content runs in the direction of the language (see [Reads] and [Hands]), colours of [pane], right icon colour in the system bars. */
 @Composable
 fun Look(pane: Int, content: @Composable () -> Unit) {
     val dark = isDark()
@@ -69,7 +69,7 @@ fun Look(pane: Int, content: @Composable () -> Unit) {
         val v = (view.context as? Activity)?.findViewById<View>(android.R.id.content) ?: return@LaunchedEffect
         snapshotFlow { side.value }.collect { v.setBackgroundColor(it.toArgb()) }
     }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Tint(panePalette(pane, dark), content) }
+    Reads { Tint(panePalette(pane, dark), content) }
 }
 
 /**

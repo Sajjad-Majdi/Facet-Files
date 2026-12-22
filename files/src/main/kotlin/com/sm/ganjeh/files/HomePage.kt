@@ -1,5 +1,7 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.fromRight
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -150,7 +152,7 @@ fun HomePage() {
                 Line(
                     tr("سطل زباله", "Trash"), Modifier.animateItem().padding(top = 6.dp), Ic.trash, pad = 8.dp,
                     sub = if (t == null) null else if (t.first == 0) tr("خالی", "Empty") else parts(Fmt.count(t.first, "مورد", "item", "items"), Fmt.size(t.second)),
-                    end = { Glyph(Ic.chevronRight, size = 18.dp, color = C.faint) },
+                    onward = true,
                 ) { desk.stack.push(Place.Trash) }
             }
         }
@@ -204,16 +206,15 @@ private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
     val desk = LocalDesk.current
     val p = C
     Column(modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 2.dp).drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(S.card.toPx())) }) {
-        Row(
+        HandRow(
             Modifier.fillMaxWidth().tap(S.card, .015f) { desk.stack.push(Place.Folder(v.path)) }.heightIn(min = 60.dp).padding(start = 14.dp, end = 6.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            12.dp, hand = { IconBtn(Ic.pie, tr("نقشه حافظه", "Storage map")) { desk.stack.push(Place.Map(v.path)) } },
         ) {
             Glyph(when (v.kind) { VolumeKind.Internal -> Ic.phone; VolumeKind.Sd -> Ic.memoryStick; VolumeKind.Usb -> Ic.usb }, color = p.accent)
             Column(Modifier.weight(1f)) {
                 Txt(v.title(), style = T.strong)
                 SwapText(tr("${Fmt.size(v.free)} آزاد از ${Fmt.size(v.total)}", "${Fmt.size(v.free)} free of ${Fmt.size(v.total)}"), style = T.small, color = p.dim)
             }
-            IconBtn(Ic.pie, tr("نقشه حافظه", "Storage map")) { desk.stack.push(Place.Map(v.path)) }
         }
         Band(v, types, Modifier.padding(horizontal = 14.dp)) { g -> desk.stack.push(if (g == null) Place.Map(v.path) else Place.Type(v.path, g)) }
         // two columns; the parts and the rest of the system add up to the used space
@@ -257,13 +258,16 @@ private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Grou
         t.animateTo(1f, M.settle())
     }
     val part by rememberUpdatedState(onPart)
+    // the first part lies where the reading begins
+    val rtl = fromRight
     val name = tr("نقشه حافظه", "Storage map")
     Spacer(
-        modifier.fillMaxWidth().height(26.dp).semantics { contentDescription = name }.pointerInput(Unit) {
+        modifier.fillMaxWidth().height(26.dp).semantics { contentDescription = name }.pointerInput(rtl) {
             detectTapGestures { o ->
+                val at = if (rtl) size.width - o.x else o.x
                 var x = 0f
                 var hit: Group? = null
-                for (i in 0 until n) { val w = from[1][i] * size.width; if (o.x >= x && o.x < x + w && w >= 18.dp.toPx()) hit = Group.entries[i]; x += w }
+                for (i in 0 until n) { val w = from[1][i] * size.width; if (at >= x && at < x + w && w >= 18.dp.toPx()) hit = Group.entries[i]; x += w }
                 part(hit)
             }
         }.drawWithCache {
@@ -276,7 +280,7 @@ private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Grou
                     val k = t.value
                     for (i in 0..n) {
                         val w = (from[0][i] + (from[1][i] - from[0][i]) * k) * size.width
-                        if (w > gap) drawRect(if (i < n) p.of(Group.entries[i].kind) else p.faint, Offset(x, 0f), Size(w - gap, size.height), alpha = if (i < n) 1f else .7f)
+                        if (w > gap) drawRect(if (i < n) p.of(Group.entries[i].kind) else p.faint, Offset(if (rtl) size.width - x - w + gap else x, 0f), Size(w - gap, size.height), alpha = if (i < n) 1f else .7f)
                         x += w
                     }
                 }

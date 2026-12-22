@@ -84,11 +84,11 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
         }
         if (many) AnimatedVisibility(sel.active, Modifier.align(Alignment.BottomCenter), enter = M.growIn, exit = M.growOut) {
             Glass(Modifier.navigationBarsPadding().padding(8.dp).widthIn(max = 420.dp).fillMaxWidth()) {
-                Row(Modifier.height(60.dp).padding(horizontal = 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                com.sm.ganjeh.design.Hands { Row(Modifier.height(60.dp).padding(horizontal = 7.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     IconBtn(Ic.close, tr("لغو انتخاب", "Cancel selection")) { sel.clear() }
                     Box(Modifier.weight(1f)) { Rolling(Fmt.num(sel.count), style = T.head, color = C.accent) }
                     buttons { (l?.all.orEmpty() + l?.hidden.orEmpty().flatMap { it.pics }).filter { it.id in sel } }
-                }
+                } }
             }
         }
     }

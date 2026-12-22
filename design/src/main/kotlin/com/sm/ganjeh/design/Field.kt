@@ -1,5 +1,6 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
@@ -87,21 +89,35 @@ fun Field(
     var open by remember { mutableStateOf(false) }
 
     val deco: @Composable (@Composable () -> Unit) -> Unit = { inner ->
-        Row(
+        // the caret and the text start at the right in Persian, the buttons keep their place there
+        val tail = secret && has || has && enabled && (focused || lines == 1) || end != null
+        val edge by androidx.compose.animation.core.animateDpAsState(if (tail) 0.dp else 10.dp, androidx.compose.animation.core.tween(180), label = "")
+        HandRow(
             Modifier.drawBehind {
                 val r = CornerRadius(S.small.toPx() * 1.3f)
                 drawRoundRect(p.card, cornerRadius = r)
                 val w = (1f + ring).dp.toPx()
                 drawRoundRect(ringColor, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), r, Stroke(w))
             }.heightIn(min = 54.dp).padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = if (lines == 1) Alignment.CenterVertically else Alignment.Top,
+            align = if (lines == 1) Alignment.CenterVertically else Alignment.Top,
+            hand = {
+                AnimatedVisibility(secret && has, enter = M.popIn, exit = M.popOut) {
+                    IconBtn(if (open) Ic.eyeOff else Ic.eye, if (open) tr("پنهان کردن", "Hide") else tr("نمایش", "Show"), size = 19.dp) { open = !open }
+                }
+                AnimatedVisibility(has && enabled && (focused || lines == 1), enter = M.popIn, exit = M.popOut) {
+                    IconBtn(Ic.close, tr("پاک کردن", "Clear"), size = 18.dp) { state.clearText(); runCatching { req.requestFocus() } }
+                }
+                end?.invoke(this)
+            },
         ) {
+            val rtl = fromRight
+            if (rtl) Spacer(Modifier.width(edge))
             if (icon != null) Glyph(icon, Modifier.padding(end = 10.dp, top = if (lines == 1) 0.dp else 16.dp), 20.dp, labelColor)
             Box(Modifier.weight(1f).padding(vertical = 7.dp), if (lines == 1) Alignment.CenterStart else Alignment.TopStart) {
                 Txt(
                     label,
                     Modifier.graphicsLayer {
-                        transformOrigin = TransformOrigin(0f, .5f)
+                        transformOrigin = TransformOrigin(if (rtl) 1f else 0f, .5f)
                         scaleX = 1f - .24f * up; scaleY = scaleX
                         translationY = if (lines == 1) -12.dp.toPx() * up else 8.dp.toPx() * (1 - up) - 3.dp.toPx() * up
                     },
@@ -109,17 +125,10 @@ fun Field(
                 )
                 Box(Modifier.fillMaxWidth().padding(top = 16.dp)) { inner() }
             }
-            AnimatedVisibility(secret && has, enter = M.popIn, exit = M.popOut) {
-                IconBtn(if (open) Ic.eyeOff else Ic.eye, if (open) tr("پنهان کردن", "Hide") else tr("نمایش", "Show"), size = 19.dp) { open = !open }
-            }
-            AnimatedVisibility(has && enabled && (focused || lines == 1), enter = M.popIn, exit = M.popOut) {
-                IconBtn(Ic.close, tr("پاک کردن", "Clear"), size = 18.dp) { state.clearText(); runCatching { req.requestFocus() } }
-            }
-            end?.invoke(this)
         }
     }
     val m = Modifier.fillMaxWidth().focusRequester(req).semantics { contentDescription = label; if (error != null) error(error) }
-    val style = T.body.merge(color = p.text)
+    val style = T.body.merge(color = p.text, textAlign = if (fromRight) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Unspecified)
     val cut = if (max < Int.MAX_VALUE) InputTransformation.maxLength(max) else null
     val keys = KeyboardOptions(keyboardType = type, imeAction = if (lines == 1) imeAction else ImeAction.Default)
     val run = action?.let { f -> KeyboardActionHandler { _ -> f() } }

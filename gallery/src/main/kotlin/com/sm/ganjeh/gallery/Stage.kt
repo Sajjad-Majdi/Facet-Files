@@ -163,6 +163,9 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     var tick by mutableIntStateOf(0)
+
+    /** 1 = the next picture comes from the right, -1 = from the left */
+    var way by mutableIntStateOf(1)
     var w = 0
     var h = 0
 
@@ -426,7 +429,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         for (d in -1..1) {
             if (d != 0 && (scrubbing || g < 1f || shift == 0f || sign(shift) != sign(d.toFloat()))) continue
             val l = list.getOrNull(index + d)?.let(leaves::get) ?: continue
-            var cx = w / 2f + (d - shift) * (w + gap)
+            var cx = w / 2f + (d - shift) * (w + gap) * way
             var cy = h / 2f
             var pw = l.w * l.fit
             var ph = l.h * l.fit
@@ -490,7 +493,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         val speed = VelocityTracker()
         speed.addPosition(first.uptimeMillis, first.position)
         val from = index
-        var way = Offset.Zero
+        var gone = Offset.Zero
         // 0 = undecided, 1 = pages, 2 = move the zoomed picture, 3 = drag down, 4 = drag up, 5 = two fingers
         var mode = 0
         val whole = zoom <= 1.01f
@@ -518,17 +521,18 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
             val d = c.positionChange()
             if (d == Offset.Zero) continue
             speed.addPosition(c.uptimeMillis, c.position)
-            way += d
-            if (mode == 0 && way.getDistance() > slop) {
-                val side = abs(way.x) > abs(way.y)
-                val edge = zoom > 1.01f && side && abs(ox) >= limitX() - 1 && sign(way.x) == sign(ox).let { if (limitX() == 0f) sign(way.x) else it }
-                mode = if (whole) if (side) 1 else if (way.y > 0) 3 else 4 else if (edge) 1 else 2
+            gone += d
+            if (mode == 0 && gone.getDistance() > slop) {
+                val side = abs(gone.x) > abs(gone.y)
+                val edge = zoom > 1.01f && side && abs(ox) >= limitX() - 1 && sign(gone.x) == sign(ox).let { if (limitX() == 0f) sign(gone.x) else it }
+                mode = if (whole) if (side) 1 else if (gone.y > 0) 3 else 4 else if (edge) 1 else 2
                 if (mode == 3) { hide(); bars = true }
             }
             when (mode) {
                 1 -> {
-                    val end = page <= 0f && d.x > 0 || page >= list.lastIndex && d.x < 0
-                    page -= d.x / (w + gap) * if (end) .3f else 1f
+                    val x = d.x * way
+                    val end = page <= 0f && x > 0 || page >= list.lastIndex && x < 0
+                    page -= x / (w + gap) * if (end) .3f else 1f
                     page = page.coerceIn(from - .98f, from + .98f)
                 }
 
@@ -541,7 +545,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         val v = speed.calculateVelocity()
         when (mode) {
             0 -> if (still) tapped(first.position) else rest(Velocity.Zero)
-            1 -> turn(from, v.x, gap)
+            1 -> turn(from, v.x * way, gap)
             2 -> rest(v)
             3 -> if (v.y > 900 || dropY > 110.dp.toPx() && v.y > -300) close(v.y) else rest(Velocity.Zero)
             4 -> { if (v.y < -500 || dropY < -26.dp.toPx()) onDetails(); rest(Velocity.Zero) }

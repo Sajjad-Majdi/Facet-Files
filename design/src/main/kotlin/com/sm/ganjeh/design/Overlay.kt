@@ -92,7 +92,7 @@ fun OverlayHost(content: @Composable () -> Unit) {
     }
 }
 
-/** Draws [content] above everything of this window (dock too), with the colours of the caller. */
+/** Draws [content] above everything of this window (dock too), with the colours of the caller; content runs in the direction of the language again, also when a button opened it. */
 @Composable
 fun Over(content: @Composable () -> Unit) {
     val host = LocalOverlays.current
@@ -100,7 +100,7 @@ fun Over(content: @Composable () -> Unit) {
     val now by rememberUpdatedState(content)
     val here by rememberUpdatedState(locals)
     DisposableEffect(host) {
-        val i = Overlays.Item { CompositionLocalProvider(here) { now() } }
+        val i = Overlays.Item { CompositionLocalProvider(here) { Reads { now() } } }
         host.items.add(i)
         onDispose { host.items.remove(i) }
     }
@@ -114,7 +114,7 @@ val LocalClose = compositionLocalOf<() -> Unit> { {} }
  * [onClose] is called when it has left. The content scrolls by itself unless [scroll] is false (then give lists a weight).
  */
 @Composable
-fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, actions: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Over {
+fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, actions: (@Composable () -> Unit)? = null, /** a word at the end of the title line */ tail: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) = Over {
     val y = remember { Animatable(1f) }
     var h by remember { mutableFloatStateOf(1f) }
     val scope = rememberCoroutineScope()
@@ -181,9 +181,9 @@ fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, ac
                         drawRoundRect(p.line, cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height))
                     },
                 )
-                if (title != null) Row(Modifier.padding(start = 20.dp, end = 10.dp).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(title, Modifier.weight(1f), T.head, lines = 2, align = TextAlign.Left)
-                    actions?.invoke()
+                if (title != null) HandRow(Modifier.padding(start = 20.dp, end = if (actions != null) 10.dp else 20.dp).heightIn(min = 40.dp), hand = actions?.let { a -> { a() } }) {
+                    Txt(title, Modifier.weight(1f), T.head, lines = 2, align = if (fromRight) TextAlign.Right else TextAlign.Left)
+                    tail?.invoke()
                 }
                 Column(
                     (if (scroll) Modifier.weight(1f, false).verticalScroll(rememberScrollState()) else Modifier.weight(1f, false)).padding(bottom = 12.dp),
@@ -208,7 +208,7 @@ fun Ask(title: String, action: String, onClose: () -> Unit, danger: Boolean = tr
 /** The button row at the end of a sheet: the main one goes last (right). */
 @Composable
 fun Buttons(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), content = content)
+    Hands { Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), content = content) }
 
 /** One entry of a menu. */
 class Entry(val text: String, val icon: Icon? = null, val checked: Boolean = false, val danger: Boolean = false, val onClick: () -> Unit)

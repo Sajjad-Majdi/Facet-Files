@@ -1,5 +1,8 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Reads
 import android.graphics.Bitmap
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.ImageDecoder
@@ -258,12 +261,12 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     ) {
         val w = work
         val head: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Hands { Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Ic.close, tr("بستن", "Close")) { quit() }
                 Spacer(Modifier.weight(1f))
                 IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
                 IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
-            }
+            } }
         }
         val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) } }
         val tools: @Composable (Modifier) -> Unit = { m ->
@@ -272,18 +275,19 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
             }
         }
         val foot: @Composable () -> Unit = {
-            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
+            HandRow(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), hand = {
                 Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
+            }) {
+                Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
             }
         }
         // a lying phone: the photo gets the height, the tools stand beside it
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
             val side = minOf(maxWidth * .48f, 380.dp)
-            if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
+            if (maxWidth > maxHeight) Hands { Row(Modifier.fillMaxSize()) {
                 photo(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(side).fillMaxHeight()) { head(); tools(Modifier.fillMaxWidth().weight(1f)); foot() }
-            } else Column(Modifier.fillMaxSize()) {
+                Column(Modifier.width(side).fillMaxHeight()) { Reads { head(); tools(Modifier.fillMaxWidth().weight(1f)); foot() } }
+            } } else Column(Modifier.fillMaxSize()) {
                 head()
                 photo(Modifier.weight(1f).fillMaxWidth())
                 tools(Modifier.fillMaxWidth().height(148.dp))
@@ -529,11 +533,11 @@ private fun CutTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceE
             Chip(Fmt.digits(if (turned) "$b:$a" else "$a:$b"), on = (same(e.ratio, q) || turned) && !same(e.ratio, own)) { ratio(if (same(w.now.ratio, q)) 1 / q else q) }
         }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Ic.flipV, tr("قرینه", "Mirror")) { w.flip() }
         Dial(e.angle, Modifier.weight(1f), w::begin, { w.live(w.now.copy(angle = it)) }, w::end)
         IconBtn(Ic.rotateCw, tr("چرخش", "Turn")) { w.turn() }
-    }
+    } }
 }
 
 private val SHAPES = listOf(1 to 1, 4 to 5, 3 to 4, 2 to 3, 9 to 16)
@@ -620,10 +624,10 @@ private fun LightTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
         }
     }
     val k = KNOBS[at]
-    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Hands { Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         Slide(k.get(w.now), { w.begin(); w.live(k.put(w.now, it)) }, Modifier.weight(1f), k.from..1f, 0f, tr(k.fa, k.en), onDone = w::end)
         Box(Modifier.width(44.dp), Alignment.CenterEnd) { Rolling(Fmt.num((k.get(w.now) * 100).roundToInt()), style = T.strong, color = p.dim) }
-    }
+    } }
 }
 
 /** The looks, each shown on this very photo. */

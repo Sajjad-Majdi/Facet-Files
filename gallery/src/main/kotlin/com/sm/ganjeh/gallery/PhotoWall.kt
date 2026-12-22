@@ -122,7 +122,7 @@ fun PhotoWall(
     Layout(
         {
             Box(Modifier.fillMaxWidth()) { head?.invoke() }
-            Box(Modifier.fillMaxSize()) { Scrub(state, pad) }
+            Box(Modifier.fillMaxSize()) { com.sm.ganjeh.design.Hands { Scrub(state, pad) } }
             Spoken(state, sel) { open(it, state.rectOf(it)) }
         },
         modifier.fillMaxSize().clipToBounds()

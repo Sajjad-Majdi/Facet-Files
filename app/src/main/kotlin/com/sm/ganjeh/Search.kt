@@ -60,6 +60,8 @@ import com.sm.ganjeh.core.Song
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.text.SearchText
 import com.sm.ganjeh.core.thumb
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.fromRight
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Chip
 import com.sm.ganjeh.design.Empty
@@ -220,18 +222,20 @@ private fun androidx.compose.foundation.lazy.LazyListScope.files(pane: Int, titl
 }
 
 @Composable
-private fun Group(pane: Int, title: String, n: Int, m: Modifier) = Head(title, m.padding(top = 6.dp)) { Txt(Fmt.num(n), style = T.strong, color = C.tone(Pane.hues[pane])) }
+private fun Group(pane: Int, title: String, n: Int, m: Modifier) = Head(title, m.padding(top = 6.dp), tail = { Txt(Fmt.num(n), style = T.strong, color = C.tone(Pane.hues[pane])) })
 
 @Composable
 private fun Hit(q: String, name: String, sub: String, m: Modifier, picture: @Composable (Modifier) -> Unit, onFolder: (() -> Unit)?, onClick: () -> Unit) {
     val p = C
-    Row(m.tap(0.dp, .012f, onClick = onClick).fillMaxWidth().padding(start = 16.dp, end = 4.dp).height(58.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    HandRow(
+        m.tap(0.dp, .012f, onClick = onClick).fillMaxWidth().padding(start = 16.dp, end = if (onFolder != null) 4.dp else 16.dp).height(58.dp), 12.dp,
+        hand = onFolder?.let { f -> { IconBtn(Ic.folder, tr("نمایش در پوشه", "Show in folder"), size = 19.dp, color = p.faint, onClick = f) } },
+    ) {
         picture(Modifier.size(44.dp))
         Column(Modifier.weight(1f)) {
             Marked(name, q, T.body, p.text, p.accent)
             if (sub.isNotEmpty()) Txt(sub, style = T.small, color = p.dim)
         }
-        if (onFolder != null) IconBtn(Ic.folder, tr("نمایش در پوشه", "Show in folder"), size = 19.dp, color = p.faint, onClick = onFolder)
     }
 }
 
@@ -245,5 +249,5 @@ private fun Marked(text: String, q: String, style: TextStyle, color: Color, mark
             if (r != null) for (i in r.indices step 2) addStyle(SpanStyle(mark, fontWeight = FontWeight(600)), r[i], r[i + 1])
         }
     }
-    BasicText(s, style = style.merge(color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    BasicText(s, Modifier.fillMaxWidth(), style = style.merge(color = color, textAlign = if (fromRight) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Unspecified), maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

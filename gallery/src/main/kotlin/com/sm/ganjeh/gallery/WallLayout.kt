@@ -26,6 +26,8 @@ internal class WallLayout private constructor(
     /** first row of every group, and the number of rows at the end */
     val groupRow: IntArray,
     val height: Int,
+    /** the first cell of a row lies at the right */
+    private val rtl: Boolean,
 ) {
     val rowCount get() = rows.size - 1
     val groupCount get() = groups.size - 1
@@ -66,7 +68,7 @@ internal class WallLayout private constructor(
         if (count == 0) return -1
         var r = rowAt(y.coerceAtLeast(0))
         if (y > top[r] + high[r] && r + 1 < rowCount && top[r + 1] - y < y - top[r] - high[r]) r++
-        for (i in rows[r] until rows[r + 1]) if (px < x(i) + w(i)) return i
+        for (i in rows[r] until rows[r + 1]) if (if (rtl) px >= x(i) else px < x(i) + w(i)) return i
         return rows[r + 1] - 1
     }
 
@@ -91,7 +93,7 @@ internal class WallLayout private constructor(
         /** Rows are stretched to the full width up to this many times [LevelSpec.target]; a poorer last row stays as it is. */
         private const val STRETCH = 1.45f
 
-        fun build(aspect: FloatArray, groups: IntArray, width: Int, s: LevelSpec): WallLayout {
+        fun build(aspect: FloatArray, groups: IntArray, width: Int, s: LevelSpec, rtl: Boolean = false): WallLayout {
             val n = aspect.size
             val left = ShortArray(n)
             val wide = ShortArray(n)
@@ -161,9 +163,10 @@ internal class WallLayout private constructor(
                 }
             }
             groupRow[g] = r
+            if (rtl) for (i in 0 until n) left[i] = (width - left[i] - wide[i]).toShort()
             rows = rows.copyOf(r + 1)
             rows[r] = n
-            return WallLayout(n, s, groups, rows, top.copyOf(r), high.copyOf(r), left, wide, groupRow, y)
+            return WallLayout(n, s, groups, rows, top.copyOf(r), high.copyOf(r), left, wide, groupRow, y, rtl)
         }
     }
 }

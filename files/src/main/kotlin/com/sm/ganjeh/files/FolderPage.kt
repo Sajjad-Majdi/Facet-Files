@@ -1,5 +1,7 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Onward
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -246,14 +248,16 @@ fun FolderPage(path: String, mark: String?) {
         },
         under = if (above.isEmpty() && st.pics + st.films + st.songs == 0 && !fixed) null else {
             {
-                Row(Modifier.fillMaxWidth().padding(end = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                val flips = st.pics + st.films + st.songs > 0
+                HandRow(Modifier.fillMaxWidth().padding(end = if (flips || !com.sm.ganjeh.design.Lang.fa) 12.dp else 0.dp), 6.dp, hand = {
+                    Flip(Pane.GALLERY, st.pics) { go.album(path) }
+                    Flip(Pane.MUSIC, st.songs) { go.songs(path) }
+                    Flip(Pane.VIDEO, st.films) { go.films(path) }
+                }) {
                     Crumbs(above, Modifier.weight(1f)) { desk.up(it) }
                     if (fixed) Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         Glyph(Ic.lock, size = 14.dp); Txt(tr("فقط خواندنی", "Read-only"), style = T.small, color = C.dim)
                     }
-                    Flip(Pane.GALLERY, st.pics) { go.album(path) }
-                    Flip(Pane.MUSIC, st.songs) { go.songs(path) }
-                    Flip(Pane.VIDEO, st.films) { go.films(path) }
                 }
             }
         },
@@ -326,7 +330,7 @@ fun Crumbs(list: List<Crumb>, modifier: Modifier = Modifier, start: Dp = 14.dp, 
     Row(modifier.horizontalScroll(sc).padding(start = start), verticalAlignment = Alignment.CenterVertically) {
         for (c in list) {
             Box(Modifier.tap(S.small, .05f) { onOpen(c.path) }.height(38.dp).padding(horizontal = 6.dp), Alignment.Center) { Txt(c.name, style = T.small, color = C.dim) }
-            Glyph(Ic.chevronRight, size = 14.dp, color = C.faint)
+            Onward(size = 14.dp)
         }
     }
 }

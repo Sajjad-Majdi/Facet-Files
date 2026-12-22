@@ -143,7 +143,7 @@ internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, onDone: () -> 
             items(places, { it.key }) { a ->
                 Line(
                     a.name, Modifier.animateItem(), sub = Fmt.count(a.pics.size, "مورد", "item", "items"),
-                    lead = { Thumb(a.covers.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE) }, end = { Check(to == a.key) },
+                    lead = { Thumb(a.covers.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE) }, tail = { Check(to == a.key) },
                 ) { to = if (to == a.key) null else a.key }
             }
         }

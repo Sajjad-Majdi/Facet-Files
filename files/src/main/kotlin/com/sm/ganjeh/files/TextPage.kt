@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.Hands
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
@@ -462,7 +463,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
                         IconBtn(Ic.chevronDown, tr("بعدی", "Next"), enabled = n > 0) { jump(cur + 1) }
                     },
                 ) else Glass {
-                    Row(Modifier.height(56.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+                    Hands { Row(Modifier.height(56.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
                         IconBtn(Ic.search, tr("پیدا کردن در متن", "Find in the text")) { finding = true }
                         AnimatedVisibility(editing && !f.isCut && !fixed, enter = M.popIn, exit = M.popOut) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -477,7 +478,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
                             }
                         }
                         AnimatedVisibility(!editing && !f.isCut && !fixed, enter = M.popIn, exit = M.popOut) { Btn(tr("ویرایش", "Edit"), ::write, icon = Ic.edit) }
-                    }
+                    } }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
@@ -156,10 +157,10 @@ private fun NameSheet(title: String, dir: String, start: String, isDir: Boolean,
         }
         Column {
             Field(state, tr("نام", "Name"), icon = icon, error = wrong?.let { say(it) }, action = go, focus = true)
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
+            Hands { Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
                 Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)
                 Btn(action, go, Modifier.weight(1f), enabled = ok)
-            }
+            } }
         }
     }
 }
@@ -240,7 +241,7 @@ fun WaySheet(way: Way, onWay: (Way) -> Unit, onClose: () -> Unit) = Sheet(onClos
         }
         Line(
             name, icon = when (b) { By.NAME -> Ic.type; By.DATE -> Ic.calendar; By.SIZE -> Ic.storage; By.TYPE -> Ic.tag }, sub = if (on) sub else null,
-            end = { AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { SwapIcon(if (way.down) Ic.arrowDown else Ic.arrowUp, color = C.accent) } },
+            tail = { AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { SwapIcon(if (way.down) Ic.arrowDown else Ic.arrowUp, color = C.accent) } },
         ) { onWay(if (on) way.copy(down = !way.down) else way.copy(by = b, down = b == By.DATE || b == By.SIZE)) }
     }
     Buttons {
@@ -344,7 +345,7 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
             if (kind == Kind.FOLDER) FolderArt(rememberPeek(one, e?.modified ?: 0), Modifier.size(64.dp), 64.dp)
             else Thumb(e?.let { Kinds.thumb(one, it.modified) }, Modifier.size(64.dp), 64.dp, S.shapeSmall, kind)
             Column(Modifier.weight(1f)) {
-                Txt(nameOf(one), style = T.head, lines = 3, ltr = true, align = androidx.compose.ui.text.style.TextAlign.Left)
+                Txt(nameOf(one), style = T.head, lines = 3, ltr = true)
                 val ext = Kinds.ext(nameOf(one))
                 Txt(parts(kindName(kind), if (kind != Kind.FOLDER && kind != Kind.PDF) ext.uppercase() else null), style = T.small, color = C.dim)
             }

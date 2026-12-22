@@ -56,9 +56,13 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     private var looping = false
     private var select = 0f
 
+    /** dates, marks and signs start at the right */
+    private var rtl = false
+
     // the date line that is held under the title, for taps
     private var pinGroup = -1
     private var pinY = 0f
+    private var pinLeft = 0f
     private var pinRight = 0f
 
     /** Marks of the date lines while selecting, a few at a time. */
@@ -78,6 +82,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         s.tick
         val plan = s.plan ?: return
         if (plan.items.isEmpty() && s.morph == null) return
+        rtl = plan.fa
         val c = drawContext.canvas.nativeCanvas
         val t = AnimationUtils.currentAnimationTimeMillis()
         ease = 1f - exp(-(t - now).coerceIn(4, 40) / 55f)
@@ -284,20 +289,22 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
                 val bh = 18 * dp
                 fill.color = p.scrim.toArgb()
                 fill.alpha = (150 * alpha).toInt()
-                c.drawRoundRect(e, ih - e - bh, e + q.lengthW + 12 * dp, ih - e, bh / 2, bh / 2, fill)
+                val bx = if (rtl) iw - e - q.lengthW - 12 * dp else e
+                c.drawRoundRect(bx, ih - e - bh, bx + q.lengthW + 12 * dp, ih - e, bh / 2, bh / 2, fill)
                 tinyInk.color = WHITE
                 tinyInk.alpha = (255 * alpha).toInt()
-                c.drawText(long, e + 6 * dp, ih - e - bh / 2 - (tinyInk.ascent() + tinyInk.descent()) / 2, tinyInk)
+                c.drawText(long, bx + 6 * dp, ih - e - bh / 2 - (tinyInk.ascent() + tinyInk.descent()) / 2, tinyInk)
             }
             if (q.heart > 0f) {
                 val z = 15 * dp * (.5f + .5f * q.heart)
-                icon(c, heart, iw - e - 7 * dp, ih - e - 8 * dp, z, Color.White, alpha * q.heart, true)
+                icon(c, heart, if (rtl) e + 7 * dp else iw - e - 7 * dp, ih - e - 8 * dp, z, Color.White, alpha * q.heart, true)
             }
         }
         val pick = select * alpha
         if (pick > 0f && (q.mark > 0f || side > 48 * dp)) {
             val big = min(24 * dp, side * .5f)
-            check(c, iw - big * .5f - 5 * dp * (big / (24 * dp)), big * .5f + 5 * dp * (big / (24 * dp)), big, q.mark, pick, true)
+            val side0 = big * .5f + 5 * dp * (big / (24 * dp))
+            check(c, if (rtl) side0 else iw - side0, big * .5f + 5 * dp * (big / (24 * dp)), big, q.mark, pick, true)
         }
         c.restore()
     }
@@ -389,19 +396,23 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
             val pin = at < held
             val cy = if (pin) min(held, next - l.spec.head * .8f) else at
             val lift = ((held - at) / (10 * dp)).coerceIn(0f, 1f)
-            val x = 13 * dp
+            val w = if (rtl || lift > 0f) ink.measureText(text) else 0f
+            val x = if (rtl) s.viewW - 13 * dp - w else 13 * dp
+            // the pill grows towards the middle, its text steps in from the edge
+            val step = if (rtl) -4 * dp * lift else 4 * dp * lift
             if (lift > 0f) {
-                val w = ink.measureText(text)
+                val from = if (rtl) x - 13 * dp else x - 5 * dp
+                val to = if (rtl) x + w + 5 * dp else x + w + 13 * dp
                 val hh = 15 * dp + (if (ink === bigInk) 2 * dp else 0f)
                 fill.color = p.raised.toArgb()
                 fill.alpha = (235 * lift * a).toInt()
-                c.drawRoundRect(x - 5 * dp, cy - hh, x + w + 13 * dp, cy + hh, hh, hh, fill)
-                if (cy > s.topPad - 20 * dp) { pinGroup = g; pinY = cy; pinRight = x + w + 13 * dp }
+                c.drawRoundRect(from, cy - hh, to, cy + hh, hh, hh, fill)
+                if (cy > s.topPad - 20 * dp) { pinGroup = g; pinY = cy; pinLeft = from; pinRight = to }
             }
             ink.color = p.text.toArgb()
             ink.alpha = (255 * a).toInt()
-            c.drawText(text, x + 4 * dp * lift, cy - (ink.ascent() + ink.descent()) / 2, ink)
-            if (select > 0f && !pin) check(c, s.viewW - 20 * dp, cy, 24 * dp, mark(plan, l, level, g), select * a, false)
+            c.drawText(text, x + step, cy - (ink.ascent() + ink.descent()) / 2, ink)
+            if (select > 0f && !pin) check(c, if (rtl) 20 * dp else s.viewW - 20 * dp, cy, 24 * dp, mark(plan, l, level, g), select * a, false)
             g++
         }
     }
@@ -429,7 +440,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val plan = s.plan ?: return -1
         val l = plan.levels[s.level]
         if (s.grabbed || l.spec.head == 0 || l.groupCount == 0) return -1
-        if (pinGroup >= 0 && kotlin.math.abs(y - pinY) < 18 * dp && x < pinRight + 6 * dp) return pinGroup
+        if (pinGroup >= 0 && kotlin.math.abs(y - pinY) < 18 * dp && x > pinLeft - 8 * dp && x < pinRight + 6 * dp) return pinGroup
         val cy = (y + s.y).toInt()
         if (cy < 0 || y < s.topPad) return -1
         val g = l.groupAt(cy)

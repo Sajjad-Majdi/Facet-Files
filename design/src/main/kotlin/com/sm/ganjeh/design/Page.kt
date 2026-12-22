@@ -59,6 +59,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -165,7 +166,7 @@ private class PagePadding(val top: MutableState<Dp>, val shell: Shell) : Padding
 @Composable
 fun Modifier.lightPool(p: Palette = C, strength: () -> Float = { 1f }): Modifier = drawWithCache {
     val r = 330.dp.toPx()
-    val b = Brush.radialGradient(0f to p.glow, .45f to p.glow.copy(alpha = p.glow.alpha * .38f), 1f to p.glow.copy(alpha = 0f), center = Offset(r * .28f, -r * .1f), radius = r)
+    val b = Brush.radialGradient(0f to p.glow, .45f to p.glow.copy(alpha = p.glow.alpha * .38f), 1f to p.glow.copy(alpha = 0f), center = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - r * .28f else r * .28f, -r * .1f), radius = r)
     onDrawBehind { drawRect(p.bg); drawRect(b, alpha = strength()) }
 }
 
@@ -236,11 +237,12 @@ fun Page(
                     drawRect(Brush.verticalGradient(0f to p.bg, solid to p.bg.copy(alpha = .97f), 1f to p.bg.copy(alpha = 0f)))
                 }.then(if (pool) Modifier.lightPoolOnly(p) { 1f + pull.value } else Modifier).statusBarsPadding().padding(bottom = 10.dp),
             ) {
-                AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (onBack != null) { IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onBack); Spacer(Modifier.width(2.dp)) }
-                    Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } }
-                    Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-                } }
+                AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { HandRow(
+                    Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp),
+                    left = if (onBack == null) null else ({ IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onBack); Spacer(Modifier.width(2.dp)) }),
+                    // without buttons the title keeps the margin of the page
+                    hand = { Row(Modifier.layout { m, c -> val r = m.measure(c); layout(if (r.width == 0) 12.dp.roundToPx() else r.width, r.height) { r.place(0, 0) } }, verticalAlignment = Alignment.CenterVertically, content = actions) },
+                ) { Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } } } }
                 under?.invoke()
             }
         },
@@ -256,7 +258,7 @@ fun Page(
 
 private fun Modifier.lightPoolOnly(p: Palette, strength: () -> Float) = drawWithCache {
     val r = 330.dp.toPx()
-    val b = Brush.radialGradient(0f to p.glow, .45f to p.glow.copy(alpha = p.glow.alpha * .38f), 1f to p.glow.copy(alpha = 0f), center = Offset(r * .28f, -r * .1f), radius = r)
+    val b = Brush.radialGradient(0f to p.glow, .45f to p.glow.copy(alpha = p.glow.alpha * .38f), 1f to p.glow.copy(alpha = 0f), center = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - r * .28f else r * .28f, -r * .1f), radius = r)
     val fade = Brush.verticalGradient(.35f to Color.Black, 1f to Color.Transparent)
     onDrawBehind {
         drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
@@ -296,12 +298,12 @@ fun <P : Any> rememberStack(start: P, save: (P) -> String, load: (String) -> P?)
     ),
 ) { Stack(listOf(start)) }
 
-/** Shows the top page. Going deeper slides in from the right, going back follows the system back gesture. Each page keeps its scroll place. */
+/** Shows the top page. Going deeper slides in from where the reading goes to (right, in Persian left), going back follows the system back gesture. Each page keeps its scroll place. */
 @Composable
 fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, content: @Composable (P) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val density = LocalDensity.current
-    val shift = with(density) { 36.dp.roundToPx() }
+    val shift = with(density) { 36.dp.roundToPx() } * if (fromRight) -1 else 1
     val back = remember { Animatable(0f) }
     var edge by remember { mutableIntStateOf(0) }
     PredictiveBackHandler(active && stack.depth > 1) { flow ->
