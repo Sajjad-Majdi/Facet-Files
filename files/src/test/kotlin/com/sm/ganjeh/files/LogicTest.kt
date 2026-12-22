@@ -61,6 +61,32 @@ class LogicTest {
         assertEquals(listOf("a.txt"), Batch.byReplace("", "zzz", listOf(f("a.txt"))))
     }
 
+    @Test fun replaceNeverLeavesOnlyTheEnding() {
+        val names = Batch.byReplace("copy", "", listOf(f("Copy.jpg"), f("Copy copy.png"), f("my copy.txt"), d("Copy")))
+        assertEquals(listOf("", "", "my.txt", ""), names)
+        assertEquals(Reason.BadName, Batch.problems(names, emptySet(), false)[0])
+    }
+
+    @Test fun spareCopiesStandInTheOrderOfTheRows() {
+        fun copy(path: String, at: Long) = Disk(path, path.substringAfterLast('/'), false, 5, at)
+        val groups = List(40) { listOf(copy("/x/b/$it", 2), copy("/x/a/$it", 1), copy("/x/c/$it", 3)) }
+        // the oldest stays; the rows show it first and the others as they come
+        assertEquals("/x/a/0", keeper(groups[0]).path)
+        assertEquals(groups.flatMap { listOf(it[0].path, it[2].path) }, copiesInOrder(groups))
+    }
+
+    @Test fun mapLabelsAreReadableOrNothing() {
+        fun label(name: String, room: Int, isDir: Boolean = false) = mapLabel(name, isDir, { it.length <= room })
+        assertEquals("streets.ts", label("streets.ts", 10))
+        assertEquals("streets", label("streets.ts", 8))
+        assertEquals("stre\u2026", label("streets.ts", 5))
+        assertNull(label("streets.ts", 3))
+        assertEquals("thumbnails", label(".thumbnails", 10, true))
+        assertEquals("Trip\u2026", label("Trip to the sea", 6, true))
+        assertNull(label("ab cdef", 3, true))
+        for (room in 1..14) assertFalse(".." in label("str.of.it.tar.gz", room).orEmpty())
+    }
+
     @Test fun batchFindsTakenAndBadNames() {
         assertEquals(
             listOf(null, Reason.NameTaken, Reason.NameTaken, Reason.BadName),

@@ -81,7 +81,8 @@ object Batch {
 
     fun byReplace(find: String, with: String, items: List<Disk>): List<String> = items.map { e ->
         val end = Names.stemEnd(e.name, e.isDir)
-        if (find.isEmpty()) e.name else (e.name.substring(0, end).replace(find, with, ignoreCase = true).trim() + e.name.substring(end))
+        // a name with nothing left stays empty (and is refused): the ending alone would make a hidden file
+        if (find.isEmpty()) e.name else e.name.substring(0, end).replace(find, with, ignoreCase = true).trim().let { if (it.isEmpty()) "" else it + e.name.substring(end) }
     }
 
     private fun number(t: String, i: Int): String? {
@@ -98,6 +99,28 @@ object Batch {
         val seen = HashSet<String>()
         return names.map { n -> Names.problem(n, fat) ?: if (!seen.add(n.lowercase()) || n.lowercase() in others) Reason.NameTaken else null }
     }
+}
+
+/** The copy of a group of equal files that stays: the oldest with the shortest path. */
+fun keeper(g: List<Disk>): Disk = g.minWith(compareBy({ it.modified }, { it.path.length }, { it.path }))
+
+/** Every copy but the one that stays, in the order of the rows: a drag selects a stretch of this list. */
+fun copiesInOrder(groups: List<List<Disk>>): List<String> = groups.flatMap { g -> val k = keeper(g); g.sortedByDescending { it === k }.filter { it !== k }.map { it.path } }
+
+/**
+ * A name on a block of the storage map: whole, without its ending, or its start and "…". Null when not even [least] letters fit.
+ * The middle is never cut out: "str....ts" says nothing.
+ */
+fun mapLabel(name: String, isDir: Boolean, fits: (String) -> Boolean, least: Int = 3): String? {
+    if (fits(name)) return name
+    val stem = name.substring(0, Names.stemEnd(name, isDir)).trimStart('.')
+    if (stem.length >= least && fits(stem)) return stem
+    for (n in minOf(stem.length - 1, 60) downTo least) {
+        if (stem[n - 1].isHighSurrogate()) continue
+        val s = stem.substring(0, n).trimEnd(' ', '.', '_', '-', '(', '\u200C')
+        if (s.length >= least && fits("$s\u2026")) return "$s\u2026"
+    }
+    return null
 }
 
 /**

@@ -3,7 +3,6 @@ package com.sm.ganjeh.files
 import com.sm.ganjeh.design.HandRow
 import android.graphics.Paint
 import android.text.TextPaint
-import android.text.TextUtils
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -88,6 +87,7 @@ import com.sm.ganjeh.design.pinchSteps
 import com.sm.ganjeh.design.rememberScroller
 import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.tr
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -116,10 +116,8 @@ private class Pens(face: android.graphics.Typeface, val title: TextPaint, val su
     val head = h(title) + 4 * dp
     val both = head + h(sub)
 
-    fun fit(s: String, p: TextPaint, w: Float): String? {
-        if (w < 30 * dp) return null
-        return TextUtils.ellipsize(s, p, w - 12 * dp, TextUtils.TruncateAt.MIDDLE).toString().takeIf { it.length > 2 || it == s }
-    }
+    fun fit(s: String, isDir: Boolean, p: TextPaint, w: Float): String? =
+        if (w < 30 * dp) null else mapLabel(s, isDir, { p.measureText(it) <= w - 12 * dp })
 }
 
 /** The type that fills most of a folder; it gives the folder its colour. */
@@ -147,7 +145,8 @@ private fun build(node: DiskNode, w: Float, h: Float, pens: Pens, rtl: Boolean):
             val bh = b - t
             val trash = k != null && k.name == ".ganjeh-trash"
             val name = when { k == null -> Fmt.count(n.restFiles, "فایل دیگر", "more file", "more files"); trash -> tr("سطل زباله", "Trash"); else -> k.name }
-            val title = if (bh > pens.head + 3 * pens.dp) pens.fit(name, pens.title, bw) else null
+            // a count of files cut short means nothing: whole or not at all
+            val title = if (bh > pens.head + 3 * pens.dp) pens.fit(name, k?.isDir != false, pens.title, bw)?.takeIf { k != null || it == name } else null
             val open = k != null && k.isDir && !trash && level == 0 && k.children.isNotEmpty() && bw > 54 * pens.dp && bh > pens.head + 34 * pens.dp && title != null
             val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) Fmt.size(k?.size ?: n.restSize).takeIf { pens.sub.measureText(it) <= bw - 12 * pens.dp } else null
             val path = if (k == null) n.path + "/\u0000" else k.path
@@ -271,6 +270,9 @@ fun MapPage(root: String) {
     var top by remember { mutableStateOf<DiskNode?>(null) }
     var at by rememberSaveable { mutableStateOf(root) }
     var clean by remember { mutableStateOf<CleanResult?>(null) }
+    var rows by remember { mutableStateOf<Sweep?>(null) }
+    val items = rows?.items ?: none
+    val fixed = Volumes.flow.collectAsStateWithLifecycle().value?.find { it.path == rootOf(root) }?.readOnly == true
     // goes up when files were changed: everything is measured again, the old picture stays until the new one is whole
     var round by remember { mutableIntStateOf(0) }
     val sel = rememberSelection()
@@ -284,19 +286,17 @@ fun MapPage(root: String) {
         val first = clean == null
         Cleaner.scan(root).collect { if (first || it.done) clean = it }
     }
-    val node = top?.let { t -> t.find(at) ?: t }
-    val items = remember(clean) {
-        val c = clean
-        arrayOf(
-            c?.largest?.map { Item(it, ids(it)) }, c?.duplicates?.flatten()?.map { Item(it, ids(it)) }, c?.empty?.map { Item(it) },
-        )
+    LaunchedEffect(clean) {
+        val c = clean ?: return@LaunchedEffect
+        rows = withContext(Dispatchers.Default) { Sweep(c, rows(c)) }
     }
+    val node = top?.let { t -> t.find(at) ?: t }
     LaunchedEffect(tab) { sel.clear() }
     val chosen: () -> List<Disk> = {
         if (tab == 0) sel.toSet().map { p -> File(p).let { f -> Disk(p, f.name, f.isDirectory, f.length(), f.lastModified()) } }
         else items[tab - 1].orEmpty().filter { it.path in sel }.map { it.e }
     }
-    if (seen) SelectionBar(sel, { desk.main(sel, chosen) }, { desk.more(sel, chosen, { if (tab == 0) emptyList() else if (tab == 2) spare(clean).toList() else items[tab - 1].orEmpty().map { it.path } }, null) })
+    if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { if (tab == 0) emptyList() else if (tab == 2) spare(rows?.clean).toList() else items[tab - 1].orEmpty().map { it.path } }, null, fixed) })
     BackHandler(seen && tab == 0 && node != null && node.path != root && !sel.active) { at = parentOf(at) }
     val name = if (root == rootOf(root)) Volumes.title(root) else nameOf(root)
     Page(
@@ -308,7 +308,8 @@ fun MapPage(root: String) {
         Swap(tab) { i ->
             when (i) {
                 0 -> Treemap(node, root, pad, sel, { at = it }) { desk.show(parentOf(it), it) }
-                2 -> Doubles(clean, items[1].orEmpty(), sel, pad)
+                // the scan and its rows of the same moment: a row without its data would be an empty gap
+                2 -> Doubles(rows?.clean, items[1].orEmpty(), sel, pad)
                 else -> {
                     val l = items[i - 1]
                     Swap(l?.isEmpty()) { none ->
@@ -326,7 +327,18 @@ fun MapPage(root: String) {
     }
 }
 
-private fun ids(e: Disk): Long = Index.byDir()[parentOf(e.path)]?.find { it.name == e.name }?.id ?: 0
+/** A scan and its rows, per tab: largest, duplicates, empty folders. */
+private class Sweep(val clean: CleanResult, val items: Array<List<Item>?>)
+
+private val none = arrayOfNulls<List<Item>>(3)
+
+/** Off the main thread. */
+private fun rows(c: CleanResult): Array<List<Item>?> {
+    val ids = HashMap<String, Long>()
+    Index.pics.value?.forEach { ids[it.path] = it.id }
+    fun item(e: Disk) = Item(e, ids[e.path] ?: 0)
+    return arrayOf(c.largest.map(::item), c.duplicates.flatten().map(::item), c.empty.map { Item(it) })
+}
 
 @Composable
 private fun Treemap(node: DiskNode?, root: String, pad: PaddingValues, sel: Selection<String>, onDive: (String) -> Unit, onFile: (String) -> Unit) {
@@ -392,8 +404,6 @@ private fun Treemap(node: DiskNode?, root: String, pad: PaddingValues, sel: Sele
 /** Every copy of a group but the one that stays: the oldest with the shortest path. */
 private fun spare(c: CleanResult?): Set<String> = c?.duplicates.orEmpty().flatMapTo(HashSet()) { g -> val k = keeper(g); g.filter { it !== k }.map { it.path } }
 
-private fun keeper(g: List<Disk>): Disk = g.minWith(compareBy({ it.modified }, { it.path.length }, { it.path }))
-
 /** Groups of equal files. The one that stays is marked; a tap chooses the others, and at least one of each group always stays. */
 @Composable
 private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, pad: PaddingValues) {
@@ -401,6 +411,7 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
     val groups = c?.duplicates
     val byPath = remember(items) { items.associateBy { it.path } }
     val extra = remember(groups) { spare(c) }
+    val order = remember(groups) { copiesInOrder(groups.orEmpty()) }
     val gain = remember(groups) { groups.orEmpty().sumOf { g -> g[0].size * (g.size - 1) } }
     val state = rememberLazyListState()
     val scroller = rememberScroller(state)
@@ -413,7 +424,7 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
             when (ph) {
                 0 -> Column(Modifier.padding(pad)) { Loading(); Bar(c?.progress ?: -1f, Modifier.padding(horizontal = 40.dp)) }
                 1 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.check, tr("فایل تکراری نیست", "No duplicate files")) }
-                else -> LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, extra.toList()), state, pad) {
+                else -> LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, order), state, pad) {
                     item("head") {
                         HandRow(
                             Modifier.animateItem().fillMaxWidth().padding(start = 18.dp, end = 12.dp, bottom = 4.dp), 8.dp,
