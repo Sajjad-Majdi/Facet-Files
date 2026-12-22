@@ -533,7 +533,8 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         layer.scaleY = filmK
         layer.translationX = filmX
         layer.translationY = filmY
-        layer.alpha = seen * shown
+        // never quite nothing: a surface that is not drawn gets no pictures
+        layer.alpha = seen * shown.coerceAtLeast(.01f)
     }
 
     /** Cuts the film like the frame of the flying picture. */

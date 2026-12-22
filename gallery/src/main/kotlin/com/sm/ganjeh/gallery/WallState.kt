@@ -357,9 +357,10 @@ class WallState internal constructor(level: Int, private var startId: Long, priv
     private fun fly(goal: Int, v: Float) {
         val p = plan ?: return
         zoomJob?.cancel()
-        if (p.has(goal)) { level = goal; freeing = true }
+        val there = p.has(goal)
+        if (there) { level = goal; freeing = true }
         zoomJob = scope.launch {
-            if (!freeing) { withContext(Dispatchers.Default) { p.level(goal) }; level = goal; freeing = true }
+            if (!there) { withContext(Dispatchers.Default) { p.level(goal) }; level = goal; freeing = true }
             tick++
             coroutineScope {
                 launch { animate(stretch, 1f, animationSpec = M.settle()) { s, _ -> stretch = s } }
