@@ -6,15 +6,24 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.hardware.display.DisplayManager
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.os.CancellationSignal
 import android.provider.MediaStore
+import android.util.Log
+import android.util.Size
 import android.view.Display
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.Timer
+import kotlin.concurrent.schedule
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
@@ -22,9 +31,9 @@ import kotlin.math.roundToInt
 
 /**
  * What is known of every video of the phone, and what is to be done with it. A film with more than 8 bits gets a small picture where the system
- * keeps its own; all others are never touched. One line per video in [file].
+ * keeps its own, when [need] says so; all others are never touched. One line per video in [file].
  */
-internal class CoverBook(private val file: File) {
+internal class CoverBook(private val file: File, private val need: CoverNeed) {
     /** The world around the book. */
     interface Disk {
         /** changed at (ms) and size, null = gone */
@@ -33,6 +42,9 @@ internal class CoverBook(private val file: File) {
         fun has(path: String, id: Long): Boolean
         fun drop(path: String, id: Long)
 
+        /** The system is asked for its own picture. */
+        fun ask(path: String, id: Long, stamp: Long): CoverNeed.Said
+
         /** False = no picture can be had. */
         fun make(path: String, id: Long, stamp: Long): Boolean
     }
@@ -40,7 +52,15 @@ internal class CoverBook(private val file: File) {
     /** [stamp], [size] = of the file (of the database for plain ones), [gen] = number of the last change in the database, [since] = when that was seen. */
     class Page(val stamp: Long, val size: Long, val state: Char, val tries: Int, val gen: Long, val since: Long, val path: String)
 
+    private class Film(val path: String, val stamp: Long)
+
     private val pages = HashMap<Long, Page>()
+
+    /** Films that could have a picture now, but nobody knows yet whether the system needs one from us. */
+    private val waiting = HashMap<Long, Film>()
+
+    /** Films that will be ready to be asked soon. */
+    private var coming = 0
     private var dirty = false
 
     init {
@@ -75,16 +95,35 @@ internal class CoverBook(private val file: File) {
             if (p?.state == OURS) disk.drop(path, id)
             if (!same && !disk.deep(path)) set(id, Page(modified, size, PLAIN, 0, gen, now, path)).also { return false }
             set(id, Page(at, long, DEEP, if (same) p!!.tries else 0, gen, now, path))
+            coming++
             return true
         }
-        if (now - p.since in -DAY until STILL) return true
+        if (now - p.since in -DAY until STILL) { coming++; return true }
         if (disk.has(path, id)) { set(id, Page(at, long, THERE, 0, gen, now, path)); return false }
+        if (!need.needed) { waiting[id] = Film(path, modified); return false }
         val ok = disk.make(path, id, modified)
         // it was not finished after all: what was made means nothing
         if (disk.stat(path) != at to long) { if (ok) disk.drop(path, id); return true }
         val tries = p.tries + 1
         set(id, Page(at, long, if (ok) OURS else if (tries >= 2) FAILED else DEEP, if (ok) 0 else tries, gen, p.since, path))
         return !ok && tries < 2
+    }
+
+    /** Asks the system, after all videos were visited. True = there is more to do soon. */
+    fun ask(disk: Disk, alive: () -> Boolean): Boolean {
+        if (!need.open) return false
+        // a film that failed is asked a second time only when there is no other one
+        val l = need.order(waiting.keys).filter { coming == 0 || !need.failed(it) }
+        for (id in l.take(3)) {
+            if (!alive()) return true
+            val f = waiting[id]!!
+            val before = disk.stat(f.path)
+            val said = disk.ask(f.path, id, f.stamp)
+            // stopped, or the file changed or went meanwhile: the failure has another reason
+            need.hear(id, if (said == CoverNeed.Said.FAILED && (!alive() || before == null || disk.stat(f.path) != before)) CoverNeed.Said.NOTHING else said)
+            if (!need.open) return need.needed
+        }
+        return l.any { need.soon(it) }
     }
 
     /** Videos that are not in the library any more: our pictures of them go. */
@@ -121,7 +160,7 @@ internal class CoverBook(private val file: File) {
 }
 
 /**
- * Gives the system the covers it cannot make itself (films with 10 bits on phones whose decoder gives no 8-bit pictures), so that other apps
+ * Gives the system the covers it cannot make itself, and only on phones where it really cannot ([CoverNeed]) (films with 10 bits on phones whose decoder gives no 8-bit pictures), so that other apps
  * stop trying: every try there costs two seconds and holds up all small pictures of the phone. Runs as a job when the videos of the phone
  * change; nothing stays in memory.
  */
@@ -132,6 +171,7 @@ object SystemCovers {
 
     /** From now on and for what is already there. Cheap; called at every start of the app and of the phone. */
     fun start(c: Context) {
+        if (need(c).healthy) { quit(c); return }
         val js = c.getSystemService(JobScheduler::class.java)
         if (js.getPendingJob(WATCH_A) == null && js.getPendingJob(WATCH_B) == null) watch(c, WATCH_A)
         later(c, 5000)
@@ -152,11 +192,21 @@ object SystemCovers {
 
     internal fun next(c: Context, id: Int) { if (id == WATCH_A) watch(c, WATCH_B) else if (id == WATCH_B) watch(c, WATCH_A) }
 
-    /** Looks through all videos. [alive] is asked between them. */
+    private fun need(c: Context) = CoverNeed(File(c.noBackupFilesDir, "covers-need.txt"), Build.FINGERPRINT)
+
+    /** Nothing to do on this phone until its system is another one. [but] = the job that runs now: it ends by itself. */
+    private fun quit(c: Context, but: Int = 0) {
+        val js = c.getSystemService(JobScheduler::class.java)
+        for (i in intArrayOf(WATCH_A, WATCH_B, WORK)) if (i != but && js.getPendingJob(i) != null) js.cancel(i)
+    }
+
+    /** Looks through all videos. [job] = the one it runs in. [alive] is asked between them. */
     @Synchronized
-    internal fun run(c: Context, alive: () -> Boolean) {
+    internal fun run(c: Context, job: Int, alive: () -> Boolean) {
+        val need = need(c)
+        if (need.healthy) { quit(c, job); return }
         if (!Core.hasAccess()) return
-        val book = CoverBook(File(c.noBackupFilesDir, "covers.txt"))
+        val book = CoverBook(File(c.noBackupFilesDir, "covers.txt"), need)
         var again = false
         val ids = HashSet<Long>()
         try {
@@ -171,9 +221,13 @@ object SystemCovers {
                 // right after a start of the phone the storage is not there yet, and everything looks gone
                 if (ids.isNotEmpty() && MediaStore.VOLUME_EXTERNAL_PRIMARY in MediaStore.getExternalVolumeNames(c)) book.keep(ids, Real)
             }
+            if (need.open) {
+                if (book.ask(Real, alive)) again = true
+                if (!need.open) Log.i("ganjeh", if (need.healthy) "covers: this system makes them itself" else "covers: this system needs ours")
+            }
         } finally {
             book.save()
-            if (again) later(c, 25_000)
+            if (need.healthy) quit(c, job) else if (again) later(c, 25_000)
         }
     }
 
@@ -190,6 +244,27 @@ object SystemCovers {
 
         override fun has(path: String, id: Long) = place(path, id).exists()
         override fun drop(path: String, id: Long) { place(path, id).delete() }
+
+        override fun ask(path: String, id: Long, stamp: Long): CoverNeed.Said {
+            // a cover inside of the file is shown without any decoder: that proves nothing
+            val own = MediaMetadataRetriever().use { m -> runCatching { m.setDataSource(path); m.embeddedPicture != null }.getOrDefault(false) }
+            if (own) return CoverNeed.Said.USELESS
+            val stop = CancellationSignal()
+            val clock = Timer(true).apply { schedule(20_000) { stop.cancel() } }
+            return try {
+                // test builds only: a system that cannot do it
+                if ("asfailing" in path && Core.app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) throw IOException("test")
+                Core.app.contentResolver.loadThumbnail(ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id), Size(320, 320), stop).recycle()
+                CoverNeed.Said.PICTURE
+            } catch (e: IOException) {
+                Log.i("ganjeh", "covers: no picture from the system: ${e.message}")
+                // a film that we cannot read either is broken, or the decoder is taken right now
+                if (!stop.isCanceled && Thumbs.filmCover(path, stamp) != null) CoverNeed.Said.FAILED else CoverNeed.Said.NOTHING
+            } catch (e: RuntimeException) { // stopped, or the provider of the system went down
+                warn("cover question", e)
+                CoverNeed.Said.NOTHING
+            } finally { clock.cancel() }
+        }
 
         override fun make(path: String, id: Long, stamp: Long): Boolean {
             val b = Thumbs.filmCover(path, stamp) ?: return false
@@ -222,7 +297,7 @@ class CoverJob : JobService() {
         stopped = false
         SystemCovers.next(this, p.jobId)
         thread(name = "covers", priority = Thread.MIN_PRIORITY) {
-            try { SystemCovers.run(this) { !stopped } } catch (e: Exception) { warn("covers for the system", e) }
+            try { SystemCovers.run(this, p.jobId) { !stopped } } catch (e: Exception) { warn("covers for the system", e) }
             jobFinished(p, false)
         }
         return true

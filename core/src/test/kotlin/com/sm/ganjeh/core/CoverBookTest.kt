@@ -1,6 +1,8 @@
 package com.sm.ganjeh.core
 
+import com.sm.ganjeh.core.CoverNeed.Said
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,6 +19,9 @@ class CoverBookTest {
         val there = HashSet<Long>(); var heads = 0; var made = 0; var dropped = 0
         /** the file grows while its picture is made */
         var grows = false
+        /** what the system says, film by film; and who was asked */
+        val says = HashMap<Long, Said>(); val asked = ArrayList<Long>()
+        override fun ask(path: String, id: Long, stamp: Long): Said { asked += id; return says[id] ?: Said.FAILED }
         override fun stat(path: String) = if (gone) null else at to size
         override fun deep(path: String): Boolean { heads++; return deep }
         override fun has(path: String, id: Long) = id in there
@@ -24,7 +29,17 @@ class CoverBookTest {
         override fun make(path: String, id: Long, stamp: Long): Boolean { made++; if (grows) size++; if (works) there.add(id); return works }
     }
 
-    private fun book() = CoverBook(File(tmp.root, "covers.txt"))
+    private fun need(print: String = "build 1") = CoverNeed(File(tmp.root, "need.txt"), print)
+    /** A phone that is known to need us. */
+    private fun book() = CoverBook(File(tmp.root, "covers.txt"), need().apply { while (!needed) hear(1, Said.FAILED) })
+
+    /** One run of the job over these films, 30 s after the last. Returns whether another one is wanted soon. */
+    private fun job(d: Fake, vararg ids: Long, print: String = "build 1", alive: () -> Boolean = { true }): Boolean {
+        clock += 30_000
+        val b = CoverBook(File(tmp.root, "covers.txt"), need(print))
+        val more = ids.count { b.visit(it, "/s/$it.mkv", 1000, 500, 1, clock, d) } > 0
+        return (b.ask(d, alive) || more).also { b.save() }
+    }
     /** Looks as often as asked for, as the job does, half a minute apart. Returns how often. */
     private fun CoverBook.see(d: Fake, id: Long = 7, gen: Long = 1): Int {
         var n = 0
@@ -93,6 +108,68 @@ class CoverBookTest {
         b.keep(setOf(8L), d); assertNull(b[7]); assertEquals(setOf(8L), d.there)
         d.there.clear(); b.see(d, 8); assertTrue("the system had thrown it away", 8L in d.there)
         d.gone = true; assertEquals(1, b.see(d, 8))
+    }
+
+    @Test fun a_healthy_system_is_asked_once_and_left_alone() {
+        val d = Fake().apply { says[7] = Said.PICTURE }
+        assertTrue(job(d, 7, 8)); assertTrue("not before the film is quiet", d.asked.isEmpty())
+        assertFalse("nothing more to do", job(d, 7, 8))
+        assertTrue(need().healthy); assertEquals(1, d.asked.size); assertEquals(0, d.made)
+        job(d, 7, 8, 9); job(d, 7, 8, 9)
+        assertEquals(1, d.asked.size); assertEquals(0, d.made)
+    }
+
+    @Test fun a_system_that_fails_on_two_films_needs_us() {
+        val d = Fake()
+        job(d, 7, 8); assertTrue(job(d, 7, 8))
+        assertTrue(need().needed); assertEquals(setOf(7L, 8L), d.asked.toSet()); assertEquals("not before it is known", 0, d.made)
+        job(d, 7, 8); assertEquals(setOf(7L, 8L), d.there); assertEquals(2, d.asked.size)
+    }
+
+    @Test fun a_single_film_is_asked_twice() {
+        val d = Fake()
+        job(d, 7); assertTrue(job(d, 7)); assertTrue(need().open)
+        assertTrue(job(d, 7)); assertTrue(need().needed); assertEquals(2, d.asked.size)
+        assertFalse(job(d, 7)); assertEquals(setOf(7L), d.there)
+    }
+
+    @Test fun one_broken_film_does_not_make_a_system_sick() {
+        val d = Fake().apply { says[8] = Said.PICTURE }
+        job(d, 7); job(d, 7); assertTrue(need().open)
+        job(d, 7, 8); job(d, 7, 8); assertTrue("the second film was asked before the first one again", need().healthy)
+        assertEquals(0, d.made)
+    }
+
+    @Test fun no_answer_decides_nothing() {
+        val d = Fake().apply { says[7] = Said.NOTHING }
+        repeat(9) { job(d, 7) }
+        assertTrue(need().open); assertEquals(0, d.made); assertFalse("it does not run for ever", job(d, 7))
+        // stopped in the middle, or the file went: a failure then is no answer either
+        val e = Fake()
+        job(e, 9); var n = 0
+        assertTrue(job(e, 9) { n++ == 0 }); assertEquals(1, e.asked.size); assertFalse(need().needed)
+        job(e, 9); assertTrue("only one failure counts so far", need().open)
+        // a film with its own cover inside is never asked again
+        val f = Fake().apply { says[5] = Said.USELESS }
+        repeat(4) { job(f, 5) }
+        assertEquals(1, f.asked.size)
+    }
+
+    @Test fun without_deep_films_nobody_is_asked() {
+        val d = Fake().apply { deep = false }
+        repeat(3) { job(d, 7, 8) }
+        assertTrue(need().open); assertTrue(d.asked.isEmpty()); assertFalse(File(tmp.root, "need.txt").exists())
+    }
+
+    @Test fun another_build_of_the_system_is_asked_again() {
+        val d = Fake().apply { says[7] = Said.PICTURE }
+        job(d, 7); job(d, 7); assertTrue(need().healthy); assertTrue(need("build 2").open)
+        d.says.clear()
+        repeat(4) { job(d, 7, print = "build 2") }
+        assertTrue(need("build 2").needed); assertEquals(setOf(7L), d.there)
+        // and back: ours stay
+        assertTrue(need("build 3").open); job(d, 7, print = "build 3")
+        assertEquals(setOf(7L), d.there); assertEquals(0, d.dropped)
     }
 
     @Test fun a_broken_line_harms_only_itself() {
