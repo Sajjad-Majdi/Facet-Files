@@ -8,12 +8,14 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -83,6 +85,7 @@ import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job as Work
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -324,16 +327,22 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
             if (isZip(one)) runCatching { Zips.open(one) }.map { z -> listOf(tr("درون آن", "Inside") to parts(Fmt.count(z.files, "فایل", "file", "files"), Fmt.size(z.size))) }.getOrDefault(emptyList()) else inside(one, k)
         }
     }
+    // one walk off the main thread; the numbers on screen move a few times a second, not once per file
     LaunchedEffect(Unit) {
-        var done = 0L
-        var n = 0
-        for (p in paths) {
-            val f = File(p)
-            if (withContext(Io.disk) { f.isDirectory }) {
-                var last: com.sm.ganjeh.core.ops.DiskNode? = null
-                DiskMap.scan(p).collect { last = it; size = done + it.size; files = n + it.files }
-                last?.let { done += it.size; n += it.files }
-            } else { done += withContext(Io.disk) { f.length() }; n++ }
+        withContext(Io.disk) {
+            var done = 0L
+            var n = 0
+            var told = 0L
+            for (p in paths) {
+                val f = File(p)
+                if (f.isDirectory) {
+                    var last: com.sm.ganjeh.core.ops.DiskNode? = null
+                    DiskMap.scan(p).collect { last = it; size = done + it.size; files = n + it.files }
+                    last?.let { done += it.size; n += it.files }
+                } else { done += f.length(); n++; ensureActive() }
+                val now = SystemClock.uptimeMillis()
+                if (now - told >= 80) { told = now; size = done; files = n }
+            }
             size = done
             files = n
         }
@@ -341,13 +350,19 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
     if (one != null) {
         val e = self
         val kind = if (e?.isDir == true) Kind.FOLDER else Kinds.of(nameOf(one))
+        // the top folder of a storage is named after the storage, not "0"
+        val title = if (one == rootOf(one)) Volumes.title(one) else nameOf(one)
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-            if (kind == Kind.FOLDER) FolderArt(rememberPeek(one, e?.modified ?: 0), Modifier.size(64.dp), 64.dp)
-            else Thumb(e?.let { Kinds.thumb(one, it.modified) }, Modifier.size(64.dp), 64.dp, S.shapeSmall, kind)
+            // file or folder is not known before the first look: no icon of the wrong kind
+            Swap(if (e == null) null else kind, Modifier.size(64.dp)) { k ->
+                if (k == null) Box(Modifier.fillMaxSize().shimmer(S.small))
+                else if (k == Kind.FOLDER) FolderArt(rememberPeek(one, e?.modified ?: 0), Modifier.fillMaxSize(), 64.dp)
+                else Thumb(e?.let { Kinds.thumb(one, it.modified) }, Modifier.fillMaxSize(), 64.dp, S.shapeSmall, k)
+            }
             Column(Modifier.weight(1f)) {
-                Txt(nameOf(one), style = T.head, lines = 3, ltr = true)
+                Txt(title, style = T.head, lines = 3, ltr = one != rootOf(one))
                 val ext = Kinds.ext(nameOf(one))
-                Txt(parts(kindName(kind), if (kind != Kind.FOLDER && kind != Kind.PDF) ext.uppercase() else null), style = T.small, color = C.dim)
+                SwapText(if (e == null) " " else parts(kindName(kind), if (kind != Kind.FOLDER && kind != Kind.PDF) ext.uppercase() else null), style = T.small, color = C.dim)
             }
         }
         size?.let { s -> Fact(tr("اندازه", "Size"), parts(Fmt.size(s), if (kind == Kind.FOLDER || s < 1000) null else Fmt.count(s, "بایت", "byte", "bytes"))) }
@@ -355,7 +370,7 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
         for ((a, b) in facts) Fact(a, b)
         e?.let { Fact(tr("تغییر", "Changed"), Fmt.dateTime(it.modified)) }
         Fact(tr("نشانی", "Path"), pathText(one), one)
-        if (kind != Kind.FOLDER) { Sum("MD5", one); Sum("SHA-256", one) }
+        AnimatedVisibility(e != null && !e.isDir, enter = M.growIn, exit = M.growOut) { Column { Sum("MD5", one); Sum("SHA-256", one) } }
     } else {
         Fact(tr("تعداد", "Selected"), Fmt.count(paths.size, "مورد", "item", "items"))
         Fact(tr("فایل‌ها", "Files"), Fmt.count(files, "فایل", "file", "files"))
