@@ -1,5 +1,7 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.compositeOver
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
@@ -98,13 +100,19 @@ fun Thumb(key: ThumbKey?, modifier: Modifier = Modifier, side: Dp = 56.dp, shape
         modifier.clip(shape).drawBehind {
             if (a < 1f || none) {
                 val c = if (st != null && !none) Thumbs.colour(st.key) else 0
-                drawRect(if (c != 0) Color(c) else if (none) p.of(kind).copy(alpha = if (p.dark) .16f else .14f) else p.card)
+                if (none) blank(p, kind) else drawRect(if (c != 0) Color(c) else p.card)
                 st?.early?.let { cover(it) }
             }
             if (b != null) cover(b, a)
         },
         Alignment.Center,
     ) { AnimatedVisibility(none, enter = M.popIn, exit = M.popOut) { Glyph(fallback, size = (side * .42f).coerceIn(14.dp, 44.dp), color = p.of(kind)) } }
+}
+
+/** The ground of a thing without a picture: solid glass in the colour of its type, light falls on it from above. */
+private fun DrawScope.blank(p: Palette, kind: Kind) {
+    fun mix(a: Float) = p.of(kind).copy(alpha = a).compositeOver(p.bg)
+    drawRect(Brush.verticalGradient(if (p.dark) listOf(mix(.26f), mix(.14f)) else listOf(mix(.1f), mix(.24f))))
 }
 
 /** The line icon of a file type. */
