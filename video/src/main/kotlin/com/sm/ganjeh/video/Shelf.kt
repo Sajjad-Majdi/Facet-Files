@@ -54,16 +54,23 @@ object Shelves {
         "/telegram", "/whatsapp", "/instagram", "/eitaa", "/rubika", "/bale", "/soroush", "/snapchat", "/twitter", "/tiktok", "/signal", "/messenger", "/viber", "/line/", "/discord",
     )
 
-    /** Where a video belongs. Length and folder decide first; the name (slow) is asked only when they do not. */
+    /**
+     * Where a video belongs. Length and folder decide first; the name (slow) is asked only when they do not. A short one is a film only when
+     * its name says so without doubt: an episode with its season, or a year and a quality. A quality alone is on every clip that was downloaded.
+     */
     fun place(p: Pic, name: () -> CleanName): Int {
         val d = p.dir.lowercase() + "/"
         if ("/dcim/" in d || "screen" in d && ("record" in d || "capture" in d)) return CAMERA
         if (p.dur >= LONG || p.dur == 0 && p.size > BIG) return FILM
         val n = name()
         if (n.episode >= 0 && (n.season > 0 || p.dur >= PART)) return FILM
+        // the length is not known: the name is all there is
+        if (p.dur == 0 && n.quality.isNotEmpty() && !isNumber(n.title)) return FILM
         if (chats.any { it in d }) return CHAT
-        return if (n.quality.isNotEmpty() || n.year > 0 && p.dur >= PART) FILM else SHORT
+        return if (n.quality.isNotEmpty() && n.year > 0 && p.dur >= PART) FILM else SHORT
     }
+
+    private fun loose(p: Pic): Int { val d = p.dir.lowercase() + "/"; return if (chats.any { it in d }) CHAT else SHORT }
 
     /** Names already read; a change of the library reads only the new ones. */
     private val known = HashMap<String, CleanName>()
@@ -91,7 +98,12 @@ object Shelves {
         val single = ArrayList<Film>()
         val groups = LinkedHashMap<String, ArrayList<Film>>()
         for (f in films) if (f.name.isEpisode) groups.getOrPut(f.name.groupKey) { ArrayList() }.add(f) else single.add(f)
-        for ((k, l) in groups) if (l.size > 1 || l[0].name.season > 0) shows.add(Show(k, l.maxBy { it.pic.time }.title, l.sortedWith(order))) else single.addAll(l)
+        for ((k, l) in groups) if (l.size > 1 || l[0].name.season > 0) shows.add(Show(k, l.maxBy { it.pic.time }.title, l.sortedWith(order))) else for (f in l) {
+            // one short video with some number at the end of its name is no episode of anything
+            if (f.pic.dur in 1 until LONG && (f.name.year == 0 || f.name.quality.isEmpty())) clips[loose(f.pic)].add(f.pic) else single.add(f)
+        }
+        // they came in behind the others
+        for (c in clips) c.sortByDescending { it.time }
         return Shelf(
             sortShows(shows, sort), sortFilms(single, sort), (CAMERA..SHORT).filter { clips[it].isNotEmpty() }.map { Clips(it, clips[it]) },
             sortFolders(dirs.map { Folder(it.key, it.value) }, sort),

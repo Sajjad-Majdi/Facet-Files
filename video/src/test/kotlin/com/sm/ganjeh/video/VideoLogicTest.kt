@@ -26,9 +26,16 @@ class VideoLogicTest {
         assertEquals(Shelves.CAMERA, k("/s/Movies/ScreenRecorder/a.mp4", 30_000))
         assertEquals(Shelves.CHAT, k("/s/Download/Telegram/video_2025.mp4", 40_000))
         assertEquals("a film that came through a messenger", Shelves.FILM, k("/s/Download/Telegram/Dune.2021.1080p.mkv", 150 * min))
-        assertEquals(Shelves.FILM, k("/s/Movies/Dune.2021.1080p.mkv", 20_000))
+        assertEquals("a trailer is not the film", Shelves.SHORT, k("/s/Movies/Dune.2021.1080p.mkv", 20_000))
+        assertEquals("a short film", Shelves.FILM, k("/s/Movies/Piper.2016.1080p.mkv", 6 * min))
         assertEquals(Shelves.FILM, k("/s/Movies/Show.S01E02.mkv", 20_000))
         assertEquals(Shelves.SHORT, k("/s/Download/funny cat.mp4", 20_000))
+        assertEquals("a quality in the name makes no film", Shelves.SHORT, k("/s/Download/1734567890123_720p.mp4", 93_000, 14_000_000))
+        assertEquals(Shelves.CHAT, k("/s/Download/Telegram/1734567890124 720p.mp4", 93_000, 14_000_000))
+        assertEquals(Shelves.SHORT, k("/s/Download/how to cook rice 1080p.mp4", 9 * min))
+        assertEquals("a short episode", Shelves.FILM, k("/s/Download/Telegram/Bluey.S02E05.720p.mkv", 7 * min))
+        assertEquals("length not known, the name says it", Shelves.FILM, k("/s/Movies/Dune.2021.720p.mkv", 0))
+        assertEquals("length not known, a clip", Shelves.SHORT, k("/s/Download/1734567890125_720p.mp4", 0))
         assertEquals("length not known, but big", Shelves.FILM, k("/s/Download/x.mkv", 0, 700_000_000))
     }
 
@@ -51,6 +58,16 @@ class VideoLogicTest {
         val s = Shelves.build(listOf(pic("/s/M/یاغی قسمت ۳.mkv")))
         assertTrue(s.shows.isEmpty())
         assertEquals(1, s.films.size)
+    }
+
+    @Test fun a_short_clip_with_a_stray_number_is_no_film() {
+        val s = Shelves.build(listOf(pic("/s/M/party - 03.mp4", 6 * min, time = 5), pic("/s/M/cat.mp4", 20_000, time = 9), pic("/s/M/dog.mp4", 20_000, time = 1), pic("/s/M/Heat.1995.mkv", 170 * min)))
+        assertTrue(s.shows.isEmpty())
+        assertEquals(listOf("Heat"), s.films.map { it.title })
+        // every video is somewhere, and the clips stay in the order of their time
+        assertEquals(listOf("cat.mp4", "party - 03.mp4", "dog.mp4"), s.clips.single { it.kind == Shelves.SHORT }.list.map { it.name })
+        val two = Shelves.build(listOf(pic("/s/M/Koala - 01.mkv", 7 * min), pic("/s/M/Koala - 02.mkv", 7 * min)))
+        assertEquals("short episodes of one name", 1, two.shows.size)
     }
 
     @Test fun sort_by_name_counts_numbers() {

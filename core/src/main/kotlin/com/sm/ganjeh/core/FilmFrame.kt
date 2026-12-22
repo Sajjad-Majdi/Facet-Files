@@ -10,16 +10,111 @@ import android.media.MediaCodecList
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.SystemClock
+import androidx.media3.common.util.MediaFormatUtil
+import androidx.media3.exoplayer.MediaExtractorCompat
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo as MediaCodecInfo3
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import kotlin.math.max
 import kotlin.math.min
 
 /**
  * One picture out of a film, for the films whose picture Android itself cannot make (above all x265 with 10 bits: its frame reader gives up
- * although the decoder can do it). Decodes only from the nearest key frame to the first picture. Slow: worker threads only.
+ * although the decoder can do it). First the way of our player: what plays there has a picture here too. Decodes only from the nearest key
+ * frame to the first picture. Slow: worker threads only.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object FilmFrame {
     /** A picture whose short side is about [side], null = the phone cannot decode this film. */
-    fun of(path: String, side: Int): Bitmap? {
+    fun of(path: String, side: Int): Bitmap? = played(path, side) ?: read(path, side)
+
+    /** Read by the player's own reader, decoded by the decoder the player takes, drawn on a surface as in the player. */
+    private fun played(path: String, side: Int): Bitmap? {
+        val ex = MediaExtractorCompat(Core.app)
+        try {
+            ex.setDataSource(path)
+            val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true } ?: return null
+            ex.selectTrack(track)
+            val f = ex.getTrackFormat(track)
+            val dur = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) else 0
+            val fw = f.getInteger(MediaFormat.KEY_WIDTH)
+            val fh = f.getInteger(MediaFormat.KEY_HEIGHT)
+            val turn = if (f.containsKey(MediaFormat.KEY_ROTATION)) f.getInteger(MediaFormat.KEY_ROTATION) else 0
+            val turned = turn % 180 != 0
+            // twice as fine as wanted, the filter makes it smooth. The decoder turns the picture by itself when it draws
+            val k = min(1f, 2f * side / min(fw, fh))
+            val w = max(1, ((if (turned) fh else fw) * k).toInt())
+            val h = max(1, ((if (turned) fw else fh) * k).toInt())
+            val kind = MediaFormatUtil.createFormatFromMediaFormat(f)
+            val ways = MediaCodecUtil.getDecoderInfosSortedByFormatSupport(Core.app, MediaCodecUtil.getDecoderInfosSoftMatch(MediaCodecSelector.DEFAULT, kind, false, false), kind)
+            var dark: Bitmap? = null
+            for (c in ways.take(3)) {
+                // a black picture says nothing: then one from another place
+                for (part in longArrayOf(2, 4, 8)) {
+                    ex.seekTo(dur / part, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
+                    val b = try { Projector(fw, fh, w, h).use { shown(ex, f, c, it) } } catch (e: Exception) { warn("shown frame ${c.name}", e); null } ?: break
+                    if (light(b) > 22) return small(b, side)
+                    if (dark == null) dark = b
+                }
+                if (dark != null) return small(dark, side)
+            }
+            return null
+        } catch (e: Exception) {
+            warn("shown frame", e)
+            return null
+        } finally { ex.release() }
+    }
+
+    private fun shown(ex: MediaExtractorCompat, track: MediaFormat, c: MediaCodecInfo3, screen: Projector): Bitmap? {
+        val codec = MediaCodec.createByCodecName(c.name)
+        try {
+            // a film in Dolby Vision goes to the plain decoder of its base picture, as in the player
+            val f = MediaFormat(track).apply { setString(MediaFormat.KEY_MIME, c.codecMimeType) }
+            // a film that plays comes first
+            f.setInteger(MediaFormat.KEY_PRIORITY, 1)
+            // a film in HDR would look grey: a decoder that can gives it in plain colours
+            val shine = if (f.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) f.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else 0
+            if (android.os.Build.VERSION.SDK_INT >= 31 && (shine == MediaFormat.COLOR_TRANSFER_ST2084 || shine == MediaFormat.COLOR_TRANSFER_HLG)) f.setInteger(MediaFormat.KEY_COLOR_TRANSFER_REQUEST, MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
+            codec.configure(f, screen.surface, null, 0)
+            codec.start()
+            val info = MediaCodec.BufferInfo()
+            val end = SystemClock.elapsedRealtime() + 8000
+            var fed = false
+            while (SystemClock.elapsedRealtime() < end) {
+                if (!fed) {
+                    val i = codec.dequeueInputBuffer(5000)
+                    if (i >= 0) {
+                        val n = ex.readSampleData(codec.getInputBuffer(i)!!, 0)
+                        if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); fed = true }
+                        else { codec.queueInputBuffer(i, 0, n, ex.sampleTime, 0); ex.advance() }
+                    }
+                }
+                val o = codec.dequeueOutputBuffer(info, 5000)
+                if (o < 0) continue
+                val last = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                if (last && info.size == 0) { codec.releaseOutputBuffer(o, false); return null }
+                codec.releaseOutputBuffer(o, true)
+                return screen.take()
+            }
+            return null
+        } finally { codec.release() }
+    }
+
+    /** How bright it is, 0..255. */
+    private fun light(b: Bitmap): Int {
+        val s = Bitmap.createScaledBitmap(b, 16, 16, true)
+        val px = IntArray(256)
+        s.getPixels(px, 0, 16, 0, 0, 16, 16)
+        return px.sumOf { ((it shr 16 and 255) * 2 + (it shr 8 and 255) * 5 + (it and 255)) / 8 } / 256
+    }
+
+    private fun small(b: Bitmap, side: Int): Bitmap {
+        val s = min(1f, side.toFloat() / min(b.width, b.height))
+        return if (s == 1f) b else Bitmap.createScaledBitmap(b, max(1, (b.width * s).toInt()), max(1, (b.height * s).toInt()), true)
+    }
+
+    /** The raw picture out of the decoder, by Android's own reader. */
+    private fun read(path: String, side: Int): Bitmap? {
         val ex = MediaExtractor()
         try {
             ex.setDataSource(path)

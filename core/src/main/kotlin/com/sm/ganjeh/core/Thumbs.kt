@@ -72,7 +72,7 @@ object Thumbs {
 
     /**
      * Things without a picture (a song without cover, a broken file). A failure can also be a passing one (file still being written,
-     * media service busy), so it is tried again after a while, three times in all. Value: tries * 2^48 + time of the last one.
+     * media service busy), so it is tried again after a while; from the third time on only every ten minutes. Value: tries * 2^48 + time of the last one.
      */
     private val none = ConcurrentHashMap<ThumbKey, Long>()
     private fun failed(key: ThumbKey) { none.merge(key, 1L shl 48 or System.currentTimeMillis()) { a, b -> (a ushr 48) + 1 shl 48 or (b and (1L shl 48) - 1) } }
@@ -99,7 +99,7 @@ object Thumbs {
 
     fun hasNone(key: ThumbKey): Boolean {
         val f = none[key] ?: return false
-        return f ushr 48 >= 3 || System.currentTimeMillis() - (f and (1L shl 48) - 1) < 12_000
+        return System.currentTimeMillis() - (f and (1L shl 48) - 1) < if (f ushr 48 >= 3) 600_000 else 12_000
     }
 
     // ---- wishes: the newest is served first, a cancelled one is never started ----
