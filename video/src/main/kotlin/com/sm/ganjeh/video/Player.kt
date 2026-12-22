@@ -178,11 +178,15 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
     LaunchedEffect(desk.key, desk.touched) { if (desk.key) { delay(2600); desk.key = false } }
     LaunchedEffect(desk.shown, desk.locked, act.small) { act.bars(desk.shown && !desk.locked && !act.small) }
 
+    // the small window shows the film alone
+    LaunchedEffect(act.small) { if (act.small) desk.leaf = null }
+
     // locked means locked: back only shows the way out
     BackHandler(desk.locked) { desk.key = true; desk.touched++ }
 
     // the picture goes to its place; the first time at once
-    LaunchedEffect(win, cin.aspect, cin.setup.mode, cin.setup.zoom, cin.setup.x, cin.setup.y, act.small) { zoom.settle(win, act.small) }
+    // also when the fingers leave: a small pinch keeps the settings as they were and still has to spring back
+    LaunchedEffect(win, cin.aspect, cin.setup.mode, cin.setup.zoom, cin.setup.x, cin.setup.y, act.small, zoom.held) { zoom.settle(win, act.small) }
     LaunchedEffect(Unit) { snapshotFlow { floatArrayOf(zoom.sx.value, zoom.sy.value, zoom.x.value, zoom.y.value) }.collect { stage.place(it[0], it[1], it[2], it[3]) } }
 
     Box(Modifier.fillMaxSize().onSizeChanged { win = Size(it.width.toFloat(), it.height.toFloat()) }) {
@@ -208,7 +212,13 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         // a page beside the film: the text goes to the middle of what is left
         val aside by animateFloatAsState(if (desk.leaf != null && act.landscape) 1f else 0f, M.settle(), label = "")
         // over the shade: the text keeps its full strength. It stands on the time line while that is there
-        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words; translationX = -PANEL.toPx() / 2 * aside }) { SubLayer(cin, picture, { maxOf(up * (panel - with(density) { 8.dp.toPx() }), lift * cardAt) }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
+        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words; translationX = -PANEL.toPx() / 2 * aside }) {
+            SubLayer(
+                cin, picture, { maxOf(up * (panel - with(density) { 8.dp.toPx() }), lift * cardAt) }, { if (act.small) .04f else desk.subAt },
+                // a long line wraps in what the page leaves free
+                { PANEL.toPx() * aside },
+            ) { desk.subRect = it }
+        }
         if (!act.small) {
             Waiting(cin, Modifier.align(Alignment.Center))
             Scrub(cin, desk)
@@ -251,8 +261,10 @@ private class Picture(val cin: Cinema) {
         if (held || win.width <= 0f) return
         val s = cin.setup
         val (ax, ay) = if (small) 1f to 1f else Frame.scale(s.mode, s.zoom, win.width, win.height, cin.aspect)
-        val gx = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else s.x * win.width
-        val gy = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else s.y * win.height
+        // a place kept in an upright window may lie outside a lying one
+        val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
+        val gx = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else Frame.held(s.x, fw, ax, win.width)
+        val gy = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else Frame.held(s.y, fh, ay, win.height)
         if (first || small) { first = cin.aspect <= 0f; sx.snapTo(ax); sy.snapTo(ay); x.snapTo(gx); y.snapTo(gy); return }
         kotlinx.coroutines.coroutineScope {
             launch { sx.animateTo(ax, M.settle()) }
@@ -344,14 +356,19 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                             val from = cin.pos
                             var dx = 0f
                             var y = d.position.y
-                            val ok = drag(d.id) { c ->
-                                dx += c.positionChange().x
-                                y = c.position.y
-                                c.consume()
-                                cin.scrubTo(from + Frame.seekBy(dx / area.width, cin.dur))
+                            var ok = false
+                            // the end comes also when the window shrinks under the finger
+                            try {
+                                ok = drag(d.id) { c ->
+                                    dx += c.positionChange().x
+                                    y = c.position.y
+                                    c.consume()
+                                    cin.scrubTo(from + Frame.seekBy(dx / area.width, cin.dur))
+                                }
+                            } finally {
+                                // a finger thrown to the top edge takes the seek back
+                                cin.scrubEnd(ok && y > edge / 2)
                             }
-                            // a finger thrown to the top edge takes the seek back
-                            cin.scrubEnd(ok && y > edge / 2)
                         }
 
                         LEVEL -> if (inner) {

@@ -111,6 +111,7 @@ import com.sm.ganjeh.design.dragSelect
 import com.sm.ganjeh.design.origin
 import com.sm.ganjeh.design.paneName
 import com.sm.ganjeh.design.pinchSteps
+import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.rememberScroller
 import com.sm.ganjeh.design.rememberStack
 import com.sm.ganjeh.design.shimmer
@@ -154,6 +155,8 @@ fun VideoPane(active: Boolean) {
         shelf = withContext(Dispatchers.Default) { Shelves.build(l, sort) }
         if (sel.active) sel.keep(withContext(Dispatchers.Default) { l.mapTo(HashSet()) { it.path } })
     }
+    // what is chosen is what is seen: nothing stays chosen behind another page or tab
+    LaunchedEffect(stack.top.id) { sel.clear() }
     LaunchedEffect(VideoDoor.folder) { VideoDoor.folder?.let { stack.root(); stack.push(DIR + it); VideoDoor.folder = null } }
     val s = shelf
     val room = remember(s, watched, go) { s?.let { Room(go, it, watched, sel, stack::push) { p -> details = p } } }
@@ -323,7 +326,7 @@ private fun Home(room: Room?, sort: Int) {
                 )
             }
         },
-        under = { Tabs(listOf(tr("همه", "All"), tr("پوشه‌ها", "Folders")), tab) { tab = it } },
+        under = { Tabs(listOf(tr("همه", "All"), tr("پوشه‌ها", "Folders")), tab) { if (it != tab) room?.sel?.clear(); tab = it } },
     ) { pad ->
         val places = rememberSaveableStateHolder()
         AnimatedContent(
@@ -389,7 +392,7 @@ private fun Folders(room: Room, pad: PaddingValues) {
                 ) {
                     Heap(f.list, Modifier.size(88.dp, 58.dp), 50.dp)
                     Column(Modifier.weight(1f)) {
-                        Txt(f.name, style = T.strong)
+                        Txt(placeName(f.dir), style = T.strong)
                         Txt(remember(f, Fmt.fa) { parts(Fmt.count(f.list.size, "ویدیو", "video", "videos"), Fmt.size(f.list.sumOf { it.size })) }, style = T.small, color = C.dim)
                     }
                     Onward()
@@ -428,7 +431,7 @@ private fun FolderPage(room: Room?, dir: String, sort: Int, back: () -> Unit) {
         }
     }
     Page(
-        dir.substringAfterLast('/'), onBack = back,
+        placeName(dir), onBack = back,
         actions = { if (room != null) IconBtn(Ic.folder, tr("نمایش در فایل‌ها", "Show in files")) { room.go.folder(dir) }; SortButton(sort) },
     ) { pad ->
         Filled(room, cells, pad, tr("ویدیویی در این پوشه نیست", "There are no videos in this folder")) { r, l -> Wall(r, l, cols, emptyList(), pad, ::step) }

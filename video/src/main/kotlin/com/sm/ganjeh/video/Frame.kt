@@ -36,6 +36,9 @@ object Frame {
     /** The furthest the picture may move to one side, in parts of the window; it never leaves an edge open. */
     fun room(picture: Float, scale: Float, window: Float): Float = if (window <= 0f) 0f else max(0f, (picture * scale - window) / 2 / window)
 
+    /** A moved picture in px: [part] of the window as it was kept, held where no edge opens in the window of now. */
+    fun held(part: Float, picture: Float, scale: Float, window: Float): Float = room(picture, scale, window).let { part.coerceIn(-it, it) * window }
+
     /** Where a pinch comes to rest: the whole picture and the full window catch it lightly. */
     fun rest(zoom: Float, fill: Float): Int = if (zoom < 1.05f) FIT else if (abs(zoom / fill - 1f) < .06f) FILL else FREE
 

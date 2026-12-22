@@ -94,7 +94,7 @@ object Shelves {
         for ((k, l) in groups) if (l.size > 1 || l[0].name.season > 0) shows.add(Show(k, l.maxBy { it.pic.time }.title, l.sortedWith(order))) else single.addAll(l)
         return Shelf(
             sortShows(shows, sort), sortFilms(single, sort), (CAMERA..SHORT).filter { clips[it].isNotEmpty() }.map { Clips(it, clips[it]) },
-            dirs.map { Folder(it.key, it.value) }.let { l -> if (sort and 3 == NAME) l.sortedWith(compareBy(NameOrder) { it.name }).turn(sort) else l },
+            sortFolders(dirs.map { Folder(it.key, it.value) }, sort),
         )
     }
 
@@ -115,6 +115,14 @@ object Shelves {
         LENGTH -> l.sortedByDescending { it.length }
         SIZE -> l.sortedByDescending { it.size }
         else -> l.sortedByDescending { it.newest }
+    }.turn(sort)
+
+    /** [l] comes in the order of its newest video. */
+    private fun sortFolders(l: List<Folder>, sort: Int) = when (sort and 3) {
+        NAME -> l.sortedWith(compareBy(NameOrder) { it.name })
+        LENGTH -> l.sortedByDescending { f -> f.list.sumOf { it.dur.toLong() } }
+        SIZE -> l.sortedByDescending { f -> f.list.sumOf { it.size } }
+        else -> l
     }.turn(sort)
 
     // ---- watching ----

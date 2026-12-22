@@ -58,6 +58,18 @@ class VideoLogicTest {
         assertEquals(listOf("Alien", "Rocky 2", "Rocky 10"), s.films.map { it.title })
     }
 
+    @Test fun folders_follow_every_order() {
+        // newest first, as the library gives them
+        val l = listOf(pic("/s/b/1.mp4", 10 * min, 300), pic("/s/c/2.mp4", 30 * min, 100), pic("/s/a/3.mp4", 20 * min, 200))
+        fun order(sort: Int) = Shelves.build(l, sort).folders.joinToString("") { it.name }
+        assertEquals("bca", order(Shelves.NEWEST))
+        assertEquals("acb", order(Shelves.NEWEST + 4))
+        assertEquals("abc", order(Shelves.NAME))
+        assertEquals("cab", order(Shelves.LENGTH))
+        assertEquals("bac", order(Shelves.SIZE))
+        assertEquals("cab", order(Shelves.SIZE + 4))
+    }
+
     @Test fun numbers_are_not_names() {
         assertTrue(Shelves.isNumber("VID_20250101_101010"))
         assertFalse(Shelves.isNumber("Blade Runner 2049"))
@@ -110,6 +122,22 @@ class VideoLogicTest {
         assertEquals("off", Setup(sub = "off").carried().sub)
     }
 
+    @Test fun short_clips_and_their_trace() {
+        assertTrue(tooShort(30_000, false, Setup(), false))
+        assertFalse(tooShort(45_000, false, Setup(), false))
+        assertFalse(tooShort(30_000, true, Setup(), false))
+        assertFalse(tooShort(30_000, false, Setup(speed = 2f), false))
+        assertFalse("set back to the usual: the old choice must go", tooShort(30_000, false, Setup(), true))
+    }
+
+    @Test fun inside_text_is_counted_as_the_file_reader_counts() {
+        val cues = "application/x-media3-cues"
+        val l = listOf("t:en#0" to "application/cea-608", "t:en#1" to cues, "t:fa#0" to cues)
+        assertEquals(0, insideTrack(l, "t:en#1"))
+        assertEquals(1, insideTrack(l, "t:fa#0"))
+        assertEquals("captions have no text to read", -1, insideTrack(l, "t:en#0"))
+    }
+
     // ---- sums of the window ----
 
     @Test fun picture_in_the_window() {
@@ -159,6 +187,15 @@ class VideoLogicTest {
         assertEquals("a moment earlier", 58_000L, Frame.startAt(60_000, 600_000))
         assertEquals("nearly over: from the top", 0L, Frame.startAt(590_000, 600_000))
         assertEquals(0L, Frame.startAt(3_000, 600_000))
+    }
+
+    @Test fun a_kept_place_stays_inside_the_window_of_now() {
+        // filled upright and moved far to the side, then turned
+        val (w, h) = Frame.fit(2400f, 1080f, 16 / 9f)
+        val s = Frame.fill(2400f, 1080f, 16 / 9f)
+        assertEquals(0f, Frame.held(1.2f, w, s, 2400f), .001f)
+        assertEquals(0f, Frame.held(.01f, h, s, 1080f) - 10.8f, .001f)
+        assertEquals(-Frame.room(w, 2f, 2400f) * 2400f, Frame.held(-9f, w, 2f, 2400f), .001f)
     }
 
     // ---- subtitle text ----

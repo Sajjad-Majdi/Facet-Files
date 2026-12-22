@@ -25,6 +25,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -297,12 +298,15 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
                 }
             }
         }
-        if (act.landscape) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
-            ends()
-            Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 16.dp) }
-        } else {
-            Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) { Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 6.dp) } }
-            ends()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // lying but narrow (a split screen, a small phone): two rows as upright, so that the keys do not overlap
+            if (act.landscape && maxWidth >= 600.dp) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
+                ends()
+                Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 16.dp) }
+            } else Column {
+                Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) { Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 6.dp) } }
+                ends()
+            }
         }
     }
 }
@@ -310,11 +314,13 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
 /** Where the film went on from; a tap takes it from the start. It leaves by itself. */
 @Composable
 private fun Resumed(cin: Cinema, desk: Desk) {
-    val at = remember { cin.begun ?: 0 }
+    // the next episode may tell its own place while this is still here; while it leaves, the last one stays
+    var at by remember { mutableLongStateOf(0) }
+    cin.begun?.let { at = it }
     Reads {
         Row(Modifier.tap(S.pill, .04f) { desk.touched++; cin.begun = null; cin.seek(0) }.heightIn(min = 48.dp).padding(horizontal = 14.dp).halo(.35f), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
             val t = Fmt.time(at)
-            Txt(tr("ادامه از $t", "Resumed at $t"), style = T.small.lit())
+            SwapText(tr("ادامه از $t", "Resumed at $t"), style = T.small.lit())
             Txt(tr("از اول", "Start over"), style = T.small.merge(fontWeight = T.strong.fontWeight).lit(), color = C.accent)
         }
     }
@@ -372,14 +378,18 @@ private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: M
                     var ms = ((f.position.x - pad) / w).coerceIn(0f, 1f) * cin.dur
                     held = true
                     cin.scrubTo(ms.toLong())
-                    val ok = drag(f.id) { c ->
-                        val away = abs(c.position.y - size.height / 2).toDp().value
-                        ms = (ms + c.positionChange().x / w * cin.dur * Frame.fineness(away)).coerceIn(0f, cin.dur.toFloat())
-                        c.consume()
-                        cin.scrubTo(ms.toLong())
+                    var ok = false
+                    try {
+                        ok = drag(f.id) { c ->
+                            val away = abs(c.position.y - size.height / 2).toDp().value
+                            ms = (ms + c.positionChange().x / w * cin.dur * Frame.fineness(away)).coerceIn(0f, cin.dur.toFloat())
+                            c.consume()
+                            cin.scrubTo(ms.toLong())
+                        }
+                    } finally {
+                        cin.scrubEnd(ok)
+                        held = false
                     }
-                    cin.scrubEnd(ok)
-                    held = false
                     desk.touched++
                 }
             }

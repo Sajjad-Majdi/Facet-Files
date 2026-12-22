@@ -36,8 +36,8 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -365,12 +365,15 @@ private fun SpeedPage(cin: Cinema) {
 @Composable
 private fun SleepPage(cin: Cinema) {
     val close = LocalClose.current
-    var left by remember { mutableFloatStateOf(0f) }
     val at = cin.sleepAt
-    LaunchedEffect(at) { while (at != null && at > 0) { left = (at - System.currentTimeMillis()).coerceAtLeast(0).toFloat(); delay(1000) } }
+    var left by remember { mutableLongStateOf(if (at != null && at > 0) (at - System.currentTimeMillis()).coerceAtLeast(0) else 0L) }
+    // the line keeps its last words while it leaves
+    var end by remember { mutableStateOf(at) }
+    if (at != null) end = at
+    LaunchedEffect(at) { while (at != null && at > 0) { left = (at - System.currentTimeMillis()).coerceAtLeast(0); delay(1000) } }
     AnimatedVisibility(at != null, enter = M.growIn, exit = M.growOut) {
         Line(
-            if (at == 0L) tr("در پایان این فیلم", "At the end of this film") else tr("خاموشی تا ", "Stops in ") + Fmt.time(left.toLong()), icon = Ic.moon,
+            if (end == 0L) tr("در پایان این فیلم", "At the end of this film") else tr("خاموشی تا ", "Stops in ") + Fmt.time(left), icon = Ic.moon,
             end = { Btn(tr("لغو", "Turn off"), { cin.sleep(null); close() }, kind = BtnKind.SOFT) },
         )
     }

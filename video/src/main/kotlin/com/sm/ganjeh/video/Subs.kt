@@ -38,6 +38,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.text.SubTrack
@@ -75,10 +76,10 @@ private fun saying(cin: Cinema, t: SubTrack?): List<Said> {
 
 /**
  * All subtitles over the picture. [picture] = the visible part of the film in the window, [floor] = height of the bars at the bottom
- * (they push the text up), [onRect] tells where the text is, so that it can be dragged.
+ * (they push the text up), [page] = px taken by a page beside the film, [onRect] tells where the text is, so that it can be dragged.
  */
 @Composable
-fun SubLayer(cin: Cinema, picture: Rect, floor: () -> Float, at: () -> Float, onRect: (Rect) -> Unit) {
+fun SubLayer(cin: Cinema, picture: Rect, floor: () -> Float, at: () -> Float, page: Density.() -> Float, onRect: (Rect) -> Unit) {
     val one = saying(cin, cin.cues)
     val two = saying(cin, cin.cues2)
     val inside = cin.live
@@ -87,13 +88,13 @@ fun SubLayer(cin: Cinema, picture: Rect, floor: () -> Float, at: () -> Float, on
     val size by VideoPrefs.subSize.flow.collectAsStateWithLifecycle()
     val colour by VideoPrefs.subColour.flow.collectAsStateWithLifecycle()
     val back by VideoPrefs.subBack.flow.collectAsStateWithLifecycle()
-    Block(first, second, false, size, colour, back, picture, floor, at, onRect)
-    Block(first, second, true, size, colour, back, picture, floor, at) {}
+    Block(first, second, false, size, colour, back, picture, floor, at, page, onRect)
+    Block(first, second, true, size, colour, back, picture, floor, at, page) {}
 }
 
 /** The lines of one place (bottom or top); the second subtitle stands over the first one, smaller. */
 @Composable
-private fun Block(first: List<Said>, second: List<Said>, top: Boolean, size: Float, colour: Int, back: Int, picture: Rect, floor: () -> Float, at: () -> Float, onRect: (Rect) -> Unit) {
+private fun Block(first: List<Said>, second: List<Said>, top: Boolean, size: Float, colour: Int, back: Int, picture: Rect, floor: () -> Float, at: () -> Float, page: Density.() -> Float, onRect: (Rect) -> Unit) {
     Layout({
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Lines(second.filter { it.top == top }, size * .8f, colour, back, picture)
@@ -101,7 +102,7 @@ private fun Block(first: List<Said>, second: List<Said>, top: Boolean, size: Flo
         }
     }) { m, c ->
         val side = 16.dp.roundToPx()
-        val p = m[0].measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = (c.maxWidth - 2 * side).coerceAtLeast(0)))
+        val p = m[0].measure(c.copy(minWidth = 0, minHeight = 0, maxWidth = (c.maxWidth - page().roundToInt() - 2 * side).coerceAtLeast(0)))
         layout(c.maxWidth, c.maxHeight) {
             val edge = 6.dp.toPx()
             val x = (picture.center.x - p.width / 2f).coerceIn(side.toFloat(), (c.maxWidth - side - p.width).toFloat().coerceAtLeast(side.toFloat()))

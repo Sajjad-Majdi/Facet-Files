@@ -69,6 +69,7 @@ import com.sm.ganjeh.design.Icon as LineIcon
 
 private const val FILM = "film"
 private const val NEXT = "next"
+private const val PREV = "prev"
 
 /** The player for a path or link; [next] = the films after it, in order; [at] = where it starts, -1 = where it was left. */
 fun playerIntent(c: Context, uri: String, next: List<String> = emptyList(), at: Long = -1): Intent =
@@ -165,7 +166,7 @@ class PlayerActivity : ComponentActivity() {
         cinema.onState = ::state
         cinema.onPicture = ::controls
         cinema.player.setVideoSurfaceView(stage.surface)
-        if (!take(intent)) { finish(); return }
+        if (saved?.let(::again) != true && !take(intent)) { finish(); return }
         setContentView(stage)
         stage.surface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(h: SurfaceHolder) { h.removeCallback(this); stage.postDelayed(::controls, 450) }
@@ -195,6 +196,21 @@ class PlayerActivity : ComponentActivity() {
         return true
     }
 
+    /** The system had thrown the app away: the film of that moment and its neighbours, from where it was left. A newer intent comes after this and wins. */
+    private fun again(s: Bundle): Boolean {
+        val u = s.getString(FILM)
+        if (u.isNullOrEmpty()) return false
+        cinema.open(u, s.getStringArrayList(NEXT) ?: emptyList(), prev = s.getStringArrayList(PREV) ?: emptyList())
+        return true
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        out.putString(FILM, cinema.key)
+        out.putStringArrayList(PREV, ArrayList(cinema.before.takeLast(200)))
+        out.putStringArrayList(NEXT, ArrayList(cinema.after.take(200)))
+    }
+
     override fun onStart() { super.onStart(); cinema.hearVolume(); cinema.wake() }
 
     override fun onPause() {
@@ -211,7 +227,8 @@ class PlayerActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         if (live?.get() === this) live = null
-        if (session != null) runCatching { unregisterReceiver(commands) }
+        // not registered when there was no film to open
+        runCatching { unregisterReceiver(commands) }
         session?.release()
         cinema.close()
     }
@@ -327,7 +344,10 @@ class PlayerActivity : ComponentActivity() {
     /** The sound goes on in the music disc, the window closes. */
     fun listen() {
         val at = cinema.pos
-        val s = looseSong(cinema.key, title(), dur = cinema.dur.toInt())
+        val src = cinema.path ?: cinema.key
+        // another app lends its link to this window only: the music service reads it after the window has closed
+        if (src.startsWith("content:")) runCatching { grantUriPermission(packageName, Uri.parse(src), Intent.FLAG_GRANT_READ_URI_PERMISSION) }.onFailure { warn("sound only", it) }
+        val s = looseSong(src, title(), dur = cinema.dur.toInt())
         cinema.player.pause()
         cinema.save()
         Music.play(listOf(s), 0, at)
@@ -352,16 +372,22 @@ class PlayerActivity : ComponentActivity() {
 
     private fun keep(b: Bitmap, name: String) = lifecycleScope.launch {
         val path = withContext(Io.disk) {
+            var u: Uri? = null
             runCatching {
                 val v = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.jpg"); put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Ganjeh"); put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
-                val u = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
-                contentResolver.openOutputStream(u)!!.use { check(b.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
-                contentResolver.update(u, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-                contentResolver.query(u, arrayOf("_data"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-            }.onFailure { warn("frame shot", it) }.getOrNull()
+                val to = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                u = to
+                contentResolver.openOutputStream(to)!!.use { check(b.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
+                contentResolver.update(to, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                contentResolver.query(to, arrayOf("_data"), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.onFailure { e ->
+                warn("frame shot", e)
+                // our own half-made entry must not stay behind
+                u?.let { runCatching { contentResolver.delete(it, null, null) } }
+            }.getOrNull()
         }
         if (path == null) noShot(null) else Toaster.show(tr("قاب در گالری ذخیره شد", "Frame saved to the gallery"), tr("فرستادن", "Share")) { Out.share(this@PlayerActivity, listOf(path)) }
     }

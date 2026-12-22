@@ -1,5 +1,8 @@
 package com.sm.ganjeh.video
 
+/** Very short clips leave no trace unless seen to the end or something was set; [kept] = a trace is there, and it stays right. */
+internal fun tooShort(dur: Long, ended: Boolean, setup: Setup, kept: Boolean) = dur < 45_000 && !ended && setup == Setup() && !kept
+
 /** How one film is set. It is kept as text next to its place ([com.sm.ganjeh.core.Watch.setup]): one "key value" per line. */
 data class Setup(
     /** "" = the player chooses, else the id of a [Track] */
