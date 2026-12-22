@@ -357,7 +357,7 @@ private fun home(s: Shelf, resume: List<Resume>): Pair<List<Cell>, List<Pic>> {
     if (s.shows.isNotEmpty()) { out.add(HeadCell("h:shows", tr("سریال‌ها", "Shows"), 0)); s.shows.mapTo(out) { ShowCell(it) } }
     if (s.films.isNotEmpty()) { out.add(HeadCell("h:films", tr("فیلم‌ها", "Films"), 0)); s.films.mapTo(out) { FilmCell(it, emptyList()) } }
     val spread = if (s.films.isEmpty() && s.shows.isEmpty()) s.clips.maxByOrNull { it.list.size } else null
-    for (c in s.clips) if (c !== spread) { out.add(HeadCell("h:clips${c.kind}", clipName(c.kind), c.list.size, CLIPS + c.kind)); out.add(StripCell(c)) }
+    for (c in s.clips) if (c !== spread) { out.add(HeadCell("h:clips${c.kind}", clipName(c.kind), 0, CLIPS + c.kind)); out.add(StripCell(c)) }
     if (spread != null) { out.add(HeadCell("h:spread", clipName(spread.kind), 0)); spread.list.forEachIndexed { i, p -> out.add(ClipCell(p, i)) } }
     return out to (spread?.list ?: emptyList())
 }
