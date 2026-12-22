@@ -162,10 +162,10 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
     val light = p.accent
     Glass {
         Row(
-            Modifier.height(56.dp).padding(horizontal = 6.dp)
+            Modifier.height(56.dp)
                 .pointerInput(Unit) {
                     val cell = 56.dp.toPx()
-                    fun at(px: Float) = ((px - 6.dp.toPx()) / cell - .5f).coerceIn(0f, 3f)
+                    fun at(px: Float) = (px / cell - .5f).coerceIn(0f, 3f)
                     awaitEachGesture {
                         val d = awaitFirstDown(false)
                         val s = awaitHorizontalTouchSlopOrCancellation(d.id) { c, _ -> c.consume() } ?: return@awaitEachGesture
@@ -184,11 +184,11 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
                     val c = Offset(cell * (x + .5f), size.height / 2)
                     // the light stretches while it travels
                     val far = abs(x - x.roundToInt()) * 14.dp.toPx()
-                    val w = 52.dp.toPx() + far
-                    val h = 52.dp.toPx() - far * .3f
-                    // a circle at rest; icon and name sit close to its middle, so the name stays inside
+                    val w = 50.dp.toPx() + far
+                    val h = 50.dp.toPx() - far * .3f
+                    // a circle at rest, 3 dp from the edge of the bar on every side; icon and name sit close to its middle, so the name stays inside
                     drawRoundRect(light.copy(alpha = .2f), Offset(c.x - w / 2, c.y - h / 2), Size(w, h), CornerRadius(h / 2))
-                    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .34f), light.copy(alpha = 0f)), c, 34.dp.toPx()), 34.dp.toPx(), c)
+                    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .3f), light.copy(alpha = 0f)), c, 25.dp.toPx()), h / 2, c)
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -199,7 +199,7 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
                     Alignment.Center,
                 ) {
                     Glyph(paneIcons[i], Modifier.graphicsLayer { translationY = -8.5.dp.toPx() * on; scaleX = 1f - .1f * on; scaleY = scaleX }, 23.dp, if (i == pane) p.accent else if (four) androidx.compose.ui.graphics.lerp(p.dim, p.tone(Pane.hues[i]), .6f) else p.dim, stroke = if (i == pane) 2.1f else 1.8f)
-                    Txt(paneName(i), Modifier.graphicsLayer { alpha = on.coerceIn(0f, 1f); translationY = 9.5.dp.toPx(); scaleX = .6f + .3f * on; scaleY = scaleX }, T.tiny, p.accent)
+                    Txt(paneName(i), Modifier.graphicsLayer { alpha = on.coerceIn(0f, 1f); translationY = 9.dp.toPx(); scaleX = .52f + .28f * on; scaleY = scaleX }, T.tiny, p.accent)
                 }
             }
         }

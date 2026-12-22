@@ -76,9 +76,10 @@ internal fun rememberSpin(on: Boolean): Spin {
 @Composable
 internal fun Record(spin: Spin, full: () -> Float, cover: @Composable () -> Unit) {
     val p = C
-    val far = lerp(p.accent, p.bg, if (p.dark) .62f else .72f)
-    val mid = lerp(p.accent, p.bg, if (p.dark) .4f else .5f)
-    val near = p.accent
+    // the outer ones are the same light, only thinner: mixed with the page they would turn grey
+    val near = if (p.dark) p.accent else lerp(p.accent, p.glow.copy(alpha = 1f), .25f)
+    val mid = near.copy(alpha = .42f)
+    val far = near.copy(alpha = .24f)
     Box(Modifier.fillMaxSize()) {
         // they turn against each other, so the pattern never stands still. Each turn is a whole number of petals when the angle starts again
         Petals(spin, full, .5f, .05f, far, -.5f, .035f)
@@ -122,7 +123,7 @@ private fun Petals(spin: Spin, full: () -> Float, out: Float, deep: Float, color
                 if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             path.close()
-            val light = Brush.linearGradient(listOf(lerp(color, Color.White, .22f), color), Offset(s * .15f, s * .1f), Offset(s * .85f, s * .9f))
+            val light = Brush.linearGradient(listOf(lerp(color, Color.White.copy(alpha = color.alpha), .22f), color), Offset(s * .15f, s * .1f), Offset(s * .85f, s * .9f))
             onDrawBehind { drawPath(path, light) }
         },
     )
