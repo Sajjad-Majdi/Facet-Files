@@ -44,6 +44,7 @@ import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.Store
 import com.sm.ganjeh.core.ops.FileOps
+import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.ops.VolumeKind
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
@@ -100,13 +101,16 @@ fun HomePage() {
         Home.changes().collect { Home.refreshRecent(); Volumes.refresh() }
     }
     val main = remember { android.os.Environment.getExternalStorageDirectory().path }
-    val shelves by produceState<List<Shelf>?>(null, pins, volumes, seen, recent) {
+    val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
+    val shelves by produceState<List<Shelf>?>(null, pins, volumes, seen, recent, hidden) {
         if (seen) value = withContext(Io.disk) {
             // the phone itself is there before the storages are read
             val stores = volumes.orEmpty().associate { it.path to it.kind }.ifEmpty { mapOf(main to VolumeKind.Internal) }
             val all = stores.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
             val p = pins.filter { it !in stores }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
-            all + p + usual.mapNotNull { n -> File(main, n).takeIf { it.isDirectory && it.path !in pins }?.let { Shelf(it.path, it.lastModified(), false) } }
+            // every folder of the phone: the usual ones first, the rest by name
+            val rest = File(main).listFiles { f -> f.name !in usual && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty().sortedWith { a, b -> NameOrder.compare(a.name, b.name) }
+            all + p + (usual.map { File(main, it) }.filter { it.isDirectory } + rest).filter { it.path !in pins }.map { Shelf(it.path, it.lastModified(), false) }
         }
     }
     val grid = rememberLazyGridState()
