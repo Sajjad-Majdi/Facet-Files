@@ -129,7 +129,7 @@ internal class Rig : AutoCloseable {
     fun wait(op: Op): OpState.End = runBlocking { withTimeout(60_000) { op.await() } }
     fun done(op: Op): OpState.Done = wait(op).let { it as? OpState.Done ?: throw AssertionError("not done: ${(it as? OpState.Failed)?.detail ?: it}") }
     fun failed(op: Op, reason: Reason): OpState.Failed = (wait(op) as OpState.Failed).also { assertEquals(it.detail, reason, it.reason) }
-    fun ask(op: Op): Clash = runBlocking { withTimeout(60_000) { (op.state.first { it is OpState.Asking || it is OpState.End } as OpState.Asking).clash } }
+    fun ask(op: Op): Clash = runBlocking { withTimeout(60_000) { (op.state.first { it is OpState.Asking && !it.clash.answer.isDone || it is OpState.End } as OpState.Asking).clash } }
     /** Waits for the question and answers it. */
     fun answer(op: Op, c: Choice, all: Boolean = false): Clash = ask(op).also { assertTrue(op.answer(it, c, all)) }
     fun until(what: () -> Boolean) {
