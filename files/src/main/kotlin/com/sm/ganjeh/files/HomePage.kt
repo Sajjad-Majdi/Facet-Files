@@ -55,7 +55,6 @@ import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.MenuButton
-import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Line
@@ -88,7 +87,7 @@ private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val 
 /** The list as it was last: coming back to the page it is simply there. */
 private var known: List<Shelf>? = null
 
-/** The first page of the pane: what is new, the storages and folders, the trash. Of the space it tells only what is free. */
+/** The first page of the pane: what is new, the storages and folders. The trash is in the menu. Of the space it tells only what is free. */
 @Composable
 fun HomePage() {
     val desk = LocalDesk.current
@@ -96,11 +95,9 @@ fun HomePage() {
     val seen = LocalOnScreen.current
     val volumes by Volumes.flow.collectAsStateWithLifecycle()
     val recent by Home.recent.collectAsStateWithLifecycle()
-    val trash by Home.trash.collectAsStateWithLifecycle()
     val pins by Store.pins.collectAsStateWithLifecycle()
     LaunchedEffect(seen) {
         if (!seen) return@LaunchedEffect
-        launch { FileOps.trashVersion.collect { Home.refreshTrash() } }
         launch { FileOps.active.drop(1).collect { if (it.isEmpty()) Volumes.refresh() } }
         Volumes.refresh()
         Home.refreshRecent()
@@ -135,6 +132,7 @@ fun HomePage() {
         MenuButton(Ic.more, tr("بیشتر", "More")) {
             listOf(
                 Entry(tr("فایل‌های پنهان", "Hidden files"), Ic.eye, checked = Prefs.showHidden.value) { Prefs.showHidden.value = !Prefs.showHidden.value },
+                Entry(tr("سطل زباله", "Trash"), Ic.trash) { desk.stack.push(Place.Trash) },
                 Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
             )
         }
@@ -154,14 +152,6 @@ fun HomePage() {
                 }
             }
             items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
-            if (shelves != null) item("trash", wide) {
-                val t = trash
-                Line(
-                    tr("سطل زباله", "Trash"), Modifier.animateItem().padding(top = 6.dp), Ic.trash, pad = 8.dp,
-                    sub = if (t == null) null else if (t.first == 0) tr("خالی", "Empty") else parts(Fmt.count(t.first, "مورد", "item", "items"), Fmt.size(t.second)),
-                    onward = true,
-                ) { desk.stack.push(Place.Trash) }
-            }
         }
     }
 }

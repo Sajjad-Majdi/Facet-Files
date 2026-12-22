@@ -131,14 +131,11 @@ object Home {
     private val saved = Pref("files.types", "")
     private val _types by lazy { MutableStateFlow(load()) }
     private val _recent = MutableStateFlow<List<Found>?>(null)
-    private val _trash = MutableStateFlow<Pair<Int, Long>?>(null)
 
     /** Bytes per [Group] for every volume. */
     val types: StateFlow<Map<String, LongArray>> get() = _types
     val recent: StateFlow<List<Found>?> get() = _recent
 
-    /** Number and size of the things in the trash. */
-    val trash: StateFlow<Pair<Int, Long>?> get() = _trash
 
     private fun load(): Map<String, LongArray> = saved.value.split('\n').mapNotNull { l ->
         val p = l.split('|')
@@ -146,7 +143,6 @@ object Home {
         if (n?.size == Group.entries.size) p[0] to n.toLongArray() else null
     }.toMap()
 
-    suspend fun refreshTrash() { _trash.value = FileOps.trashItems().let { l -> l.size to l.sumOf { it.size.coerceAtLeast(0) } } }
 
     suspend fun refreshRecent() = withContext(Io.disk) {
         try { _recent.value = Finder.recent(30) } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { warn("recent", e); if (_recent.value == null) _recent.value = emptyList() }

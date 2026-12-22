@@ -86,6 +86,8 @@ internal object Albums {
     const val VIDEOS = "*videos"
     const val SHOTS = "*shots"
     const val TRASH = "*trash"
+    /** the trash of all files, as in the Files pane */
+    const val BIN = "*bin"
 
     /** Paths that are on their way to the trash or to another folder: left out at once, before the phone's database knows. */
     val leaving = MutableStateFlow<Set<String>>(emptySet())

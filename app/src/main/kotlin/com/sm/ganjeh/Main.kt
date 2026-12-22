@@ -62,8 +62,10 @@ import com.sm.ganjeh.design.panePalette
 import com.sm.ganjeh.design.rememberBackdrop
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.files.Bin
 import com.sm.ganjeh.files.FilesDoor
 import com.sm.ganjeh.files.FilesPane
+import com.sm.ganjeh.files.TrashPage
 import com.sm.ganjeh.gallery.GalleryDoor
 import com.sm.ganjeh.gallery.GalleryPane
 import com.sm.ganjeh.gallery.PhotoViewer
@@ -249,11 +251,12 @@ private fun Panes(turn: Turn, glass: List<Palette>, pane: Int, alive: List<Int>,
                 },
             ) {
                 val active = i == pane && !covered
+                val go = LocalGo.current
                 // glass inside of the panes must not look at the layer it is part of (it would draw itself for ever)
                 CompositionLocalProvider(LocalOnScreen provides (on && !covered && started), LocalBackdrop provides null, LocalPalette provides glass[i]) {
                         when (i) {
                             Pane.FILES -> FilesPane(active)
-                            Pane.GALLERY -> GalleryPane(active)
+                            Pane.GALLERY -> GalleryPane(active) { back, root -> TrashPage(back, root, go::folder, Bin.PHOTOS.bit or Bin.FILMS.bit) }
                             Pane.MUSIC -> MusicPane(active)
                             else -> VideoPane(active)
                         }

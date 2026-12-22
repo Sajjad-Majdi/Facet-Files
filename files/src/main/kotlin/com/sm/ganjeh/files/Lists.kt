@@ -91,11 +91,11 @@ import com.sm.ganjeh.core.ops.Entry as Disk
 
 /** Rows from many folders: the second line says where each one is. */
 @Composable
-fun FileRows(items: List<Item>, sel: Selection<String>, pad: PaddingValues, note: (Item) -> String, bubble: (Item) -> String, list: LazyListState = rememberLazyListState(), onOpen: (Item, Rect) -> Unit) {
+fun FileRows(items: List<Item>, sel: Selection<String>, pad: PaddingValues, note: (Item) -> String, bubble: (Item) -> String, list: LazyListState = rememberLazyListState(), root: (() -> Unit)? = null, onOpen: (Item, Rect) -> Unit) {
     val scroller = rememberScroller(list)
     val keys = remember(items) { items.map { it.path } }
     LaunchedEffect(keys) { sel.keep(keys) }
-    TopTap(scroller, LocalDesk.current) { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
+    TopTap(scroller, root ?: LocalDesk.current.let { d -> { d.stack.root() } }) { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize().dragSelect(scroller, sel, keys), list, pad) {
             items(items, { it.path }) { x -> Cell(x, Modifier.animateItem(M.slowFade, M.place, M.fade), picking = sel.active, on = x.path in sel, note = note(x)) { if (sel.active) sel.toggle(x.path) else onOpen(x, it) } }
@@ -156,9 +156,9 @@ fun TypePage(root: String, group: Group) {
 
 // ---- trash ----
 
+/** Every pane can have it: it knows nothing of the desk. [first] = the filters it starts with, [root] = to the first page of the pane, [show] = a folder with something to light up in it. */
 @Composable
-fun TrashPage() {
-    val desk = LocalDesk.current
+fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Unit, first: Int = 0) {
     val seen = LocalOnScreen.current
     val sel = rememberSelection()
     var all by remember { mutableStateOf<List<TrashItem>?>(null) }
@@ -169,7 +169,7 @@ fun TrashPage() {
     LaunchedEffect(seen) { if (seen) FileOps.trashVersion.collect { all = FileOps.trashItems() } }
     val whole = remember(all) { all?.map { t -> Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) } }
     // one bit per [Bin]; none = everything
-    var bins by rememberSaveable { mutableIntStateOf(0) }
+    var bins by rememberSaveable { mutableIntStateOf(first) }
     val list = rememberLazyListState()
     val items = remember(whole, bins) { whole?.filter { Bin.shows(bins, it.kind) } }
     val byPath = remember(all) { all.orEmpty().associateBy { it.path } }
@@ -179,12 +179,12 @@ fun TrashPage() {
         sel, {
             listOf(
                 Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { ids().let { if (it.isNotEmpty()) ask = it } },
-                Entry(tr("برگرداندن", "Restore"), Ic.undo) { desk.restore(ids()); sel.clear() },
+                Entry(tr("برگرداندن", "Restore"), Ic.undo) { restore(ids(), show); sel.clear() },
             )
         }, { if (sel.count < items.orEmpty().size) listOf(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(items.orEmpty().map { it.path }) }) else emptyList() },
     )
     Page(
-        tr("سطل زباله", "Trash"), onBack = { desk.stack.pop() },
+        tr("سطل زباله", "Trash"), onBack = onBack,
         actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) {
             // with a filter only what is seen goes; an empty list would mean the whole trash
             Btn(if (bins == 0) tr("خالی کردن", "Empty") else tr("حذف این‌ها", "Delete these"), { if (bins == 0) ask = emptyList() else shown().map { it.id }.let { if (it.isNotEmpty()) ask = it } }, kind = BtnKind.PLAIN)
@@ -202,11 +202,11 @@ fun TrashPage() {
                 0 -> Waiting(pad)
                 1 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
                 2 -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("چیزی از این نوع نیست", "Nothing of this type")) }
-                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { parts(from(it), left(it, keep)) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }, list) { x, _ -> one = byPath[x.path] }
+                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { parts(from(it), left(it, keep)) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }, list, root) { x, _ -> one = byPath[x.path] }
             }
         }
     }
-    one?.let { t -> TrashSheet(t, keep, { ask = listOf(t.id) }) { one = null } }
+    one?.let { t -> TrashSheet(t, keep, { ask = listOf(t.id) }, { restore(listOf(t.id), show) }) { one = null } }
     ask?.let { l ->
         val n = Fmt.count(if (l.isEmpty()) all.orEmpty().size else l.size, "مورد", "item", "items")
         Ask(
@@ -225,8 +225,7 @@ private fun left(t: TrashItem, keep: Int): String = when (val d = t.daysLeft(kee
 }
 
 @Composable
-private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
-    val desk = LocalDesk.current
+private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onRestore: () -> Unit, onClose: () -> Unit) = Sheet(onClose) {
     val close = LocalClose.current
     val x = remember(t) { Item(Disk(t.path, t.name, t.isDir, t.size, t.trashed)) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -239,7 +238,7 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
     Line(if (t.original.isEmpty()) from(t) else pathText(parentOf(t.original)), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"), ltr = t.original.isNotEmpty())
     Buttons {
         Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
-        Btn(tr("برگرداندن", "Restore"), { desk.restore(listOf(t.id)); close() }, Modifier.weight(1f))
+        Btn(tr("برگرداندن", "Restore"), { onRestore(); close() }, Modifier.weight(1f))
     }
 }
 

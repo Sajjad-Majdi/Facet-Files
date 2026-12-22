@@ -65,9 +65,9 @@ object GalleryDoor {
     var album by mutableStateOf<String?>(null)
 }
 
-/** The gallery: all pictures and the albums side by side, an album page over them. */
+/** The gallery: all pictures and the albums side by side, an album page over them. [bin] = the trash page of the app, it gets the ways back and to the first page. */
 @Composable
-fun GalleryPane(active: Boolean) {
+fun GalleryPane(active: Boolean, bin: @Composable (onBack: () -> Unit, root: () -> Unit) -> Unit) {
     val lib by Albums.library.collectAsStateWithLifecycle()
     val stack = rememberStack("", { it }, { it })
     val wall = rememberWallState(Marks.level)
@@ -81,6 +81,7 @@ fun GalleryPane(active: Boolean) {
         when (page) {
             "" -> Root(lib, wall, stack, active)
             Albums.TRASH -> TrashPage(active, stack)
+            Albums.BIN -> bin({ stack.pop() }, { stack.root() })
             else -> AlbumPage(page, lib, active, stack)
         }
     }
@@ -127,7 +128,8 @@ private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: B
         paneName(1),
         actions = {
             MenuButton(Ic.more, tr("بیشتر", "More")) {
-                (if (tab == 0) levels(wall) else listOf(Entry(tr("آلبوم تازه", "New album"), Ic.folderPlus) { naming = true })) + Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() }
+                (if (tab == 0) levels(wall) else listOf(Entry(tr("آلبوم تازه", "New album"), Ic.folderPlus) { naming = true })) +
+                    Entry(tr("سطل زباله", "Trash"), Ic.trash) { stack.push(Albums.BIN) } + Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() }
             }
         },
         under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i ->

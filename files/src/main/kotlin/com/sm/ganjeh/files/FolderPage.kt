@@ -117,11 +117,14 @@ class SidePad(private val p: PaddingValues, private val side: Dp) : PaddingValue
 
 /** The active pane icon was tapped: up to the top of the list, and from there to the first page. */
 @Composable
-fun TopTap(s: Scroller, desk: Desk, atTop: () -> Boolean) {
+fun TopTap(s: Scroller, desk: Desk, atTop: () -> Boolean) = TopTap(s, { desk.stack.root() }, atTop)
+
+@Composable
+fun TopTap(s: Scroller, root: () -> Unit, atTop: () -> Boolean) {
     if (!LocalOnScreen.current) return
     val shell = LocalShell.current
     val first = remember { shell.toTop }
-    LaunchedEffect(shell.toTop) { if (shell.toTop != first && atTop()) desk.stack.root() }
+    LaunchedEffect(shell.toTop) { if (shell.toTop != first && atTop()) root() }
     ToTop(s)
 }
 

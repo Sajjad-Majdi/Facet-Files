@@ -109,19 +109,6 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
         if (i >= 0) { while (stack.list.lastIndex > i) stack.pop() } else stack.reset(listOf(Place.Home, Place.Folder(path)))
     }
 
-    /** Out of the trash; the message says where it went and opens that folder. */
-    fun restore(ids: List<String>) {
-        FileOps.restore(ids).tell(quiet = true) { s ->
-            val first = s.results.firstOrNull() ?: return@tell
-            if (s.failedCount > 0) return@tell
-            val n = Fmt.count(s.results.size, "مورد", "item", "items")
-            val to = placeOf(first)
-            Toaster.show(
-                if (s.results.all { parentOf(it) == parentOf(first) }) tr("$n به «$to» برگشت", "$n restored to “$to”") else tr("$n برگشت", "$n restored"), tr("نمایش", "Show"),
-            ) { show(parentOf(first), first) }
-        }
-    }
-
     /** The bar of selected things: tray, share, trash. */
     fun main(sel: Selection<String>, chosen: () -> List<Disk>, fixed: Boolean = false): List<Entry> = buildList {
         if (!fixed) add(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(chosen().map { it.path }); sel.clear() })
@@ -159,6 +146,19 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
             Toaster.undo(tr("به صفحه اول سنجاق شد", "Pinned to the first page")) { Store.setPins(Store.pins.value - path) }
             then()
         }
+    }
+}
+
+/** Out of the trash; the message says where it went and [show]s that folder. */
+internal fun restore(ids: List<String>, show: (String, String) -> Unit) {
+    FileOps.restore(ids).tell(quiet = true) { s ->
+        val first = s.results.firstOrNull() ?: return@tell
+        if (s.failedCount > 0) return@tell
+        val n = Fmt.count(s.results.size, "مورد", "item", "items")
+        val to = placeOf(first)
+        Toaster.show(
+            if (s.results.all { parentOf(it) == parentOf(first) }) tr("$n به «$to» برگشت", "$n restored to “$to”") else tr("$n برگشت", "$n restored"), tr("نمایش", "Show"),
+        ) { show(parentOf(first), first) }
     }
 }
 
