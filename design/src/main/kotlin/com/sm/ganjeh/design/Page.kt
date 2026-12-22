@@ -1,5 +1,7 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
@@ -300,7 +302,7 @@ fun <P : Any> rememberStack(start: P, save: (P) -> String, load: (String) -> P?)
 
 /** Shows the top page. Going deeper slides in from where the reading goes to (right, in Persian left), going back follows the system back gesture. Each page keeps its scroll place. */
 @Composable
-fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, content: @Composable (P) -> Unit) {
+fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, grows: (P) -> Boolean = { false }, content: @Composable (P) -> Unit) {
     val holder = rememberSaveableStateHolder()
     val density = LocalDensity.current
     val shift = with(density) { 36.dp.roundToPx() } * if (fromRight) -1 else 1
@@ -320,7 +322,11 @@ fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, content: @Compo
         stack.top to stack.depth, Modifier.fillMaxSize(),
         {
             shell.slim = 0f
-            when {
+            val deep = if (targetState.second > initialState.second) targetState else initialState
+            // it covers the page below until it is small again: that one comes in beneath it
+            if (targetState.second != initialState.second && grows(deep.first.page)) ContentTransform(
+                fadeIn(tween(if (deep === targetState) 60 else 1)), fadeOut(tween(100, 240)), if (deep === targetState) 0f else -1f,
+            ) else when {
                 targetState.second > initialState.second -> (slideInHorizontally(M.place) { shift } + fadeIn(M.slowFade)).togetherWith(slideOutHorizontally(M.place) { -shift / 2 } + fadeOut(M.fade))
                 targetState.second < initialState.second -> (slideInHorizontally(M.place) { -shift / 2 } + fadeIn(M.slowFade)).togetherWith(slideOutHorizontally(M.place) { shift } + fadeOut(M.fade))
                 else -> (fadeIn(M.slowFade) + scaleIn(M.settle(), .97f)).togetherWith(fadeOut(M.fade) + scaleOut(M.settle(), 1.02f))

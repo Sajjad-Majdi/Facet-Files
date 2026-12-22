@@ -80,6 +80,9 @@ private val usual = arrayOf("Download", "Documents", "DCIM", "Pictures", "Movies
 /** [store] = it is a whole storage. */
 private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val store: VolumeKind? = null)
 
+/** The list as it was last: coming back to the page it is simply there. */
+private var known: List<Shelf>? = null
+
 /** The first page of the pane: what is new, the storages and folders, the trash. Of the space it tells only what is free. */
 @Composable
 fun HomePage() {
@@ -100,7 +103,7 @@ fun HomePage() {
     }
     val main = remember { android.os.Environment.getExternalStorageDirectory().path }
     val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
-    val shelves by produceState<List<Shelf>?>(null, pins, volumes, seen, recent, hidden) {
+    val shelves by produceState(known, pins, volumes, seen, recent, hidden) {
         if (seen) value = withContext(Io.disk) {
             // the phone itself is there before the storages are read
             val stores = volumes.orEmpty().associate { it.path to it.kind }.ifEmpty { mapOf(main to VolumeKind.Internal) }
@@ -109,7 +112,7 @@ fun HomePage() {
             // every folder of the phone: the usual ones first, the rest by name
             val rest = File(main).listFiles { f -> f.name !in usual && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty().sortedWith { a, b -> NameOrder.compare(a.name, b.name) }
             all + p + (usual.map { File(main, it) }.filter { it.isDirectory } + rest).filter { it.path !in pins }.map { Shelf(it.path, it.lastModified(), false) }
-        }
+        }.also { known = it }
     }
     val grid = rememberLazyGridState()
     TopTap(rememberScroller(grid), desk) { false }
@@ -134,7 +137,7 @@ fun HomePage() {
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
             item("fh", wide) { Title(tr("پوشه‌ها", "Folders"), Modifier.animateItem()) }
             items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
-            item("trash", wide) {
+            if (shelves != null) item("trash", wide) {
                 val t = trash
                 Line(
                     tr("سطل زباله", "Trash"), Modifier.animateItem().padding(top = 6.dp), Ic.trash, pad = 8.dp,
@@ -151,7 +154,8 @@ fun HomePage() {
 private fun FreeButton(free: Long, onClick: (Rect) -> Unit) {
     val p = C
     val at = remember { Origin() }
-    Box(Modifier.heightIn(min = 44.dp).tap(S.pill, .04f) { onClick(at.rect) }, Alignment.Center) {
+    // buttons stand left to right: the gap is towards the title
+    Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .04f) { onClick(at.rect) }, Alignment.Center) {
         Row(Modifier.origin(at).drawBehind { drawRoundRect(p.soft, cornerRadius = CornerRadius(size.height)) }.heightIn(min = 36.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             Glyph(Ic.storage, size = 18.dp, color = p.onSoft)
             Free(free, T.strong, p.onSoft)

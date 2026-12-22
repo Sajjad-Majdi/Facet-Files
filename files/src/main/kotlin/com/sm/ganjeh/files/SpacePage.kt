@@ -139,7 +139,8 @@ private fun Grown(desk: Desk, content: @Composable () -> Unit) {
             val r = lerp(from, Rect(0f, 0f, size.width, size.height), k)
             path.rewind()
             path.addRoundRect(RoundRect(r, CornerRadius(from.height / 2 + (S.sheet.toPx() - from.height / 2) * k)))
-            drawPath(path, lerp(p.soft, p.bg, (k * 2).coerceIn(0f, 1f)), alpha = (3f - 3f * k).coerceIn(0f, 1f))
+            // solid all the way: the page below never looks through between the cards
+            drawPath(path, lerp(p.soft, p.bg, (k * 2).coerceIn(0f, 1f)))
             clipPath(path) { this@drawWithContent.drawContent() }
         },
     ) { Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((t.value - .1f) * 2f).coerceIn(0f, 1f) }) { content() } }

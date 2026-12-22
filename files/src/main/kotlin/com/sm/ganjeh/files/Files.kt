@@ -69,7 +69,7 @@ fun FilesPane(active: Boolean) {
     LaunchedEffect(here) { shell.folder = here }
 
     CompositionLocalProvider(LocalDesk provides desk) {
-        StackHost(stack, active) { p ->
+        StackHost(stack, active, { it == Place.Space }) { p ->
             when (p) {
                 Place.Home -> HomePage()
                 is Place.Folder -> FolderPage(p.path, p.mark)
