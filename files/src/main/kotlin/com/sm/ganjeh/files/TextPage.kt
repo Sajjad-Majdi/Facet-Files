@@ -507,8 +507,8 @@ private fun Reader(paper: Paper, size: Int, pad: PaddingValues, list: LazyListSt
     val text = paper.text
     val cuts = paper.cuts
     val scroller = rememberScroller(list)
-    // the end of the text must come up over the keyboard
-    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime).pinchSteps { d -> letters.value = (letters.value + d * 2).coerceIn(10, 30) }) {
+    // the end of the text must come up over the keyboard, and over the system buttons as the bar does
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).pinchSteps { d -> letters.value = (letters.value + d * 2).coerceIn(10, 30) }) {
         CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(p.accent, p.accent.copy(alpha = .32f))) {
             SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize(), list, SidePad(PlusEnd(pad, 90.dp), 18.dp)) {

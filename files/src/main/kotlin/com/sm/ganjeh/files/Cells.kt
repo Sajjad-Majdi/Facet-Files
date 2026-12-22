@@ -40,7 +40,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Kind
+import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.ThumbKey
 import com.sm.ganjeh.core.Thumbs
 import com.sm.ganjeh.core.text.Fmt
@@ -63,8 +65,10 @@ import com.sm.ganjeh.design.tr
 /** Asks for the inside of a folder as long as it is on screen. */
 @Composable
 fun rememberPeek(path: String, stamp: Long): Peek? {
+    // hidden files count only when they are shown; the old count stays until the new one is there
+    val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
     var p by remember(path) { mutableStateOf(Peeks.now(path)) }
-    LaunchedEffect(path, stamp) { p = Peeks.load(path, stamp) }
+    LaunchedEffect(path, stamp, hidden) { p = Peeks.load(path, stamp) }
     return p
 }
 
