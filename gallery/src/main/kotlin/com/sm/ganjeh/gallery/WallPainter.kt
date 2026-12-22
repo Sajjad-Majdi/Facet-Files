@@ -92,7 +92,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val give = s.stretch
         if (give != 1f) { c.save(); c.scale(give, give, s.grabX, s.grabY) }
         if (s.grabbed) {
-            if (s.blend(ease)) busy = true
+            if (s.blend(1f - (1f - ease) * kotlin.math.sqrt(1f - ease))) busy = true
             pinched(c, plan)
         } else {
             val y = floor(s.y).toInt()
@@ -214,9 +214,10 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val sa = s.grown(s.wide)
         val sb = s.grown(s.dense)
         keep(la, lb, ya, yb, sa, sb)
-        // first the lower one becomes whole, then the upper one leaves: nothing shines through both
-        layer(c, plan, lb, yb, sb, smooth(m * 2))
-        layer(c, plan, la, ya, sa, 1f - smooth(m * 2 - 1))
+        // at no moment are both of them whole: two full walls over each other are a mess
+        val gone = 1f - smooth(m)
+        layer(c, plan, lb, yb, sb, 1f - gone * gone)
+        layer(c, plan, la, ya, sa, gone)
         if (m > .5f) wish(plan, lb, yb, sb) else wish(plan, la, ya, sa)
         // the same days stay readable, other words wait until the old ones have gone
         val same = Level.kind(s.wide) == Level.kind(s.dense)
