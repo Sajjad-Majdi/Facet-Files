@@ -134,7 +134,7 @@ fun Main(activity: MainActivity, first: Int) {
             override fun film(uri: String, next: List<String>, from: Rect?) {
                 // the player grows out of the tile
                 val grow = if (from == null || from.isEmpty) null
-                else android.app.ActivityOptions.makeScaleUpAnimation(activity.window.decorView, from.left.toInt(), from.top.toInt(), from.width.toInt(), from.height.toInt()).toBundle()
+                else android.app.ActivityOptions.makeScaleUpAnimation(activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0), from.left.toInt(), from.top.toInt(), from.width.toInt(), from.height.toInt()).toBundle()
                 activity.startActivity(playerIntent(activity, uri, next), grow)
             }
             override fun share(paths: List<String>) {
@@ -192,6 +192,7 @@ private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdr
     if (to != pane) { from = to; to = pane }
     LaunchedEffect(pane) { if (from != to) { t.snapTo(0f); t.animateTo(1f, M.settle()); from = to } }
     val bg = panePalette(pane).bg
+    com.sm.ganjeh.design.Sides(bg)
     Box(Modifier.fillMaxSize().backdrop(back, bg).drawBehind { drawRect(bg) }) {
         for (i in alive) key(i) {
             val on = i == to || i == from

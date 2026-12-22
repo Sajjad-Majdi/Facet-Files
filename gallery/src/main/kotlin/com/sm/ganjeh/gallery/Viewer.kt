@@ -151,6 +151,7 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     val gap = with(density) { 22.dp.toPx() }
     DisposableEffect(stage) { onDispose { stage.dispose() } }
     SystemBars(stage)
+    com.sm.ganjeh.design.Sides(p.bg)
     PredictiveBackHandler(edit == null) { flow ->
         try { flow.collect { stage.peek = it.progress }; stage.close() } catch (e: CancellationException) { stage.unpeek() }
     }

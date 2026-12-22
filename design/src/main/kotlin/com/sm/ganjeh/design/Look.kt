@@ -2,18 +2,27 @@ package com.sm.ganjeh.design
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.view.View
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.animation.animateColorAsState
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Prefs
 
@@ -31,6 +40,21 @@ fun panePalette(pane: Int, dark: Boolean = isDark()): Palette {
     return remember(hue, dark) { Palette.of(hue, dark) }
 }
 
+/** The strips beside the content (system buttons or a camera hole at the side when the phone lies): who is on top says their colour. */
+private val sides = androidx.compose.runtime.mutableStateListOf<Pair<Any, Color>>()
+
+/** The strips take [color] as long as this is on screen. */
+@Composable
+fun Sides(color: Color) {
+    val me = remember { Any() }
+    DisposableEffect(me, color) {
+        val i = sides.indexOfFirst { it.first === me }
+        if (i < 0) sides.add(me to color) else sides[i] = me to color
+        onDispose { }
+    }
+    DisposableEffect(me) { onDispose { sides.removeAll { it.first === me } } }
+}
+
 /** Root of every window: layout never mirrored, colours of [pane], right icon colour in the system bars. */
 @Composable
 fun Look(pane: Int, content: @Composable () -> Unit) {
@@ -39,6 +63,9 @@ fun Look(pane: Int, content: @Composable () -> Unit) {
     LaunchedEffect(dark) {
         (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view).run { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark } }
     }
+    val first = panePalette(pane, dark).bg
+    val side by animateColorAsState(sides.lastOrNull()?.second ?: first, M.color, label = "")
+    SideEffect { (view.context as? Activity)?.findViewById<View>(android.R.id.content)?.setBackgroundColor(side.toArgb()) }
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Tint(panePalette(pane, dark), content) }
 }
 
@@ -52,4 +79,18 @@ fun androidx.activity.ComponentActivity.wideWindow() {
     }
     enableEdgeToEdge(style, style)
     window.isNavigationBarContrastEnforced = false
+    // System buttons and a camera hole at the side take their place here, once for everything: pages, menus, sheets and players start beside them.
+    // What is below learns only of the insets above and under it.
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById<View>(android.R.id.content)) { v, i ->
+        val s = i.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout())
+        if (v.paddingLeft != s.left || v.paddingRight != s.right) v.setPadding(s.left, 0, s.right, 0)
+        if (s.left == 0 && s.right == 0) i else WindowInsetsCompat.Builder(i).apply {
+            for (t in intArrayOf(WindowInsetsCompat.Type.navigationBars(), WindowInsetsCompat.Type.statusBars())) {
+                val a = i.getInsets(t)
+                val b = i.getInsetsIgnoringVisibility(t)
+                setInsets(t, Insets.of(0, a.top, 0, a.bottom))
+                setInsetsIgnoringVisibility(t, Insets.of(0, b.top, 0, b.bottom))
+            }
+        }.build()
+    }
 }

@@ -224,6 +224,7 @@ private class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int
 @Composable
 internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Unit) = Over {
     val p = C
+    com.sm.ganjeh.design.Sides(p.bg)
     val scope = rememberCoroutineScope()
     val done by rememberUpdatedState(onClose)
     val t = remember { Animatable(0f) }

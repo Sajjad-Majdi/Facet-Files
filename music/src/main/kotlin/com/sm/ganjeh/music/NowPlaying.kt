@@ -158,6 +158,7 @@ private fun Player(now: Now, over: Boolean, from: Rect?, onClose: () -> Unit) {
     val start = remember(from, win) { from?.takeIf { it.width > 0f } ?: with(density) { Rect(16.dp.toPx(), win.height - 190.dp.toPx(), win.width - 16.dp.toPx(), win.height - 134.dp.toPx()) } }
     val part = { open.value * (1f - pull.value) }
     val p = C
+    com.sm.ganjeh.design.Sides(p.bg)
     val shell = remember { Shell() }
     val back = rememberBackdrop()
 

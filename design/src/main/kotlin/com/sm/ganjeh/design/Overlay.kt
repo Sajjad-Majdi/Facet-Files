@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -150,6 +151,7 @@ fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, ac
         }
     }
     val p = C
+    Sides(p.scrim.compositeOver(p.bg))
     Box(
         Modifier
             .fillMaxSize()

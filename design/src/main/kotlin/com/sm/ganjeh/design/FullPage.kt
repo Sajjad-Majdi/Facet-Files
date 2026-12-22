@@ -45,6 +45,7 @@ fun FullPage(onClose: () -> Unit, content: @Composable () -> Unit) = Over {
     val shell = remember { Shell() }
     val back = rememberBackdrop()
     val p = C
+    Sides(p.bg)
     CompositionLocalProvider(LocalClose provides ::leave, LocalShell provides shell, LocalBackdrop provides back) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
