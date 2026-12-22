@@ -39,12 +39,6 @@ object Frame {
     /** Where a pinch comes to rest: the whole picture and the full window catch it lightly. */
     fun rest(zoom: Float, fill: Float): Int = if (zoom < 1.05f) FIT else if (abs(zoom / fill - 1f) < .06f) FILL else FREE
 
-    /**
-     * Height of the middle of the play buttons. Under the film when there is room for them ([need]) between its lower edge and the bars
-     * (an upright phone with a wide film), else in the middle of the window.
-     */
-    fun stand(window: Float, bottom: Float, bars: Float, need: Float): Float = if (window - bars - bottom >= need) (bottom + window - bars) / 2 else window / 2
-
     // ---- fingers ----
 
     /** -1 left, 0 middle, 1 right */

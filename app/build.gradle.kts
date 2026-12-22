@@ -12,8 +12,8 @@ android {
         applicationId = "com.sm.ganjeh"
         minSdk = 30
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.0.4"
+        versionCode = 7
+        versionName = "1.0.5"
         androidResources.localeFilters += listOf("fa", "en")
         ndk { abiFilters += "arm64-v8a" } // every phone with Android 11+ that matters is 64-bit
     }

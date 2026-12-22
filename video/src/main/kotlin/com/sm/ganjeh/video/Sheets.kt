@@ -110,7 +110,7 @@ fun Leaves(act: PlayerActivity, cin: Cinema, desk: Desk) {
             Leaf.SUBS -> Page(side, close, tr("زیرنویس", "Subtitles")) { SubsPage(cin, desk) }
             Leaf.SOUND -> Page(side, close, tr("صدا", "Sound")) { SoundPage(cin) }
             Leaf.SPEED -> Page(side, close, tr("سرعت", "Speed")) { SpeedPage(cin) }
-            Leaf.MORE -> Page(side, close) { MorePage(act, cin, desk) }
+            Leaf.MORE -> Page(side, close, tr("بیشتر", "More")) { MorePage(act, cin, desk) }
             Leaf.SLEEP -> Page(side, close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
             Leaf.LINES -> Page(side, close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
             Leaf.FILES -> Page(side, close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
@@ -382,13 +382,12 @@ private fun SleepPage(cin: Cinema) {
 
 private class Tile(val icon: Icon, val text: String, val on: Boolean = false, val onClick: () -> Unit)
 
-/** The rest of the player, one tap away. A row for how it plays, one for picture and sound, one for where the film goes. */
+/** The rest of the player, one tap away. A row for how it plays, one for where it goes. */
 @Composable
 private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val close = LocalClose.current
     val auto by VideoPrefs.autoNext.flow.collectAsStateWithLifecycle()
     val loop = when { cin.a < 0 -> tr("تکرار یک بخش", "Loop a part"); cin.b < 0 -> tr("پایان بخش", "End of the part"); else -> tr("پایان تکرار", "Stop the loop") }
-    val frame = when (cin.setup.mode) { Frame.FIT -> tr("اندازه تصویر", "Picture size"); Frame.FILL -> tr("تمام‌صفحه", "Fill the screen"); Frame.STRETCH -> tr("کشیده", "Stretched"); else -> Fmt.percent((cin.setup.zoom * 100).roundToInt()) }
     val rows = listOf(
         listOf(
             Tile(Ic.gauge, if (cin.setup.speed == 1f) tr("سرعت", "Speed") else times(cin.setup.speed), cin.setup.speed != 1f) { desk.leaf = Leaf.SPEED },
@@ -397,13 +396,7 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
             Tile(Ic.timer, tr("زمان خواب", "Sleep timer"), cin.sleepAt != null) { desk.leaf = Leaf.SLEEP },
         ),
         listOf(
-            Tile(Ic.aspect, frame, cin.setup.mode != Frame.FIT) { resize(cin) },
             Tile(Ic.camera, tr("ذخیره قاب", "Save frame")) { close(); act.shot() },
-            Tile(Ic.audioTrack, tr("صدا", "Sound")) { desk.leaf = Leaf.SOUND },
-            Tile(Ic.info, tr("جزئیات", "Details")) { desk.leaf = Leaf.ABOUT },
-        ),
-        listOf(
-            Tile(Ic.pip, tr("پنجره کوچک", "Small window")) { close(); act.shrink() },
             Tile(Ic.headphones, tr("فقط صدا", "Sound only")) { act.listen() },
             Tile(Ic.openWith, tr("برنامه دیگر", "Other app")) { close(); act.elsewhere() },
         ) + if (cin.path != null) listOf(Tile(Ic.share, tr("فرستادن", "Share")) { close(); act.share() }) else emptyList(),
@@ -413,10 +406,12 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
         for (t in row) Cell(t, Modifier.weight(1f))
         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     } }
-    Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
+    Line(tr("جزئیات", "Details"), icon = Ic.info, onward = true) { desk.leaf = Leaf.ABOUT }
+    Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
 }
 
-private fun resize(cin: Cinema) = cin.picture(when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }, 1f, 0f, 0f)
+/** Whole, filling, stretched, and again. */
+internal fun resize(cin: Cinema) = cin.picture(when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }, 1f, 0f, 0f)
 
 /** What this film is: its file, place, size, length and picture. */
 @Composable

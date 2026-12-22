@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -123,7 +124,11 @@ import kotlin.math.abs
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 internal val safe @Composable get() = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
 
-internal val TOOLS = 56.dp
+private val DRIVE = 74.dp
+
+/** width of a page beside the film */
+internal val PANEL = 352.dp
+private val TOOLS = 54.dp
 private val LINE = 48.dp
 
 /** Things that come and go in place, in any scope. */
@@ -158,9 +163,9 @@ internal fun Key(
     modifier.tap(S.pill, .12f, label = label, onLong = onLong?.let { f -> { desk.touched++; f() } }) { desk.touched++; onClick() }.size(target).halo(shade, .8f), Alignment.Center,
 ) { SwapIcon(icon, size, if (on) C.accent else C.text, filled, if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier) }
 
-/** Dusk at the two edges and a breath of it over the film when the signs stand on it ([veil]); [line] = only the time line is there. */
+/** Dusk at the two edges, the film between them stays as it is; [line] = only the time line is there. */
 @Composable
-internal fun Shade(up: Float, line: Float, veil: Boolean) {
+internal fun Shade(up: Float, line: Float) {
     val d = C.scrim
     if (up > 0f || line > 0f) Spacer(
         Modifier.fillMaxSize().drawWithCache {
@@ -170,7 +175,7 @@ internal fun Shade(up: Float, line: Float, veil: Boolean) {
             val a = Brush.verticalGradient(*fall(1f), startY = 0f, endY = top)
             val b = Brush.verticalGradient(*fall(1f), startY = size.height, endY = size.height - low)
             onDrawBehind {
-                if (up > 0f) { if (veil) drawRect(d, alpha = .3f * up); drawRect(a, size = Size(size.width, top), alpha = up) }
+                if (up > 0f) drawRect(a, size = Size(size.width, top), alpha = up)
                 drawRect(b, Offset(0f, size.height - low), Size(size.width, low), alpha = maxOf(up, line))
             }
         },
@@ -179,48 +184,56 @@ internal fun Shade(up: Float, line: Float, veil: Boolean) {
 
 // ---- top ----
 
-/** Only the way back and the name. Persian from the right edge, English from the left. */
+/** The way back and the name, at the other end what the film says and sounds like, and the rest. Persian from the right edge, English from the left. */
 @Composable
 internal fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Reads {
-    Row(Modifier.fillMaxWidth().windowInsetsPadding(safe).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        Key(Ic.arrowLeft, tr("بازگشت", "Back"), desk, mirror = fromRight) { act.finish() }
-        Column(Modifier.weight(1f)) {
-            val n = cin.name
-            SwapText(n.title, style = T.strong.lit())
-            Come(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(parts(partName(n), n.episodeTitle), style = T.small.lit(), color = C.onSoft) }
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(safe).padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            Key(Ic.arrowLeft, tr("بازگشت", "Back"), desk, mirror = fromRight) { act.finish() }
+            Column(Modifier.weight(1f)) {
+                val n = cin.name
+                SwapText(n.title, style = T.strong.lit())
+                Come(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(parts(partName(n), n.episodeTitle), style = T.small.lit(), color = C.onSoft) }
+            }
+            Come(cin.fault == null) {
+                Row {
+                    Key(Ic.audioTrack, tr("صدا", "Sound"), desk) { desk.leaf = Leaf.SOUND }
+                    Key(if (cin.subNow.isEmpty()) Ic.captionsOff else Ic.captions, tr("زیرنویس", "Subtitles"), desk, onLong = { cin.sub(if (cin.subNow.isEmpty()) "" else "off") }) { desk.leaf = Leaf.SUBS }
+                    Key(Ic.more, tr("بیشتر", "More"), desk) { desk.leaf = Leaf.MORE }
+                }
+            }
         }
+        // under the name: away from the faces and from the text of the film
+        Come(cin.begun != null && cin.fault == null, Modifier.padding(start = 44.dp), M.growIn, M.growOut) { Resumed(cin, desk) }
     }
 }
 
-// ---- middle ----
+// ---- play ----
 
-/** Play in the middle, ten seconds at its sides, the neighbours outside: one row that both thumbs reach. */
+/** Play in the middle and largest, ten seconds at its sides, the neighbours outside. */
 @Composable
-internal fun Heart(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifier) {
-    val wide = act.landscape
-    Row(modifier.halo(.34f, .8f), Arrangement.spacedBy(if (wide) 26.dp else 4.dp), Alignment.CenterVertically) {
-        Side(cin.prev != null) { Key(Ic.prev, tr("قبلی", "Previous"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .26f) { cin.prev() } }
-        Step(cin, desk, -1)
-        Play(cin, desk)
-        Step(cin, desk, 1)
-        Side(cin.next != null) { Key(Ic.next, tr("بعدی", "Next"), desk, target = 62.dp, size = 28.dp, filled = true, shade = .26f) { cin.next() } }
-    }
+private fun Drive(cin: Cinema, desk: Desk, gap: Dp) = Row(Modifier.height(DRIVE), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+    Side(cin.prev != null) { Key(Ic.prev, tr("قبلی", "Previous"), desk, size = 25.dp, filled = true) { cin.prev() } }
+    Step(cin, desk, -1)
+    Play(cin, desk)
+    Step(cin, desk, 1)
+    Side(cin.next != null) { Key(Ic.next, tr("بعدی", "Next"), desk, size = 25.dp, filled = true) { cin.next() } }
 }
 
 /** Keeps its place, so that play stays in the middle. */
 @Composable
-private fun Side(on: Boolean, content: @Composable () -> Unit) = Box(Modifier.size(62.dp)) { Come(on, content = content) }
+private fun Side(on: Boolean, content: @Composable () -> Unit) = Box(Modifier.size(54.dp)) { Come(on, content = content) }
 
 @Composable
 private fun Play(cin: Cinema, desk: Desk) {
     val white = C.text
     // 0 = play, 1 = pause: the triangle opens into two bars
     val t by animateFloatAsState(if (cin.wanted) 1f else 0f, M.move(), label = "")
-    Box(Modifier.tap(S.pill, .1f, label = if (cin.ended) tr("از اول", "Start over") else if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play")) { desk.touched++; cin.toggle() }.size(96.dp).halo(.34f), Alignment.Center) {
+    Box(Modifier.tap(S.pill, .1f, label = if (cin.ended) tr("از اول", "Start over") else if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play")) { desk.touched++; cin.toggle() }.size(DRIVE).halo(.3f, .8f), Alignment.Center) {
         AnimatedContent(cin.ended, transitionSpec = { M.popIn.togetherWith(M.popOut).using(null) }, contentAlignment = Alignment.Center, label = "") { over ->
-            if (over) Glyph(Ic.refresh, size = 54.dp, color = white) else {
+            if (over) Glyph(Ic.refresh, size = 46.dp, color = white) else {
                 val path = remember { Path() }
-                Spacer(Modifier.size(66.dp).drawBehind { scale(size.width / 24f, Offset.Zero) { shape(path, t); drawPath(path, white); drawPath(path, white, style = ROUND) } })
+                Spacer(Modifier.size(58.dp).drawBehind { scale(size.width / 24f, Offset.Zero) { shape(path, t); drawPath(path, white); drawPath(path, white, style = ROUND) } })
             }
         }
     }
@@ -248,49 +261,55 @@ private fun Step(cin: Cinema, desk: Desk, way: Int) {
         Modifier.tap(S.pill, .1f, label = if (way < 0) tr("۱۰ ثانیه عقب", "Back 10 seconds") else tr("۱۰ ثانیه جلو", "Forward 10 seconds")) {
             desk.touched++; n++; cin.jump(way * 10_000L)
             scope.launch { turn.animateTo(0f, M.move(), way * 1400f) }
-        }.size(78.dp).halo(.28f),
+        }.size(58.dp).halo(.24f, .8f),
         Alignment.Center,
     ) {
-        Glyph(Ic.rotateCw, Modifier.graphicsLayer { rotationZ = turn.value; scaleX = if (way < 0) -1f else 1f }, 54.dp, white, stroke = 1.1f)
-        Rolling(Fmt.num(n.coerceAtLeast(1) * 10), Modifier.clearAndSetSemantics { }, T.strong, white)
+        Glyph(Ic.rotateCw, Modifier.graphicsLayer { rotationZ = turn.value; scaleX = if (way < 0) -1f else 1f }, 40.dp, white, stroke = 1.3f)
+        Rolling(Fmt.num(n.coerceAtLeast(1) * 10), Modifier.clearAndSetSemantics { }, T.tiny.merge(fontWeight = T.strong.fontWeight), white)
     }
 }
 
 // ---- bottom ----
 
 /**
- * The time line lies along the bottom edge; over it, under the left thumb: lock and turn, under the right one: subtitles and more.
- * [tools] = all of it, [line] = the time line alone (a finger seeks on the film).
+ * The time line, long and thin, and under it in one row: lock and turn, the play group, picture size and small window. Upright it takes two rows.
+ * [tools] = all of it, [line] = the time line alone (a finger seeks on the film). [onTop] = where it begins in the window.
  */
 @Composable
 internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean, line: Boolean, onTop: (Float) -> Unit) = Hands {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        val again = tools && cin.begun != null
-        if (!act.landscape) Come(again, Modifier.align(Alignment.CenterHorizontally), M.popIn, M.popOut) { Resumed(cin, desk) }
-        Row(Modifier.fillMaxWidth().height(TOOLS).onGloballyPositioned { onTop(it.boundsInRoot().top) }, verticalAlignment = Alignment.CenterVertically) {
-            // the way out of the lock is where the way in was
-            Come(tools || desk.locked && (desk.key || cin.fault != null), enter = rise, exit = sink) {
-                Key(if (desk.locked) Ic.lockOpen else Ic.lock, if (desk.locked) tr("باز کردن قفل", "Unlock") else tr("قفل", "Lock"), desk, on = desk.locked, shade = if (desk.locked) .6f else .22f) {
-                    if (desk.locked) { desk.locked = false; desk.key = false; desk.shown = true } else { desk.shown = false; desk.locked = true; desk.key = true }
+        Box(Modifier.fillMaxWidth().height(LINE).onGloballyPositioned { onTop(it.boundsInRoot().top) }) { Come(tools || line, enter = rise, exit = sink) { Times(cin, desk) } }
+        val ends = @Composable {
+            Row(Modifier.fillMaxWidth().height(TOOLS), verticalAlignment = Alignment.CenterVertically) {
+                // the way out of the lock is where the way in was
+                Come(tools || desk.locked && (desk.key || cin.fault != null), enter = rise, exit = sink) {
+                    Key(if (desk.locked) Ic.lockOpen else Ic.lock, if (desk.locked) tr("باز کردن قفل", "Unlock") else tr("قفل", "Lock"), desk, on = desk.locked, shade = if (desk.locked) .6f else .22f) {
+                        if (desk.locked) { desk.locked = false; desk.key = false; desk.shown = true } else { desk.shown = false; desk.locked = true; desk.key = true }
+                    }
                 }
-            }
-            Come(tools, enter = rise, exit = sink) { Key(Ic.turn, tr("چرخاندن", "Turn"), desk) { act.turn() } }
-            Spacer(Modifier.weight(1f))
-            Come(tools, enter = rise, exit = sink) {
-                Row {
-                    Come(cin.audios.size > 1) { Key(Ic.audioTrack, tr("صدا", "Sound"), desk) { desk.leaf = Leaf.SOUND } }
-                    Key(if (cin.subNow.isEmpty()) Ic.captionsOff else Ic.captions, tr("زیرنویس", "Subtitles"), desk, onLong = { cin.sub(if (cin.subNow.isEmpty()) "" else "off") }) { desk.leaf = Leaf.SUBS }
-                    Key(Ic.more, tr("بیشتر", "More"), desk) { desk.leaf = Leaf.MORE }
+                Come(tools, enter = rise, exit = sink) { Key(Ic.turn, tr("چرخاندن", "Turn"), desk) { act.turn() } }
+                Spacer(Modifier.weight(1f))
+                Come(tools, enter = rise, exit = sink) {
+                    Row {
+                        Key(Ic.aspect, tr("اندازه تصویر", "Picture size"), desk, on = cin.setup.mode != Frame.FIT) { resize(cin) }
+                        Key(Ic.pip, tr("پنجره کوچک", "Small window"), desk) { act.shrink() }
+                    }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(LINE)) { Come(tools || line, enter = rise, exit = sink) { Times(cin, desk) } }
+        if (act.landscape) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
+            ends()
+            Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 16.dp) }
+        } else {
+            Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) { Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 6.dp) } }
+            ends()
+        }
     }
 }
 
 /** Where the film went on from; a tap takes it from the start. It leaves by itself. */
 @Composable
-internal fun Resumed(cin: Cinema, desk: Desk) {
+private fun Resumed(cin: Cinema, desk: Desk) {
     val at = remember { cin.begun ?: 0 }
     Reads {
         Row(Modifier.tap(S.pill, .04f) { desk.touched++; cin.begun = null; cin.seek(0) }.heightIn(min = 48.dp).padding(horizontal = 14.dp).halo(.35f), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
@@ -415,7 +434,7 @@ internal fun Scrub(cin: Cinema, desk: Desk) {
 
 // ---- pages ----
 
-/** A page of the player. Upright it rises from below; lying it comes in at the right thumb and the film stays in sight. */
+/** A page of the player. Upright it rises from below; lying it stands without a box on a shade at the right thumb, the film beside it stays as it is. */
 @Composable
 internal fun Page(side: Boolean, onClose: () -> Unit, title: String? = null, scroll: Boolean = true, content: @Composable ColumnScope.() -> Unit) =
     if (side) Drawer(onClose, title, scroll, content) else Sheet(onClose, title, scroll, content = content)
@@ -435,17 +454,26 @@ private fun Drawer(onClose: () -> Unit, title: String?, scroll: Boolean, content
     LaunchedEffect(Unit) { x.animateTo(0f, M.settle()) }
     BackHandler { leave() }
     val p = C
+    val inset = safe
     Box(
         Modifier.fillMaxSize()
-            .drawBehind { drawRect(Brush.horizontalGradient(listOf(Color.Transparent, p.scrim), size.width * .25f, size.width * .75f), alpha = (1f - x.value).coerceIn(0f, 1f)) }
+            .drawWithCache {
+                val dark = p.scrim.copy(alpha = 1f)
+                // it is full where the content begins
+                val edge = size.width - inset.getRight(this, LayoutDirection.Ltr) - PANEL.toPx()
+                val from = edge - 150.dp.toPx()
+                val k = 150.dp.toPx() / (size.width - from)
+                val b = Brush.horizontalGradient(0f to dark.copy(alpha = 0f), k * .35f to dark.copy(alpha = .22f), k * .7f to dark.copy(alpha = .62f), k to dark.copy(alpha = .82f), 1f to dark.copy(alpha = .92f), startX = from, endX = size.width)
+                onDrawBehind { drawRect(b, Offset(from, 0f), Size(size.width - from, size.height), alpha = (1f - x.value).coerceIn(0f, 1f)) }
+            }
             .pointerInput(Unit) { detectTapGestures { leave() } }
-            .windowInsetsPadding(safe.union(WindowInsets.ime)).padding(10.dp),
-        AbsoluteAlignment.BottomRight,
+            .windowInsetsPadding(safe.union(WindowInsets.ime)),
+        AbsoluteAlignment.TopRight,
     ) {
         CompositionLocalProvider(LocalClose provides { leave() }) {
             Column(
-                Modifier.width(380.dp).onSizeChanged { w = it.width + 120f }.graphicsLayer { translationX = x.value * w }
-                    .clip(S.shapeSheet).background(p.raised.copy(alpha = .95f)).pointerInput(Unit) { detectTapGestures { } }
+                Modifier.width(PANEL).onSizeChanged { w = it.width + 120f }.fillMaxHeight().graphicsLayer { translationX = x.value * w * .4f; alpha = 1f - x.value.coerceIn(0f, 1f) }
+                    .pointerInput(Unit) { detectTapGestures { } }
                     .draggable(
                         rememberDraggableState { d -> if (!leaving) scope.launch(start = CoroutineStart.UNDISPATCHED) { x.snapTo((x.value + d / w).coerceAtLeast(0f)) } }, Orientation.Horizontal,
                         onDragStopped = { v -> if (v > 1200 || x.value > .3f && v > -400) leave(v) else scope.launch { x.animateTo(0f, M.move(), v / w) } },
