@@ -1,6 +1,7 @@
 package com.sm.ganjeh.files
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +58,7 @@ import com.sm.ganjeh.core.Found
 import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.Store
 import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.ops.Volume
@@ -64,6 +66,9 @@ import com.sm.ganjeh.core.ops.VolumeKind
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Entry
+import com.sm.ganjeh.design.FitTxt
+import com.sm.ganjeh.design.MenuButton
+import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.IconBtn
@@ -124,7 +129,14 @@ fun HomePage() {
     }
     val grid = rememberLazyGridState()
     TopTap(rememberScroller(grid), desk) { false }
-    Page(paneName(0), actions = { IconBtn(Ic.settings, tr("تنظیمات", "Settings")) { go.settings() } }) { pad ->
+    Page(paneName(0), actions = {
+        MenuButton(Ic.more, tr("بیشتر", "More")) {
+            listOf(
+                Entry(tr("فایل‌های پنهان", "Hidden files"), Ic.eye, checked = Prefs.showHidden.value) { Prefs.showHidden.value = !Prefs.showHidden.value },
+                Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
+            )
+        }
+    }) { pad ->
         LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), grid, SidePad(pad, 12.dp)) {
             val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
@@ -137,7 +149,7 @@ fun HomePage() {
                 val t = trash
                 Line(
                     tr("سطل زباله", "Trash"), Modifier.animateItem().padding(top = 6.dp), Ic.trash, pad = 8.dp,
-                    sub = if (t == null) null else if (t.first == 0) tr("خالی", "Empty") else Fmt.count(t.first, "مورد", "item", "items") + "   " + Fmt.size(t.second),
+                    sub = if (t == null) null else if (t.first == 0) tr("خالی", "Empty") else parts(Fmt.count(t.first, "مورد", "item", "items"), Fmt.size(t.second)),
                     end = { Glyph(Ic.chevronRight, size = 18.dp, color = C.faint) },
                 ) { desk.stack.push(Place.Trash) }
             }
@@ -180,14 +192,13 @@ private fun New(x: Found, all: List<Found>, modifier: Modifier) {
                 Entry(tr("به سینی", "To the tray"), Ic.tray) { go.carry(listOf(x.path)) },
                 Entry(tr("فرستادن", "Share"), Ic.share) { go.share(listOf(x.path)) },
                 Entry(tr("جزئیات", "Details"), Ic.info) { desk.job = Job.Details(listOf(x.path)) },
-                Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(listOf(x.path)) },
+                Entry(tr("حذف فایل", "Delete file"), Ic.trash, danger = true) { go.trash(listOf(x.path)) },
             )
         }
     }
 }
 
 /** One storage: tap its name to walk in, a colour to see those files, the band to see the map. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
     val desk = LocalDesk.current
@@ -205,17 +216,21 @@ private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
             IconBtn(Ic.pie, tr("نقشه حافظه", "Storage map")) { desk.stack.push(Place.Map(v.path)) }
         }
         Band(v, types, Modifier.padding(horizontal = 14.dp)) { g -> desk.stack.push(if (g == null) Place.Map(v.path) else Place.Type(v.path, g)) }
-        FlowRow(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
-            for (g in Group.entries) {
-                val n = types?.get(g.ordinal) ?: 0
-                AnimatedVisibility(n > 0, enter = M.popIn, exit = M.popOut) {
-                    Row(Modifier.tap(S.small, .05f) { desk.stack.push(Place.Type(v.path, g)) }.height(32.dp).padding(horizontal = 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                        val c = p.of(g.kind)
-                        Spacer(Modifier.size(9.dp).drawBehind { drawRoundRect(c, cornerRadius = CornerRadius(size.width * .3f)) })
-                        Txt(g.title, style = T.small)
-                        SwapText(Fmt.size(n), style = T.small, color = p.dim)
-                    }
+        // two columns; the parts and the rest of the system add up to the used space
+        val rest = if (types == null) 0 else (v.total - v.free - types.sum()).coerceAtLeast(0)
+        val rows = Group.entries.filter { (types?.get(it.ordinal) ?: 0) > 0 }.map { Triple(it.title, p.of(it.kind), types!![it.ordinal]) to it } +
+            if (rest > 0) listOf(Triple(tr("سیستم و برنامه‌ها", "System and apps"), p.faint, rest) to null) else emptyList()
+        Column(Modifier.animateContentSize(M.size).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
+            for (two in rows.chunked(2)) Row(Modifier.fillMaxWidth()) {
+                for ((x, g) in two) Row(
+                    Modifier.weight(1f).then(if (g != null) Modifier.tap(S.small, .03f) { desk.stack.push(Place.Type(v.path, g)) } else Modifier).height(32.dp).padding(horizontal = 6.dp),
+                    Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
+                ) {
+                    Spacer(Modifier.size(9.dp).drawBehind { drawRoundRect(x.second, cornerRadius = CornerRadius(size.width * .3f)) })
+                    FitTxt(x.first, Modifier.weight(1f, false), T.small)
+                    SwapText(Fmt.size(x.third), style = T.small, color = p.dim)
                 }
+                if (two.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

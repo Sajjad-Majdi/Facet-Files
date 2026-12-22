@@ -85,6 +85,7 @@ import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.dragSelect
 import com.sm.ganjeh.design.pinchSteps
 import com.sm.ganjeh.design.rememberScroller
+import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -219,7 +220,7 @@ private class Stage {
             val rad = CornerRadius((if (b.level == 0) S.small else S.tile).toPx())
             val o = Offset(l, t)
             val z = Size(r - l, bb - t)
-            drawRoundRect(lerp(p.card, c, if (b.level == 0) (if (p.dark) .22f else .2f) else (if (p.dark) .42f else .4f)), o, z, rad, alpha = a)
+            drawRoundRect(lerp(p.card, c, if (b.level == 0) (if (p.dark) .22f else .2f) else (if (p.dark) .56f else .52f)), o, z, rad, alpha = a)
             if (b.path in sel) { drawRoundRect(p.accent, o, z, rad, alpha = a * .35f); drawRoundRect(p.accent, o, z, rad, Stroke(2 * pens.dp), a) }
             if (label > 0f && b.title != null) drawIntoCanvas {
                 val y = t + 2 * pens.dp - pens.title.fontMetrics.ascent
@@ -310,7 +311,7 @@ fun MapPage(root: String) {
                         when (none) {
                             null -> Box(Modifier.padding(pad)) { Loading() }
                             true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { if (i == 1) Empty(Ic.file, tr("فایلی نیست", "No files")) else Empty(Ic.check, tr("پوشه خالی نیست", "No empty folders")) }
-                            else -> FileRows(l.orEmpty(), sel, pad, { (if (i == 1) Fmt.size(it.e.size) + "   " else "") + placeOf(it.path) }, { if (i == 1) Fmt.size(it.e.size) else it.name.take(1) }) { x, r ->
+                            else -> FileRows(l.orEmpty(), sel, pad, { parts(if (i == 1) Fmt.size(it.e.size) else null, placeOf(it.path)) }, { if (i == 1) Fmt.size(it.e.size) else it.name.take(1) }) { x, r ->
                                 if (i == 1) desk.open(x.path, false, l.orEmpty().map { it.path }, r) else sel.toggle(x.path)
                             }
                         }
@@ -425,7 +426,7 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
                             val desk = LocalDesk.current
                             Cell(
                                 x, Modifier.animateItem(), picking = sel.active, on = e.path in sel,
-                                note = Fmt.size(e.size) + "   " + placeOf(e.path) + if (e === keep) "   " + tr("می‌ماند", "stays") else "",
+                                note = parts(Fmt.size(e.size), placeOf(e.path), if (e === keep) tr("می‌ماند", "stays") else null),
                             ) { r -> if (sel.active) sel.toggle(e.path) else desk.open(e.path, false, g.map { it.path }, r) }
                         }
                         item("line" + keep.path) { Spacer(Modifier.animateItem().fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp).height(1.dp).drawBehind { drawRect(p.line) }) }

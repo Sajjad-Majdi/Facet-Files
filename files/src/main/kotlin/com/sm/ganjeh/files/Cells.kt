@@ -56,6 +56,7 @@ import com.sm.ganjeh.design.cover
 import com.sm.ganjeh.design.glyph
 import com.sm.ganjeh.design.origin
 import com.sm.ganjeh.design.tap
+import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.tr
 
 /** Asks for the inside of a folder as long as it is on screen. */
@@ -82,7 +83,6 @@ fun FolderArt(peek: Peek?, modifier: Modifier = Modifier, side: Dp = 44.dp) {
     val keys = peek?.pics
     val pics = remember(keys, side) { if (keys.isNullOrEmpty()) null else Pics(keys, if (side > 90.dp) Thumbs.M else Thumbs.S) }
     val rise by animateFloatAsState(if (pics != null && pics.got.any { it.value != null }) 1f else 0f, M.move(), label = "")
-    val full by animateFloatAsState(if (peek == null || peek.count != 0) 1f else .5f, M.slowFade, label = "")
     val shut by animateFloatAsState(if (peek?.count == -1) 1f else 0f, M.slowFade, label = "")
     Spacer(
         modifier.drawWithCache {
@@ -91,14 +91,16 @@ fun FolderArt(peek: Peek?, modifier: Modifier = Modifier, side: Dp = 44.dp) {
             val tone = p.of(Kind.FOLDER)
             val back = lerp(p.raised, tone, if (p.dark) .4f else .72f)
             val front = lerp(p.raised, tone, if (p.dark) .66f else .44f)
+            // light falls on the front from above
+            val glass = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(lerp(front, if (p.dark) p.text else p.raised, .2f), lerp(front, back, .3f)), s * .42f, s * .89f)
             val edge = lerp(front, if (p.dark) p.text else p.raised, .45f)
             val w = s * .5f
             val card = Path().apply { addRoundRect(RoundRect(0f, 0f, w, w, CornerRadius(s * .06f))) }
             onDrawBehind {
                 val o = Offset((size.width - s) / 2, (size.height - s) / 2)
                 translate(o.x, o.y) {
-                    drawRoundRect(back, Offset(s * .04f, s * .13f), Size(s * .42f, s * .3f), r, alpha = full)
-                    drawRoundRect(back, Offset(s * .04f, s * .21f), Size(s * .92f, s * .67f), r, alpha = full)
+                    drawRoundRect(back, Offset(s * .04f, s * .13f), Size(s * .42f, s * .3f), r)
+                    drawRoundRect(back, Offset(s * .04f, s * .21f), Size(s * .92f, s * .67f), r)
                     if (pics != null && rise > 0f) {
                         val n = pics.got.size
                         for (i in n - 1 downTo 0) {
@@ -112,8 +114,8 @@ fun FolderArt(peek: Peek?, modifier: Modifier = Modifier, side: Dp = 44.dp) {
                             }
                         }
                     }
-                    drawRoundRect(front, Offset(s * .04f, s * .42f), Size(s * .92f, s * .47f), r, alpha = full)
-                    drawLine(edge, Offset(s * .13f, s * .425f), Offset(s * .87f, s * .425f), s * .016f, alpha = full)
+                    drawRoundRect(glass, Offset(s * .04f, s * .42f), Size(s * .92f, s * .47f), r)
+                    drawLine(edge, Offset(s * .13f, s * .425f), Offset(s * .87f, s * .425f), s * .016f)
                     if (shut > 0f) inset(s * .36f, s * .5f, this.size.width - s * .64f, this.size.height - s * .78f) { glyph(Ic.lock, p.text.copy(alpha = shut * .8f)) }
                 }
             }
@@ -221,7 +223,7 @@ fun Cell(
 private fun second(x: Item, peek: Peek?, long: Boolean): String {
     val fa = com.sm.ganjeh.design.Lang.fa
     return remember(x, peek?.count, long, fa) {
-        if (x.e.isDir) things(peek) else Fmt.size(x.e.size) + if (long) "   " + Fmt.dayTitle(x.e.modified, System.currentTimeMillis()) else ""
+        if (x.e.isDir) things(peek) else parts(Fmt.size(x.e.size), if (long) Fmt.dayTitle(x.e.modified, System.currentTimeMillis()) else null)
     }
 }
 

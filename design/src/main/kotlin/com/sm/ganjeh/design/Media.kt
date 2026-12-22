@@ -170,7 +170,8 @@ fun rememberScroller(s: LazyGridState): Scroller = remember(s) { GridScroller(s)
 fun ToTop(s: Scroller) {
     val shell = LocalShell.current
     val first = remember { shell.toTop }
-    LaunchedEffect(shell.toTop) { if (shell.toTop != first) { if (s.first > 40) s.to(20); while (s.first > 0) s.by(-900f).also { androidx.compose.runtime.withFrameNanos { } }; s.to(0) } }
+    val seen by androidx.compose.runtime.rememberUpdatedState(LocalOnScreen.current)
+    LaunchedEffect(shell.toTop) { if (seen && shell.toTop != first) { if (s.first > 40) s.to(20); while (s.first > 0) s.by(-900f).also { androidx.compose.runtime.withFrameNanos { } }; s.to(0) } }
 }
 
 /**

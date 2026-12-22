@@ -159,7 +159,7 @@ object Cleaner {
         files.removeAll { skipped(it.path, base) }
         files.sortWith(compareByDescending<Entry> { it.size }.thenBy { it.path })
         val largest = files.take(keepLargest)
-        val empty = dirs.filter { !it.used && it.up!!.let { u -> u.used || u.entry == null } && !skipped(it.entry!!.path, base) }.map { it.entry!! }
+        val empty = dirs.filter { !it.used && it.up!!.let { u -> u.used || u.entry == null } && !skipped(it.entry!!.path, base) && "/." !in it.entry.path }.map { it.entry!! }
         send(CleanResult(files.size, largest, emptyList(), empty, 0.1f))
         val found = ArrayList<List<Entry>>()
         same(fs, files) { group, part ->

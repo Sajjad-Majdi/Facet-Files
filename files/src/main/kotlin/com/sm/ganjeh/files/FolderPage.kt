@@ -337,7 +337,8 @@ private fun Flip(pane: Int, n: Int, onClick: () -> Unit) = AnimatedVisibility(n 
     val c = C.tone(Pane.hues[pane])
     var shown by remember { mutableStateOf(n) }
     if (n > 0) shown = n
-    Pill(paneIcon(pane), Fmt.num(shown), c, paneName(pane), onClick)
+    val what = when (pane) { Pane.GALLERY -> tr("عکس‌ها", "Photos"); Pane.MUSIC -> tr("آهنگ‌ها", "Songs"); else -> tr("ویدیوها", "Videos") }
+    Pill(paneIcon(pane), what + " " + Fmt.num(shown), c, what, onClick)
 }
 
 @Composable

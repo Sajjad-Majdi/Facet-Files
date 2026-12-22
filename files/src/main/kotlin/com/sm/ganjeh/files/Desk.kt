@@ -119,9 +119,9 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
 
     /** The bar of selected things: tray, share, trash. */
     fun main(sel: Selection<String>, chosen: () -> List<Disk>, fixed: Boolean = false): List<Entry> = buildList {
-        add(Entry(tr("به سینی", "To the tray"), Ic.tray) { go.carry(chosen().map { it.path }); sel.clear() })
-        add(Entry(tr("فرستادن", "Share"), Ic.share) { go.share(chosen().map { it.path }) })
         if (!fixed) add(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(chosen().map { it.path }); sel.clear() })
+        add(Entry(tr("فرستادن", "Share"), Ic.share) { go.share(chosen().map { it.path }) })
+        add(Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(chosen().map { it.path }); sel.clear() })
     }
 
     /** [all] = every key of the list; [dir] = the folder on screen, null in lists over many folders. */

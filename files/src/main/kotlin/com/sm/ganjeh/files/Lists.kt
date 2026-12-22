@@ -73,6 +73,8 @@ import com.sm.ganjeh.design.dragSelect
 import com.sm.ganjeh.design.rememberScroller
 import com.sm.ganjeh.design.say
 import com.sm.ganjeh.design.tell
+import com.sm.ganjeh.design.parts
+import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -139,7 +141,7 @@ fun TypePage(root: String, group: Group) {
             when (none) {
                 null -> Waiting(pad)
                 true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(group.icon, tr("چیزی از این نوع نیست", "Nothing of this type")) }
-                else -> FileRows(items.orEmpty(), sel, pad, { Fmt.size(it.e.size) + "   " + placeOf(it.path) }, { Fmt.size(it.e.size) }) { x, r -> desk.open(x.path, false, items.orEmpty().map { it.path }, r) }
+                else -> FileRows(items.orEmpty(), sel, pad, { parts(Fmt.size(it.e.size), placeOf(it.path)) }, { Fmt.size(it.e.size) }) { x, r -> desk.open(x.path, false, items.orEmpty().map { it.path }, r) }
             }
         }
     }
@@ -211,7 +213,7 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
             Txt(Fmt.size(t.size) + left(t, keep), style = T.small, color = C.dim)
         }
     }
-    Line(if (t.original.isEmpty()) from(t) else parentOf(t.original), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
+    Line(if (t.original.isEmpty()) from(t) else pathText(parentOf(t.original)), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
     Buttons {
         Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
         Btn(tr("برگرداندن", "Restore"), { desk.restore(listOf(t.id)); close() }, Modifier.weight(1f))

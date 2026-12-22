@@ -102,7 +102,7 @@ enum class Group(private val fa: String, private val en: String, val icon: Icon,
     PHOTOS("عکس‌ها", "Photos", Ic.image, Kind.IMAGE, Kind.IMAGE),
     FILMS("ویدیوها", "Videos", Ic.video, Kind.VIDEO, Kind.VIDEO),
     SONGS("صداها", "Audio", Ic.music, Kind.AUDIO, Kind.AUDIO),
-    DOCS("سندها", "Documents", Ic.doc, Kind.DOC, Kind.DOC, Kind.PDF, Kind.TEXT, Kind.SUBTITLE),
+    DOCS("سندها", "Documents", Ic.doc, Kind.TEXT, Kind.DOC, Kind.PDF, Kind.TEXT, Kind.SUBTITLE),
     ZIPS("فشرده‌ها", "Archives", Ic.zip, Kind.ZIP, Kind.ZIP),
     APPS("فایل‌های نصب", "App installers", Ic.box, Kind.APK, Kind.APK),
     REST("فایل‌های دیگر", "Other files", Ic.file, Kind.OTHER, Kind.OTHER);
