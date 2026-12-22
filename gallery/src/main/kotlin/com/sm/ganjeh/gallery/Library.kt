@@ -41,7 +41,7 @@ internal class Album(val key: String, val name: String, val pics: List<Pic>, val
     val isDir get() = key.startsWith("/")
 
     /** The newest ones that have a picture (a film without a length is a broken one). */
-    val covers: List<Pic> = pics.asSequence().filter { it.dur != 0 }.take(5).toList().ifEmpty { pics.take(1) }
+    val covers: List<Pic> = pics.asSequence().filter { it.dur != 0 && it.size > 0 }.take(5).toList().ifEmpty { pics.take(1) }
     override fun equals(other: Any?) = other is Album && other.key == key && other.name == name && other.pics == pics && other.hidden == hidden && other.pinned == pinned
     override fun hashCode() = key.hashCode()
 }

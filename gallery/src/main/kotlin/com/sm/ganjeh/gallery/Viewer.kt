@@ -167,8 +167,8 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                 LaunchedEffect(ready) { if (ready) stage.open(from) }
                 val calm by remember { derivedStateOf { !stage.busy } }
                 val broken by remember { derivedStateOf { stage.tick >= 0 && stage.index >= 0 && stage.cur?.broken == true } }
-                AnimatedVisibility(calm && broken, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) { Empty(Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened")) }
-                AnimatedVisibility(calm && !broken && pic?.isVideo == true && !stage.scrubbing && !stage.playing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
+                AnimatedVisibility(calm && broken && pic?.isVideo != true, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) { Empty(Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened")) }
+                AnimatedVisibility(calm && pic?.isVideo == true && !stage.scrubbing && !stage.playing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
                     Glass { BigBtn(Ic.play, tr("پخش", "Play"), Modifier.padding(5.dp), 62.dp) { stage.onPlay() } }
                 }
                 AnimatedVisibility(stage.playing, enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
@@ -299,7 +299,7 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 Acts.favourite(listOf(pic), !pic.fav) { stage.replace(new, pic) }
                 stage.replace(pic, new)
             }
-            AnimatedVisibility(!pic.isVideo, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
+            AnimatedVisibility(!pic.isVideo && stage.tick >= 0 && stage.cur?.broken != true, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
                 IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {
                     val at = stage.index

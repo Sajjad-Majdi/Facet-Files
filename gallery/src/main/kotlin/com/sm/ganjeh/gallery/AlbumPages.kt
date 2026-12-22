@@ -225,6 +225,7 @@ internal fun TrashPage(active: Boolean, stack: Stack<String>) {
     val wall = rememberWallState(Level.DAY)
     val sel = remember { Selection<Long>() }
     var ask by remember { mutableStateOf<List<String>?>(null) }
+    val keep by com.sm.ganjeh.core.Prefs.trashDays.flow.collectAsStateWithLifecycle()
     fun chosen() = items.orEmpty().filter { it.pic.id in sel }.map { it.item.id }
     LaunchedEffect(pics) { pics?.let { l -> sel.keep(l.map { it.id }) } }
     if (active) SelectionBar(sel, {
@@ -233,7 +234,13 @@ internal fun TrashPage(active: Boolean, stack: Stack<String>) {
             Entry(tr("برگرداندن", "Restore"), Ic.restore) { FileOps.restore(chosen()).tell(); sel.clear() },
         )
     })
-    Page(tr("حذف‌شده‌ها", "Deleted"), onBack = { stack.pop() }, actions = { AnimatedVisibility(!pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } } }) { pad ->
+    Page(tr("حذف‌شده‌ها", "Deleted"), onBack = { stack.pop() }, actions = {
+        AnimatedVisibility(!pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) {
+            MenuButton(Ic.more, tr("بیشتر", "More")) { levels(wall) + Entry(tr("خالی کردن", "Empty"), Ic.trash, danger = true) { ask = items.orEmpty().map { it.item.id } } }
+        }
+    }, under = if (pics.isNullOrEmpty() || keep <= 0) null else ({
+        Txt(Fmt.count(keep, "روز", "day", "days").let { tr("هر مورد پس از $it پاک می‌شود", "Each item goes after $it") }, Modifier.padding(start = 20.dp, bottom = 4.dp), T.small, C.dim)
+    })) { pad ->
         Climb(wall, stack, active)
         when {
             pics == null -> Box(Modifier.padding(pad)) { Late { Loading() } }

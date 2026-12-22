@@ -329,7 +329,9 @@ fun Line(
     title: String, modifier: Modifier = Modifier, icon: Icon? = null, sub: String? = null, danger: Boolean = false, enabled: Boolean = true, pad: Dp = 20.dp, lines: Int = 1,
     end: (@Composable RowScope.() -> Unit)? = null, onLong: (() -> Unit)? = null,
     /** a file name or a path */
-    ltr: Boolean = false, onClick: (() -> Unit)? = null,
+    ltr: Boolean = false,
+    /** a picture in the place of the icon */
+    lead: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val p = C
     Row(
@@ -337,7 +339,7 @@ fun Line(
             .fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = pad, vertical = 5.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
-        if (icon != null) Glyph(icon, color = if (danger) p.danger else p.dim)
+        if (lead != null) lead() else if (icon != null) Glyph(icon, color = if (danger) p.danger else p.dim)
         Column(Modifier.weight(1f)) {
             Txt(title, color = if (danger) p.danger else p.text, lines = lines, ltr = ltr, align = if (ltr) TextAlign.Left else TextAlign.Unspecified)
             AnimatedVisibility(sub != null, enter = M.growIn, exit = M.growOut) { SwapText(sub ?: "", style = T.small, color = p.dim) }

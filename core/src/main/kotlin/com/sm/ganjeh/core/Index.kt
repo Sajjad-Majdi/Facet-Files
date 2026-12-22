@@ -312,15 +312,24 @@ object Index {
     suspend fun setFavourite(items: List<Pic>, on: Boolean): Boolean = withContext(Io.serial) {
         val v = ContentValues().apply { put(MediaStore.MediaColumns.IS_FAVORITE, if (on) 1 else 0) }
         var ok = true
-        for (p in items) try {
-            if (Core.app.contentResolver.update(p.uri, v, null, null) < 1) ok = false
-        } catch (e: Exception) {
-            warn("favourite", e); ok = false
-        }
         val set = items.mapTo(HashSet()) { it.id }
+        // seen at once; the database follows
         _pics.value = _pics.value?.map {
             if (it.id in set && it.fav != on) Pic(it.id, it.dir, it.name, it.time, it.modified, it.size, it.w, it.h, it.dur, on) else it
         }
+        val c = Core.app.contentResolver
+        // many in one step; one by one only where that did not reach all of them
+        for (part in items.chunked(400)) {
+            val all = part.size > 1 && try {
+                c.update(external, v, part.joinToString(",", "_id IN (", ")") { it.id.toString() }, null) == part.size
+            } catch (e: Exception) { warn("favourites", e); false }
+            if (!all) for (p in part) try {
+                if (c.update(p.uri, v, null, null) < 1) ok = false
+            } catch (e: Exception) {
+                warn("favourite", e); ok = false
+            }
+        }
+        if (!ok) poke()
         ok
     }
 

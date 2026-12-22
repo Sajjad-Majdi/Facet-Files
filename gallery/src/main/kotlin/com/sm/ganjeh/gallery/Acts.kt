@@ -80,8 +80,13 @@ internal object Acts {
     }
 
     fun favourite(items: List<Pic>, on: Boolean, back: () -> Unit = {}) {
+        val new = items.filter { it.fav != on }
+        if (items.size > 1 && new.isNotEmpty()) {
+            val n = Fmt.count(new.size, "مورد", "item", "items")
+            Toaster.undo(if (on) tr("$n به پسندیده‌ها رفت", "$n added to favourites") else tr("$n از پسندیده‌ها برداشته شد", "$n removed from favourites")) { Core.scope.launch { Index.setFavourite(new, !on) } }
+        }
         Core.scope.launch {
-            if (!Index.setFavourite(items, on)) withContext(Dispatchers.Main) { back(); Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
+            if (!Index.setFavourite(new, on)) withContext(Dispatchers.Main) { back(); Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
         }
     }
 
@@ -138,7 +143,7 @@ internal fun AlbumSheet(paths: List<String>, onClose: () -> Unit, onDone: () -> 
             items(places, { it.key }) { a ->
                 Line(
                     a.name, Modifier.animateItem(), sub = Fmt.count(a.pics.size, "مورد", "item", "items"),
-                    end = { Thumb(a.covers.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE); Check(to == a.key) },
+                    lead = { Thumb(a.covers.firstOrNull()?.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.IMAGE) }, end = { Check(to == a.key) },
                 ) { to = if (to == a.key) null else a.key }
             }
         }
