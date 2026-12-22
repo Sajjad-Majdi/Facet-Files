@@ -65,7 +65,7 @@ internal class Ink(val xy: FloatArray, val width: Float, val color: Int, val glo
 }
 
 /** How strong the highlighter covers. */
-private const val GLOW = 108
+private const val GLOW = 128
 
 /** The words of a text, laid out once at [EM] pixels; size, place and tilt come from the [Note]. */
 internal class Words(val text: String, val wrap: Float) {

@@ -247,7 +247,7 @@ internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
     val col by animateColorAsState(Color(pad.colours[i]), M.color, label = "")
     val thick by animateFloatAsState(pen.dp(v), M.move(), label = "")
     val ring by animateFloatAsState(if (pen == Pen.ERASER) 1f else 0f, M.slowFade, label = "")
-    val see by animateFloatAsState(if (pen == Pen.MARKER) .42f else 1f, M.slowFade, label = "")
+    val see by animateFloatAsState(if (pen == Pen.MARKER) .5f else 1f, M.slowFade, label = "")
     fun choose(x: Pen) { if (pad.pen != x) { pad.pen = x; pad.pick(0) } }
     Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(
