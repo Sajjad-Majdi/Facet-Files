@@ -236,7 +236,7 @@ fun Page(
                 Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (onBack != null) { IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onBack); Spacer(Modifier.width(2.dp)) }
                     Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } }
-                    Row(horizontalArrangement = Arrangement.spacedBy(0.dp), content = actions)
+                    Row(verticalAlignment = Alignment.CenterVertically, content = actions)
                 }
                 under?.invoke()
             }

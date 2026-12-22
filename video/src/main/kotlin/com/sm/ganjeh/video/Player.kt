@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.parts
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -391,7 +392,8 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                         PINCH -> {
                             zoom.held = true
                             hint = Hint(Hint.ZOOM, Offset(area.width / 2, area.height / 2))
-                            while (true) {
+                            // also when the window shrinks under the fingers
+                            try { while (true) {
                                 val e = awaitPointerEvent()
                                 if (e.changes.none { it.pressed }) break
                                 if (e.changes.count { it.pressed } > 1) {
@@ -401,9 +403,7 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                     scope.launch(start = CoroutineStart.UNDISPATCHED) { zoom.move(area, z, p, c) }
                                 }
                                 e.changes.forEach { it.consume() }
-                            }
-                            zoom.leave(area)
-                            hint = null
+                            } } finally { zoom.leave(area); hint = null }
                         }
 
                         null -> if (cin.playing) {
@@ -412,16 +412,14 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                             desk.speed = 2f
                             cin.hold(2f)
                             var dx = 0f
-                            while (true) {
+                            try { while (true) {
                                 val c = awaitPointerEvent().changes.find { it.id == d.id } ?: break
                                 if (!c.pressed) break
                                 dx += c.positionChange().x
                                 c.consume()
                                 val v = Frame.holdSpeed(dx.toDp().value)
                                 if (v != desk.speed) { desk.speed = v; cin.hold(v); buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
-                            }
-                            cin.hold(null)
-                            hint = null
+                            } } finally { cin.hold(null); hint = null }
                         }
                     }
                 }
@@ -601,7 +599,7 @@ private fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Row(
     Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
         val n = cin.name
         SwapText(n.title, style = T.strong)
-        AnimatedVisibility(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(partName(n) + if (n.episodeTitle.isNotEmpty()) "  •  " + n.episodeTitle else "", style = T.small, color = p.dim) }
+        AnimatedVisibility(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(parts(partName(n), n.episodeTitle), style = T.small, color = p.dim) }
     }
     IconBtn(Ic.pip, tr("پنجره کوچک", "Small window"), color = p.text) { act.shrink() }
     IconBtn(Ic.headphones, tr("فقط صدا", "Sound only"), color = p.text) { act.listen() }

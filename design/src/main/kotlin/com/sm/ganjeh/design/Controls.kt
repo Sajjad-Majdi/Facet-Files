@@ -1,5 +1,6 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -326,7 +327,9 @@ fun Chip(text: String, modifier: Modifier = Modifier, on: Boolean = false, icon:
 @Composable
 fun Line(
     title: String, modifier: Modifier = Modifier, icon: Icon? = null, sub: String? = null, danger: Boolean = false, enabled: Boolean = true, pad: Dp = 20.dp, lines: Int = 1,
-    end: (@Composable RowScope.() -> Unit)? = null, onLong: (() -> Unit)? = null, onClick: (() -> Unit)? = null,
+    end: (@Composable RowScope.() -> Unit)? = null, onLong: (() -> Unit)? = null,
+    /** a file name or a path */
+    ltr: Boolean = false, onClick: (() -> Unit)? = null,
 ) {
     val p = C
     Row(
@@ -336,7 +339,7 @@ fun Line(
     ) {
         if (icon != null) Glyph(icon, color = if (danger) p.danger else p.dim)
         Column(Modifier.weight(1f)) {
-            Txt(title, color = if (danger) p.danger else p.text, lines = lines)
+            Txt(title, color = if (danger) p.danger else p.text, lines = lines, ltr = ltr, align = if (ltr) TextAlign.Left else TextAlign.Unspecified)
             AnimatedVisibility(sub != null, enter = M.growIn, exit = M.growOut) { SwapText(sub ?: "", style = T.small, color = p.dim) }
         }
         end?.invoke(this)

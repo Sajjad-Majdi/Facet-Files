@@ -1,5 +1,7 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.pathText
+import com.sm.ganjeh.design.parts
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
@@ -310,7 +312,7 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
     val facts by produceState(emptyList<Pair<String, String>>()) {
         if (one != null) value = withContext(Dispatchers.IO) {
             val k = Kinds.of(nameOf(one))
-            if (isZip(one)) runCatching { Zips.open(one) }.map { z -> listOf(tr("درون آن", "Inside") to Fmt.count(z.files, "فایل", "file", "files") + "   " + Fmt.size(z.size)) }.getOrDefault(emptyList()) else inside(one, k)
+            if (isZip(one)) runCatching { Zips.open(one) }.map { z -> listOf(tr("درون آن", "Inside") to parts(Fmt.count(z.files, "فایل", "file", "files"), Fmt.size(z.size))) }.getOrDefault(emptyList()) else inside(one, k)
         }
     }
     LaunchedEffect(Unit) {
@@ -334,16 +336,16 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
             if (kind == Kind.FOLDER) FolderArt(rememberPeek(one, e?.modified ?: 0), Modifier.size(64.dp), 64.dp)
             else Thumb(e?.let { Kinds.thumb(one, it.modified) }, Modifier.size(64.dp), 64.dp, S.shapeSmall, kind)
             Column(Modifier.weight(1f)) {
-                Txt(nameOf(one), style = T.head, lines = 3)
+                Txt(nameOf(one), style = T.head, lines = 3, ltr = true, align = androidx.compose.ui.text.style.TextAlign.Left)
                 val ext = Kinds.ext(nameOf(one))
-                Txt(kindName(kind) + if (kind != Kind.FOLDER && kind != Kind.PDF && ext.isNotEmpty()) "  " + ext.uppercase() else "", style = T.small, color = C.dim)
+                Txt(parts(kindName(kind), if (kind != Kind.FOLDER && kind != Kind.PDF) ext.uppercase() else null), style = T.small, color = C.dim)
             }
         }
-        size?.let { s -> Fact(tr("اندازه", "Size"), Fmt.size(s) + if (kind == Kind.FOLDER) "" else if (s >= 1000) "   " + Fmt.count(s, "بایت", "byte", "bytes") else "") }
+        size?.let { s -> Fact(tr("اندازه", "Size"), parts(Fmt.size(s), if (kind == Kind.FOLDER || s < 1000) null else Fmt.count(s, "بایت", "byte", "bytes"))) }
         if (kind == Kind.FOLDER) Fact(tr("درون آن", "Inside"), Fmt.count(files, "فایل", "file", "files"))
         for ((a, b) in facts) Fact(a, b)
         e?.let { Fact(tr("تغییر", "Changed"), Fmt.dateTime(it.modified)) }
-        Fact(tr("نشانی", "Path"), one, one)
+        Fact(tr("نشانی", "Path"), pathText(one), one)
         if (kind != Kind.FOLDER) { Sum("MD5", one); Sum("SHA-256", one) }
     } else {
         Fact(tr("تعداد", "Selected"), Fmt.count(paths.size, "مورد", "item", "items"))

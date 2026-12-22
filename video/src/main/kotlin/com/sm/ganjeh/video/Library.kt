@@ -1,5 +1,7 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.pathText
+import com.sm.ganjeh.design.parts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -163,9 +165,9 @@ fun VideoPane(active: Boolean) {
         sel,
         {
             listOf(
+                Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(sel.toSet().toList()); sel.clear() },
                 Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(sel.toSet().toList()); sel.clear() },
                 Entry(tr("فرستادن", "Share"), Ic.share) { go.share(sel.toSet().toList()) },
-                Entry(tr("حذف", "Delete"), Ic.trash) { go.trash(sel.toSet().toList()); sel.clear() },
             )
         },
         {
@@ -201,7 +203,7 @@ private fun menu(p: Pic, room: Room): List<Entry> = listOf(
     Entry(tr("فرستادن", "Share"), Ic.share) { room.go.share(listOf(p.path)) },
     Entry(tr("نمایش در فایل‌ها", "Show in files"), Ic.folder) { room.go.folder(p.dir, p.path) },
     Entry(tr("جزئیات", "Details"), Ic.info) { room.details(p) },
-    Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { room.go.trash(listOf(p.path)) },
+    Entry(tr("حذف فایل", "Delete file"), Ic.trash, danger = true) { room.go.trash(listOf(p.path)) },
 )
 
 private fun clipName(kind: Int) = when (kind) {
@@ -213,10 +215,8 @@ private fun clipName(kind: Int) = when (kind) {
 /** A name people can read: the numbers of cameras and messengers become a date. */
 private fun label(p: Pic): String { val n = Shelves.name(p); return if (Shelves.isNumber(n.title)) Fmt.dateTime(p.time) else n.title }
 
-private fun name(f: Film): String = if (f.name.isEpisode) f.title + "  •  " + partName(f.name) else label(f.pic)
+private fun name(f: Film): String = if (f.name.isEpisode) parts(f.title, partName(f.name)) else label(f.pic)
 
-/** Second lines: the parts that say something. The thick dot does not look like a Persian zero. */
-private fun dots(vararg s: String) = s.filter { it.isNotEmpty() }.joinToString("  •  ")
 private fun length(p: Pic) = if (p.dur > 0) Fmt.time(p.dur.toLong()) else ""
 
 // ---- the grid of all pages ----
@@ -271,7 +271,7 @@ private fun Wall(room: Room, cells: List<Cell>, cols: Int, clips: List<Pic>, pad
 
 /** What the scroll bubble says at a cell. */
 private fun place(c: Cell?): String = when (c) {
-    is FilmCell -> when (sortBy.value) {
+    is FilmCell -> when (sortBy.value and 3) {
         Shelves.NAME -> c.film.title.take(1)
         Shelves.SIZE -> Fmt.size(c.film.pic.size)
         Shelves.LENGTH -> Fmt.time(c.film.pic.dur.toLong())
@@ -306,6 +306,7 @@ private fun Home(room: Room?, sort: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cols by columns.flow.collectAsStateWithLifecycle()
     var link by remember { mutableStateOf(false) }
+    val go = LocalGo.current
     Page(
         paneName(3),
         actions = {
@@ -316,6 +317,7 @@ private fun Home(room: Room?, sort: Int) {
                     Entry(tr("کاشی بزرگ", "Large tiles"), Ic.image, cols == 2) { columns.value = 2 },
                     Entry(tr("کاشی کوچک", "Small tiles"), Ic.grid, cols == 3) { columns.value = 3 },
                     Entry(tr("باز کردن پیوند", "Open a link"), Ic.link) { link = true },
+                    Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
                 )
             }
         },
@@ -350,18 +352,20 @@ private fun step(d: Int) { columns.value = (columns.value - d).coerceIn(1, 3) }
 private fun home(s: Shelf, resume: List<Resume>): Pair<List<Cell>, List<Pic>> {
     val out = ArrayList<Cell>()
     if (resume.isNotEmpty()) { out.add(HeadCell("h:resume", tr("ادامه تماشا", "Continue watching"), 0)); out.add(ResumeCell(resume)) }
-    if (s.shows.isNotEmpty()) { out.add(HeadCell("h:shows", tr("سریال‌ها", "Shows"), s.shows.size)); s.shows.mapTo(out) { ShowCell(it) } }
-    if (s.films.isNotEmpty()) { out.add(HeadCell("h:films", tr("فیلم‌ها", "Films"), s.films.size)); s.films.mapTo(out) { FilmCell(it, emptyList()) } }
+    if (s.shows.isNotEmpty()) { out.add(HeadCell("h:shows", tr("سریال‌ها", "Shows"), 0)); s.shows.mapTo(out) { ShowCell(it) } }
+    if (s.films.isNotEmpty()) { out.add(HeadCell("h:films", tr("فیلم‌ها", "Films"), 0)); s.films.mapTo(out) { FilmCell(it, emptyList()) } }
     val spread = if (s.films.isEmpty() && s.shows.isEmpty()) s.clips.maxByOrNull { it.list.size } else null
     for (c in s.clips) if (c !== spread) { out.add(HeadCell("h:clips${c.kind}", clipName(c.kind), c.list.size, CLIPS + c.kind)); out.add(StripCell(c)) }
-    if (spread != null) { out.add(HeadCell("h:spread", clipName(spread.kind), spread.list.size)); spread.list.forEachIndexed { i, p -> out.add(ClipCell(p, i)) } }
+    if (spread != null) { out.add(HeadCell("h:spread", clipName(spread.kind), 0)); spread.list.forEachIndexed { i, p -> out.add(ClipCell(p, i)) } }
     return out to (spread?.list ?: emptyList())
 }
 
 @Composable
 private fun SortButton(sort: Int) = MenuButton(Ic.sort, tr("مرتب‌سازی", "Sort")) {
-    listOf(tr("تازه‌ترین", "Newest") to Ic.calendar, tr("نام", "Name") to Ic.text, tr("مدت", "Length") to Ic.clock, tr("اندازه", "Size") to Ic.storage)
-        .mapIndexed { i, (t, icon) -> Entry(t, icon, i == sort) { sortBy.value = i } }
+    // the chosen order carries an arrow (up = from small to big), a tap on it turns it
+    val up = (sort and 3 == Shelves.NAME) != (sort and 4 != 0)
+    listOf(tr("تاریخ", "Date") to Ic.calendar, tr("نام", "Name") to Ic.text, tr("مدت", "Length") to Ic.clock, tr("اندازه", "Size") to Ic.storage)
+        .mapIndexed { i, (t, icon) -> Entry(t, if (i == sort and 3) (if (up) Ic.arrowUp else Ic.arrowDown) else icon, i == sort and 3) { sortBy.value = if (i == sort and 3) sort xor 4 else i } }
 }
 
 @Composable
@@ -384,7 +388,7 @@ private fun Folders(room: Room, pad: PaddingValues) {
                     Heap(f.list, Modifier.size(88.dp, 58.dp), 50.dp)
                     Column(Modifier.weight(1f)) {
                         Txt(f.name, style = T.strong)
-                        Txt(remember(f, Fmt.fa) { dots(Fmt.count(f.list.size, "ویدیو", "video", "videos"), Fmt.size(f.list.sumOf { it.size })) }, style = T.small, color = C.dim)
+                        Txt(remember(f, Fmt.fa) { parts(Fmt.count(f.list.size, "ویدیو", "video", "videos"), Fmt.size(f.list.sumOf { it.size })) }, style = T.small, color = C.dim)
                     }
                     Glyph(Ic.chevronRight, size = 18.dp, color = C.faint)
                 }
@@ -574,7 +578,7 @@ private fun LazyGridItemScope.ResumeRow(list: List<Resume>, room: Room) = LazyRo
             }
             SwapText(f.title, Modifier.padding(start = 4.dp, top = 6.dp, end = 4.dp), T.strong)
             val left = if (Shelves.begun(w)) Fmt.time(w!!.dur - w.pos).let { tr("$it مانده", "$it left") } else ""
-            SwapText(dots(if (r.show != null) partName(f.name) else "", left), Modifier.padding(horizontal = 4.dp), T.small, C.dim)
+            SwapText(parts(if (r.show != null) partName(f.name) else "", left), Modifier.padding(horizontal = 4.dp), T.small, C.dim)
         }
     }
 }
@@ -593,7 +597,7 @@ private fun resumeMenu(r: Resume, room: Room): List<Entry> {
 private fun showLine(s: Show, watched: Map<String, Watch>): String {
     val all = Fmt.count(s.parts.size, "قسمت", "episode", "episodes")
     val left = s.parts.count { watched[it.path]?.finished != true }
-    return dots(all, if (left == 0) tr("دیده‌شده", "watched") else if (left < s.parts.size) Fmt.num(left).let { tr("$it مانده", "$it left") } else "")
+    return parts(all, if (left == 0) tr("دیده‌شده", "watched") else if (left < s.parts.size) Fmt.num(left).let { tr("$it مانده", "$it left") } else "")
 }
 
 private fun Room.take(s: Show) { val l = s.parts.map { it.path }; if (l.all { it in sel }) sel.removeAll(l) else sel.addAll(l) }
@@ -672,7 +676,7 @@ private fun FilmRow(f: Film, next: List<String>, room: Room, modifier: Modifier)
         Still(f.pic, w, f.path in room.sel, room.sel.active, 62.dp, Modifier.origin(o).size(104.dp, 62.dp), false)
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(remember(f, Fmt.fa) { name(f) }, lines = 2) }
-            Txt(remember(f, Fmt.fa) { dots(length(f.pic), Fmt.size(f.pic.size), Fmt.digits(f.name.quality)) }, style = T.small, color = C.dim)
+            Txt(remember(f, Fmt.fa) { parts(length(f.pic), Fmt.size(f.pic.size), Fmt.digits(f.name.quality)) }, style = T.small, color = C.dim)
         }
         MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) }
     }
@@ -691,7 +695,7 @@ private fun PartRow(f: Film, room: Room, modifier: Modifier, onPlay: (Origin) ->
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(partName(f.name, false), style = T.strong) }
             if (f.name.episodeTitle.isNotEmpty()) Txt(f.name.episodeTitle, style = T.small)
-            Txt(remember(f, Fmt.fa) { dots(length(f.pic), Fmt.digits(f.name.quality), Fmt.size(f.pic.size)) }, style = T.small, color = C.dim)
+            Txt(remember(f, Fmt.fa) { parts(length(f.pic), Fmt.digits(f.name.quality), Fmt.size(f.pic.size)) }, style = T.small, color = C.dim)
         }
         MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) }
     }
@@ -726,8 +730,8 @@ private fun LazyGridItemScope.ClipStrip(c: Clips, room: Room) = LazyRow(
 @Composable
 private fun DetailsSheet(p: Pic, w: Watch?, go: Go, onClose: () -> Unit) = Sheet(onClose, label(p)) {
     val close = LocalClose.current
-    Line(p.name, icon = Ic.file, lines = 4)
-    Line(p.dir.removePrefix("/storage/emulated/0/"), icon = Ic.folder, lines = 3, end = { Glyph(Ic.chevronRight, size = 18.dp, color = C.faint) }) { close(); go.folder(p.dir, p.path) }
+    Line(p.name, icon = Ic.file, lines = 4, ltr = true)
+    Line(pathText(p.dir.removePrefix("/storage/emulated/0/")), icon = Ic.folder, lines = 3, ltr = true, end = { Glyph(Ic.chevronRight, size = 18.dp, color = C.faint) }) { close(); go.folder(p.dir, p.path) }
     if (p.dur > 0) Line(Fmt.time(p.dur.toLong()), icon = Ic.clock, sub = if (Shelves.begun(w)) Fmt.time(w!!.pos).let { tr("دیده‌شده تا $it", "Watched up to $it") } else null)
     Line(Fmt.size(p.size), icon = Ic.storage, sub = if (p.w > 0) Fmt.digits("${p.w} × ${p.h}") else null)
     Line(Fmt.dateTime(p.time), icon = Ic.calendar)

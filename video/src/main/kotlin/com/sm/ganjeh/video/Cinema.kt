@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.parts
 import android.content.Context
 import android.graphics.Typeface
 import android.media.AudioManager
@@ -280,6 +281,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) {
                 jumps++
+                // a film that repeats itself never ends: "sleep at the end of the film" looks here
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION && sleepAt == 0L) { sleep(null); player.pause() }
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) offer = next != null && dur > SHORT && dur - n.positionMs < OFFER
             }
 
@@ -551,7 +554,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
                 val number = Fmt.num(list.size + 1)
                 val main = langName(l).ifEmpty { label ?: if (sound) tr("صدای $number", "Audio $number") else tr("زیرنویس $number", "Subtitle $number") }
                 val channels = if (!sound) null else when (f.channelCount) { 1 -> tr("تک‌کاناله", "Mono"); 2 -> tr("استریو", "Stereo"); 6 -> tr("۵٫۱", "5.1"); 8 -> tr("۷٫۱", "7.1"); else -> null }
-                list.add(Track("t:$l#$n", main, l, listOfNotNull(label.takeIf { it != main }, channels).joinToString("  •  "), g, i, g.isTrackSupported(i), g.isTrackSelected(i)))
+                list.add(Track("t:$l#$n", main, l, parts(label.takeIf { it != main }, channels), g, i, g.isTrackSupported(i), g.isTrackSelected(i)))
             }
         }
         audios = au

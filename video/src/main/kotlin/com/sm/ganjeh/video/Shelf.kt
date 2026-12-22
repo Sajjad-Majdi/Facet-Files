@@ -44,6 +44,7 @@ object Shelves {
     const val NAME = 1
     const val LENGTH = 2
     const val SIZE = 3
+    // + 4 = turned round
 
     private const val LONG = 15 * 60_000
     private const val PART = 5 * 60_000
@@ -93,26 +94,28 @@ object Shelves {
         for ((k, l) in groups) if (l.size > 1 || l[0].name.season > 0) shows.add(Show(k, l.maxBy { it.pic.time }.title, l.sortedWith(order))) else single.addAll(l)
         return Shelf(
             sortShows(shows, sort), sortFilms(single, sort), (CAMERA..SHORT).filter { clips[it].isNotEmpty() }.map { Clips(it, clips[it]) },
-            dirs.map { Folder(it.key, it.value) }.let { l -> if (sort == NAME) l.sortedWith(compareBy(NameOrder) { it.name }) else l },
+            dirs.map { Folder(it.key, it.value) }.let { l -> if (sort and 3 == NAME) l.sortedWith(compareBy(NameOrder) { it.name }).turn(sort) else l },
         )
     }
 
     /** Season, then episode; specials without a season come first. */
     private val order = compareBy<Film>({ it.name.season }, { it.name.episode }, { it.pic.name })
 
-    fun sortFilms(l: List<Film>, sort: Int) = when (sort) {
+    private fun <T> List<T>.turn(sort: Int) = if (sort and 4 != 0) asReversed() else this
+
+    fun sortFilms(l: List<Film>, sort: Int) = when (sort and 3) {
         NAME -> l.sortedWith(compareBy(NameOrder) { it.title })
         LENGTH -> l.sortedByDescending { it.pic.dur }
         SIZE -> l.sortedByDescending { it.pic.size }
         else -> l.sortedByDescending { it.pic.time }
-    }
+    }.turn(sort)
 
-    private fun sortShows(l: List<Show>, sort: Int) = when (sort) {
+    private fun sortShows(l: List<Show>, sort: Int) = when (sort and 3) {
         NAME -> l.sortedWith(compareBy(NameOrder) { it.title })
         LENGTH -> l.sortedByDescending { it.length }
         SIZE -> l.sortedByDescending { it.size }
         else -> l.sortedByDescending { it.newest }
-    }
+    }.turn(sort)
 
     // ---- watching ----
 

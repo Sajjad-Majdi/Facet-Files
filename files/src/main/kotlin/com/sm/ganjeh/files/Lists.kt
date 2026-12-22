@@ -135,7 +135,7 @@ fun TypePage(root: String, group: Group) {
     if (seen) SelectionBar(sel, { desk.main(sel, chosen) }, { desk.more(sel, chosen, { items.orEmpty().map { it.path } }, null) })
     Page(
         group.title, onBack = { desk.stack.pop() },
-        under = { SwapText(items?.let { l -> Fmt.count(l.size, "فایل", "file", "files") + "   " + Fmt.size(l.sumOf { it.e.size }) } ?: " ", Modifier.padding(start = 20.dp), T.small, C.dim) },
+        under = { SwapText(items?.let { l -> parts(Fmt.count(l.size, "فایل", "file", "files"), Fmt.size(l.sumOf { it.e.size })) } ?: " ", Modifier.padding(start = 20.dp), T.small, C.dim) },
     ) { pad ->
         Swap(items?.isEmpty()) { none ->
             when (none) {
@@ -179,7 +179,7 @@ fun TrashPage() {
             when (none) {
                 null -> Waiting(pad)
                 true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { Empty(Ic.trash, tr("سطل زباله خالی است", "The trash is empty")) }
-                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { from(it) + left(it, keep) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
+                else -> FileRows(items.orEmpty(), sel, pad, { x -> byPath[x.path]?.let { parts(from(it), left(it, keep)) } ?: "" }, { Fmt.dayTitle(it.e.modified, System.currentTimeMillis()) }) { x, _ -> one = byPath[x.path] }
             }
         }
     }
@@ -197,8 +197,8 @@ private fun from(t: TrashItem) = if (t.original.isEmpty()) tr("جای پیشین
 
 private fun left(t: TrashItem, keep: Int): String = when (val d = t.daysLeft(keep)) {
     -1 -> ""
-    0 -> "   " + tr("امروز پاک می‌شود", "goes today")
-    else -> Fmt.count(d, "روز", "day", "days").let { "   " + tr("$it مانده", "$it left") }
+    0 -> tr("امروز پاک می‌شود", "goes today")
+    else -> Fmt.count(d, "روز", "day", "days").let { tr("$it مانده", "$it left") }
 }
 
 @Composable
@@ -209,11 +209,11 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (t.isDir) FolderArt(rememberPeek(t.path, t.trashed), Modifier.size(72.dp), 72.dp) else Thumb(x.thumb, Modifier.size(72.dp), 72.dp, S.shapeSmall, x.kind)
         Column(Modifier.weight(1f)) {
-            Txt(t.name, style = T.head, lines = 3)
-            Txt(Fmt.size(t.size) + left(t, keep), style = T.small, color = C.dim)
+            Txt(t.name, style = T.head, lines = 3, ltr = true, align = androidx.compose.ui.text.style.TextAlign.Left)
+            Txt(parts(Fmt.size(t.size), left(t, keep)), style = T.small, color = C.dim)
         }
     }
-    Line(if (t.original.isEmpty()) from(t) else pathText(parentOf(t.original)), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"))
+    Line(if (t.original.isEmpty()) from(t) else pathText(parentOf(t.original)), icon = Ic.folder, sub = tr("جای پیشین", "Where it was"), ltr = t.original.isNotEmpty())
     Buttons {
         Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
         Btn(tr("برگرداندن", "Restore"), { desk.restore(listOf(t.id)); close() }, Modifier.weight(1f))
@@ -258,7 +258,7 @@ fun ZipPage(path: String, inner: String) {
                 val i = desk.stack.list.indexOfLast { val z = it.page as? Place.Zip; z != null && z.path == path && z.inner == to }
                 if (i >= 0) while (desk.stack.list.lastIndex > i) desk.stack.pop() else desk.stack.swap(Place.Zip(path, to))
             } else SwapText(
-                zip?.let { Fmt.count(it.files, "فایل", "file", "files") + "   " + Fmt.size(it.size) + if (it.encrypted) "   " + tr("رمزدار", "Locked") else "" } ?: " ",
+                zip?.let { parts(Fmt.count(it.files, "فایل", "file", "files"), Fmt.size(it.size), if (it.encrypted) tr("رمزدار", "Locked") else null) } ?: " ",
                 Modifier.padding(start = 20.dp), T.small, C.dim,
             )
         },

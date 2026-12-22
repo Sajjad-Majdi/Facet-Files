@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.parts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -106,7 +107,7 @@ fun Leaves(act: PlayerActivity, cin: Cinema, desk: Desk) {
             Leaf.SOUND -> Sheet(close, tr("صدا", "Sound")) { SoundPage(cin) }
             Leaf.SPEED -> Sheet(close, tr("سرعت", "Speed")) { SpeedPage(cin) }
             Leaf.MORE -> Sheet(close) { MorePage(act, cin, desk) }
-            Leaf.SLEEP -> Sheet(close, tr("خاموشی خودکار", "Sleep timer")) { SleepPage(cin) }
+            Leaf.SLEEP -> Sheet(close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
             Leaf.LINES -> Sheet(close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
             Leaf.FILES -> Sheet(close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
         }
@@ -138,7 +139,7 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
         buildList {
             for (f in cin.files) add(Choice("f:" + f.file.path, f.lang?.let(::langName)?.ifEmpty { null } ?: tr("کنار فیلم", "Beside the film"), f.file.name))
             if (extra != null) add(Choice(extra, extra.substringAfterLast('/').substringBeforeLast('.'), extra.substringBeforeLast('/').substringAfterLast('/')))
-            for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, listOf(tr("درون فیلم", "Inside the film"), t.detail).filter { it.isNotEmpty() }.joinToString("  •  ")))
+            for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, parts(tr("درون فیلم", "Inside the film"), t.detail)))
         }
     }
     Line(tr("بدون زیرنویس", "No subtitles"), icon = Ic.captionsOff, end = { Tick(cin.subNow.isEmpty()) }) { cin.sub("off") }
@@ -387,7 +388,7 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val tiles = listOf(
         Tile(Ic.gauge, if (cin.setup.speed == 1f) tr("سرعت", "Speed") else times(cin.setup.speed), cin.setup.speed != 1f) { desk.leaf = Leaf.SPEED },
         Tile(Ic.audioTrack, tr("صدا", "Sound")) { desk.leaf = Leaf.SOUND },
-        Tile(Ic.timer, tr("خاموشی خودکار", "Sleep timer"), cin.sleepAt != null) { desk.leaf = Leaf.SLEEP },
+        Tile(Ic.timer, tr("زمان خواب", "Sleep timer"), cin.sleepAt != null) { desk.leaf = Leaf.SLEEP },
         Tile(Ic.camera, tr("ذخیره قاب", "Save frame")) { close(); act.shot() },
         Tile(Ic.repeatOne, tr("تکرار فیلم", "Repeat"), cin.repeat, true) { cin.repeatOne() },
         Tile(Ic.spline, loop, cin.a >= 0) { cin.ab(); close() },
