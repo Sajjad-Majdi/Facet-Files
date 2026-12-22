@@ -69,7 +69,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -474,7 +474,8 @@ private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, com
                 w.live(cur.copy(cut = c.towards(to, cur.angle, pw, ph)))
                 continue
             }
-            val m = e.changes.first { it.pressed }.positionChange()
+            // taken above, so that no other gesture gets it: the way must be asked for all the same
+            val m = e.changes.first { it.pressed }.positionChangeIgnoreConsumed()
             if (m == Offset.Zero) continue
             if (!moved) { moved = true; w.begin() }
             val dx = m.x / s
