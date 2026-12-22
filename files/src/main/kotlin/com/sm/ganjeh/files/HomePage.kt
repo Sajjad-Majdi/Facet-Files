@@ -221,7 +221,8 @@ private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
         val rows = Group.entries.filter { (types?.get(it.ordinal) ?: 0) > 0 }.map { Triple(it.title, p.of(it.kind), types!![it.ordinal]) to it } +
             if (rest > 0) listOf(Triple(tr("سیستم و برنامه‌ها", "System and apps"), p.faint, rest) to null) else emptyList()
         Column(Modifier.animateContentSize(M.size).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
-            for (two in rows.chunked(2)) Row(Modifier.fillMaxWidth()) {
+            // the long name gets a line of its own
+            for (two in rows.filter { it.second != null }.chunked(2) + rows.filter { it.second == null }.map { listOf(it) }) Row(Modifier.fillMaxWidth()) {
                 for ((x, g) in two) Row(
                     Modifier.weight(1f).then(if (g != null) Modifier.tap(S.small, .03f) { desk.stack.push(Place.Type(v.path, g)) } else Modifier).height(32.dp).padding(horizontal = 6.dp),
                     Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
@@ -230,7 +231,7 @@ private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
                     FitTxt(x.first, Modifier.weight(1f, false), T.small)
                     SwapText(Fmt.size(x.third), style = T.small, color = p.dim)
                 }
-                if (two.size == 1) Spacer(Modifier.weight(1f))
+                if (two.size == 1 && two[0].second != null) Spacer(Modifier.weight(1f))
             }
         }
     }

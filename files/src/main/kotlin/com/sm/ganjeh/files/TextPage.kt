@@ -52,6 +52,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -243,20 +244,48 @@ private class Paper(val path: String) {
     private fun look() = File(path).let { it.lastModified() to it.length() }
 
     /** True when an unsaved text came back. */
-    suspend fun load(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun load(start: Int): Boolean = withContext(Dispatchers.IO) {
         try {
             stamp = look()
             val f = TextFiles.load(path)
             val draft = if (f.isCut || f.isBinary) null else Drafts.load(path)?.takeIf { it != f.text }
             val t = draft ?: f.text
             val c = pieces(t)
-            withContext(Dispatchers.Main) { cuts = c; text = t; dirty = draft != null; file = f }
+            withContext(Dispatchers.Main) { cuts = c; text = t; span = partOf(t, start); dirty = draft != null; file = f }
             draft != null
         } catch (e: IOException) { warn("read text", e); bad = true; false }
     }
 
+    /** The part of [text] that is in the editor. The platform lays out all it gets at once, so a long file is written in parts. */
+    var span by mutableStateOf(0 to 0)
+        private set
+
+    /** What to mark once the editor of a new part stands, in letters of the whole text. */
+    var mark: Pair<Int, Int>? = null
+
     /** The text as it is now. Main thread. */
-    fun now(): String = pen?.edit?.text?.toString() ?: text
+    fun now(): String {
+        val t = pen?.edit?.text ?: return text
+        val (a, b) = span
+        return if (a == 0 && b == text.length) t.toString() else buildString(text.length + 64) { append(text, 0, a); append(t); append(text, b, text.length) }
+    }
+
+    /** Puts the part around [at] into the editor. */
+    fun part(at: Int) {
+        val t = now()
+        pen = null
+        text = t
+        span = partOf(t, at.coerceIn(0, t.length))
+    }
+
+    /** The part before (-1) or after (+1). */
+    fun turn(by: Int) {
+        val end = span.first + (pen?.edit?.length() ?: (span.second - span.first))
+        val t = now()
+        pen = null
+        text = t
+        span = if (by > 0) end to lineEnd(t, end + PART) else lineEnd(t, (span.first - PART).coerceAtLeast(0)).let { if (span.first <= PART) 0 else it } to span.first
+    }
 
     /** Takes the text out of the editor into the reader. */
     suspend fun lay() { val t = now(); val c = withContext(Dispatchers.Default) { pieces(t) }; cuts = c; text = t }
@@ -297,6 +326,26 @@ private class Paper(val path: String) {
     }
 }
 
+private const val PART = 90_000
+
+/** Up to here a file is written in one piece. */
+private const val WHOLE = 150_000
+
+/** The end of the line at [at], or [at] itself when the line is endless. */
+private fun lineEnd(t: String, at: Int): Int {
+    if (at <= 0) return 0
+    if (at >= t.length) return t.length
+    val i = t.indexOf('\n', at - 1)
+    if (i >= 0 && i - at < 20_000) return i + 1
+    return if (t[at].isLowSurrogate()) at + 1 else at
+}
+
+private fun partOf(t: String, at: Int): Pair<Int, Int> {
+    if (t.length <= WHOLE) return 0 to t.length
+    val from = if (at < PART / 3) 0 else lineEnd(t, at - PART / 3)
+    return from to lineEnd(t, from + PART)
+}
+
 /** Reads and writes a text file. Only the pieces on screen are laid out while reading. */
 @Composable
 fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClose) {
@@ -314,7 +363,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
     val size by letters.flow.collectAsStateWithLifecycle()
     var start by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(Unit) {
-        if (paper.load()) { editing = true; Toaster.show(tr("نوشته ذخیره‌نشده برگشت", "Unsaved text is back")) }
+        if (paper.load(start)) { editing = true; Toaster.show(tr("نوشته ذخیره‌نشده برگشت", "Unsaved text is back")) }
     }
 
     // what was written survives a crash, a call, an empty battery
@@ -322,7 +371,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (paper.dirty) { val t = paper.now(); Core.scope.launch(Io.disk) { Drafts.put(path, t) } } }
 
     fun read() {
-        val at = paper.pen?.first() ?: 0
+        val at = paper.span.first + (paper.pen?.first() ?: 0)
         scope.launch {
             paper.lay()
             paper.pen?.let { it.context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
@@ -332,7 +381,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
         }
     }
     fun leave() { if (paper.dirty) ask = true else close() }
-    fun write() { start = paper.cuts.getOrElse(list.firstVisibleItemIndex) { 0 }; finding = false; editing = true }
+    fun write() { start = paper.cuts.getOrElse(list.firstVisibleItemIndex) { 0 }; paper.part(start); finding = false; editing = true }
     BackHandler(editing && !edit && !paper.dirty) { read() }
     BackHandler(paper.dirty) { leave() }
 
@@ -345,7 +394,13 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
         if (n == 0) return
         cur = (i + n) % n
         val pen = paper.pen
-        if (editing && pen != null) pen.mark(hits[cur * 2], hits[cur * 2 + 1], p.accent.copy(alpha = .45f).toArgb())
+        if (editing && pen != null) {
+            val a = hits[cur * 2]
+            val b = hits[cur * 2 + 1]
+            val from = paper.span.first
+            if (a >= from && b <= from + pen.edit.length()) pen.mark(a - from, b - from, p.accent.copy(alpha = .45f).toArgb())
+            else { paper.mark = a to b; paper.part(a) }
+        }
         else scope.launch { list.toPiece(pieceOf(paper.cuts, hits[cur * 2])) }
     }
     LaunchedEffect(finding, paper.text, editing) {
@@ -356,7 +411,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
             delay(120)
             hits = withContext(Dispatchers.Default) { f1.all(q) }
             // the first one from where the reader is
-            val from = if (editing) paper.pen?.first() ?: 0 else paper.cuts.getOrElse(list.firstVisibleItemIndex) { 0 }
+            val from = if (editing) paper.span.first + (paper.pen?.first() ?: 0) else paper.cuts.getOrElse(list.firstVisibleItemIndex) { 0 }
             var i = 0
             while (i * 2 < hits.size && hits[i * 2] < from) i++
             if (hits.isNotEmpty()) jump(if (i * 2 < hits.size) i else 0)
@@ -385,7 +440,7 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
                         Empty(Ic.file, if (paper.bad) tr("فایل خوانده نشد", "The file could not be read") else tr("این فایل متن نیست", "This file is not a text"), action = tr("باز کردن با", "Open with")) { desk.go.openWith(path) }
                     }
                     1 -> Box(Modifier.padding(pad)) { Loading() }
-                    2 -> Editor(paper, size, pad, start)
+                    2 -> key(paper.span) { Editor(paper, size, pad, start) }
                     else -> Reader(paper, size, pad, list, hits, cur)
                 }
             }
@@ -413,6 +468,10 @@ fun TextPage(path: String, edit: Boolean, onClose: () -> Unit) = FullPage(onClos
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconBtn(Ic.undo, tr("برگشت", "Undo"), enabled = paper.beat > 0) { paper.pen?.edit?.onTextContextMenuItem(android.R.id.undo) }
                                 IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = paper.beat > 0) { paper.pen?.edit?.onTextContextMenuItem(android.R.id.redo) }
+                                if (paper.span.first > 0 || paper.span.second < paper.text.length) {
+                                    IconBtn(Ic.chevronUp, tr("بخش قبلی", "Previous part"), enabled = paper.span.first > 0) { start = paper.span.first; paper.turn(-1) }
+                                    IconBtn(Ic.chevronDown, tr("بخش بعدی", "Next part"), enabled = paper.span.second < paper.text.length) { paper.turn(1); start = paper.span.first }
+                                }
                                 Spacer(Modifier.padding(horizontal = 4.dp))
                                 Btn(tr("ذخیره", "Save"), { scope.launch { paper.save() } }, icon = Ic.check, enabled = paper.dirty, busy = paper.saving)
                             }
@@ -447,7 +506,8 @@ private fun Reader(paper: Paper, size: Int, pad: PaddingValues, list: LazyListSt
     val text = paper.text
     val cuts = paper.cuts
     val scroller = rememberScroller(list)
-    Box(Modifier.fillMaxSize().pinchSteps { d -> letters.value = (letters.value + d * 2).coerceIn(10, 30) }) {
+    // the end of the text must come up over the keyboard
+    Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.ime).pinchSteps { d -> letters.value = (letters.value + d * 2).coerceIn(10, 30) }) {
         CompositionLocalProvider(LocalTextSelectionColors provides TextSelectionColors(p.accent, p.accent.copy(alpha = .32f))) {
             SelectionContainer {
                 LazyColumn(Modifier.fillMaxSize(), list, SidePad(PlusEnd(pad, 90.dp), 18.dp)) {
@@ -497,7 +557,14 @@ private fun Editor(paper: Paper, size: Int, pad: PaddingValues, start: Int) {
     AndroidView(
         { c ->
             val plain = paper.text.length < 100_000 && Kinds.ext(nameOf(paper.path)).let { it == "txt" || it == "md" || it.isEmpty() }
-            Pen(c, paper.text, plain) { paper.dirty = true; paper.beat++ }.also { paper.pen = it; it.look(p, sp, top, bottom, side); it.begin(start) }
+            val (a, b) = paper.span
+            Pen(c, paper.text.substring(a, b), plain) { paper.dirty = true; paper.beat++ }.also { pen ->
+                paper.pen = pen
+                pen.look(p, sp, top, bottom, side)
+                val m = paper.mark
+                paper.mark = null
+                if (m == null) pen.begin(start - a) else pen.post { pen.mark(m.first - a, m.second - a, p.accent.copy(alpha = .45f).toArgb()) }
+            }
         },
         Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
         onRelease = { if (paper.pen === it) paper.pen = null },

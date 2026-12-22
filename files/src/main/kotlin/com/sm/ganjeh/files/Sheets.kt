@@ -139,18 +139,25 @@ private fun NameSheet(title: String, dir: String, start: String, isDir: Boolean,
             val s = if (old == null && start.lowercase() in a.names) Names.free(start, isDir) { it.lowercase() in a.names } else start
             TextFieldState(s, TextRange(0, Names.stemEnd(s, isDir)))
         }
-        val name = state.text.toString().trim()
-        val wrong = when {
+        fun problem(name: String): Reason? = when {
             name.isEmpty() -> null
             else -> Names.problem(name, a.fat) ?: if (name.lowercase() in a.names && name.lowercase() != old?.lowercase()) Reason.NameTaken else null
         }
+        val name = state.text.toString().trim()
+        val wrong = problem(name)
         val ok = name.isNotEmpty() && wrong == null
-        fun go() { if (ok) { if (name != old) onName(name); close() } }
+        // reads the field itself: the keyboard may still hold this function from an earlier look of the sheet
+        val go = remember(state, a) {
+            {
+                val n = state.text.toString().trim()
+                if (n.isNotEmpty() && problem(n) == null) { if (n != old) onName(n); close() }
+            }
+        }
         Column {
-            Field(state, tr("نام", "Name"), icon = icon, error = wrong?.let { say(it) }, action = ::go, focus = true)
+            Field(state, tr("نام", "Name"), icon = icon, error = wrong?.let { say(it) }, action = go, focus = true)
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
                 Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)
-                Btn(action, ::go, Modifier.weight(1f), enabled = ok)
+                Btn(action, go, Modifier.weight(1f), enabled = ok)
             }
         }
     }

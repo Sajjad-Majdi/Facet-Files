@@ -79,7 +79,11 @@ fun Field(
     val shake = remember { Animatable(0f) }
     LaunchedEffect(error) { if (error != null) { shake.snapTo(1f); shake.animateTo(0f, androidx.compose.animation.core.spring(.18f, 900f)) } }
     val req = remember { FocusRequester() }
-    if (focus) LaunchedEffect(Unit) { androidx.compose.runtime.withFrameNanos { }; runCatching { req.requestFocus() } }
+    if (focus) LaunchedEffect(Unit) {
+        // the handles of a selection stay where they were first drawn: a sheet must have arrived before
+        if (state.selection.collapsed) androidx.compose.runtime.withFrameNanos { } else kotlinx.coroutines.delay(380)
+        runCatching { req.requestFocus() }
+    }
     var open by remember { mutableStateOf(false) }
 
     val deco: @Composable (@Composable () -> Unit) -> Unit = { inner ->
