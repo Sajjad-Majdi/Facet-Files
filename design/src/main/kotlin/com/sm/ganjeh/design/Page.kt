@@ -1,5 +1,6 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
@@ -177,7 +178,9 @@ fun Modifier.lightPool(p: Palette = C, strength: () -> Float = { 1f }): Modifier
 @Composable
 fun Page(
     title: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null, titleSize: Float = if (onBack == null) 27f else 21f,
-    actions: @Composable RowScope.() -> Unit = {}, under: (@Composable () -> Unit)? = null, pool: Boolean = true, content: @Composable (PaddingValues) -> Unit,
+    actions: @Composable RowScope.() -> Unit = {}, under: (@Composable () -> Unit)? = null, pool: Boolean = true,
+    /** no title row: for moments with very little height */
+    bare: Boolean = false, content: @Composable (PaddingValues) -> Unit,
 ) {
     val p = C
     val shell = LocalShell.current
@@ -233,11 +236,11 @@ fun Page(
                     drawRect(Brush.verticalGradient(0f to p.bg, solid to p.bg.copy(alpha = .97f), 1f to p.bg.copy(alpha = 0f)))
                 }.then(if (pool) Modifier.lightPoolOnly(p) { 1f + pull.value } else Modifier).statusBarsPadding().padding(bottom = 10.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { Row(Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (onBack != null) { IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onBack); Spacer(Modifier.width(2.dp)) }
                     Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } }
                     Row(verticalAlignment = Alignment.CenterVertically, content = actions)
-                }
+                } }
                 under?.invoke()
             }
         },

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -256,21 +257,37 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }.statusBarsPadding().navigationBarsPadding(),
     ) {
         val w = work
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.close, tr("بستن", "Close")) { quit() }
-            Spacer(Modifier.weight(1f))
-            IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
-            IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
+        val head: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBtn(Ic.close, tr("بستن", "Close")) { quit() }
+                Spacer(Modifier.weight(1f))
+                IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
+                IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
+            }
         }
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
-            if (w == null) Late { Ring() } else Board(w, tool == 0)
+        val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) } }
+        val tools: @Composable (Modifier) -> Unit = { m ->
+            AnimatedContent(tool, m, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "") { x ->
+                if (w != null && t.value > 0f) when (x) { 0 -> CutTool(w); 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
+            }
         }
-        AnimatedContent(
-            tool, Modifier.fillMaxWidth().height(148.dp), { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "",
-        ) { x -> if (w != null && t.value > 0f) when (x) { 0 -> CutTool(w); 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize()) }
-        Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
-            Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
+        val foot: @Composable () -> Unit = {
+            Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
+                Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
+            }
+        }
+        // a lying phone: the photo gets the height, the tools stand beside it
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
+                photo(Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.width(minOf(maxWidth * .48f, 380.dp)).fillMaxHeight()) { head(); tools(Modifier.fillMaxWidth().weight(1f)); foot() }
+            } else Column(Modifier.fillMaxSize()) {
+                head()
+                photo(Modifier.weight(1f).fillMaxWidth())
+                tools(Modifier.fillMaxWidth().height(148.dp))
+                foot()
+            }
         }
     }
     menu?.let { r ->

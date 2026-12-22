@@ -160,7 +160,9 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
     var bar by remember { mutableIntStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(Modifier.fillMaxSize()) {
-        Page(tr("جستجو", "Search"), onBack = LocalClose.current) { pad ->
+        // a lying phone with its keyboard leaves room for the field and little more: title and chips step aside for the results
+        val tight = with(density) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() - WindowInsets.ime.getBottom(this).toDp() } < 250.dp
+        Page(tr("جستجو", "Search"), onBack = LocalClose.current, bare = tight) { pad ->
             val h = hits
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = with(density) { bar.toDp() }), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
@@ -193,15 +195,15 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
         }
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bar = it.height }.drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg, p.bg))) }
-                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = 18.dp, bottom = 10.dp),
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = if (tight) 0.dp else 18.dp, bottom = if (tight) 0.dp else 10.dp),
         ) {
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
+            androidx.compose.animation.AnimatedVisibility(!tight, enter = M.growIn, exit = M.growOut) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {
                 if (inside.isNotEmpty()) Chip(inside.substringAfterLast('/'), on = here, icon = Ic.folder) { here = !here }
                 chips.forEachIndexed { i, c -> Chip(tr(c.fa, c.en), on = kind == i, icon = c.icon) { kind = if (kind == i) -1 else i } }
                 Chip(tr("بزرگ‌تر از ۱۰۰ مگابایت", "Over 100 MB"), on = big) { big = !big }
                 Chip(tr("این هفته", "This week"), on = fresh) { fresh = !fresh }
-            }
-            Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = true)
+            } }
+            Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = if (tight) 3.dp else 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = true)
         }
     }
 }

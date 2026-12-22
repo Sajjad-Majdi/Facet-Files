@@ -210,9 +210,13 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         val (ax, ay) = Frame.scale(cin.setup.mode, cin.setup.zoom, win.width, win.height, cin.aspect)
         val picture = Rect(Offset(((win.width - fw * ax) / 2).coerceAtLeast(0f), ((win.height - fh * ay) / 2).coerceAtLeast(0f)), Size(minOf(fw * ax, win.width), minOf(fh * ay, win.height)))
 
+        // the card of the next film: the text stands over it. A film that repeats has no next one
+        val card = cin.offer && cin.next != null && !cin.repeat && !desk.locked && cin.scrub == null && !act.small
+        var cardAt by remember { mutableFloatStateOf(0f) }
+        val lift by animateFloatAsState(if (card) 1f else 0f, M.settle(), label = "")
         // the text steps aside for the small picture of a seek
         val words by animateFloatAsState(if (cin.scrub == null) 1f else 0f, M.fade, label = "")
-        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { up * panel }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
+        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { maxOf(up * panel, lift * cardAt) }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
         if (!act.small) {
             Fingers(act, cin, desk, zoom, win, picture)
             Shade(up)
@@ -232,9 +236,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
             ) { Top(act, cin, desk) }
             Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 AnimatedVisibility(
-                    cin.offer && cin.next != null && !desk.locked && cin.scrub == null, Modifier.align(Alignment.End).padding(bottom = 8.dp),
+                    card, Modifier.align(Alignment.End).padding(bottom = 8.dp),
                     fadeIn(M.slowFade) + slideInHorizontally(M.place) { it / 2 }, fadeOut(M.fade) + slideOutHorizontally(M.place) { it / 2 },
-                ) { Next(cin) }
+                ) { Box(Modifier.onGloballyPositioned { cardAt = win.height - it.positionInRoot().y + with(density) { 6.dp.toPx() } }) { Next(cin) } }
                 AnimatedVisibility(
                     desk.shown && !desk.locked && cin.fault == null, enter = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { it / 2 },
                 ) {

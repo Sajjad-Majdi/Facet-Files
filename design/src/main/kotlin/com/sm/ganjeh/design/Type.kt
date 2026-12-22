@@ -123,7 +123,12 @@ fun placeName(path: String): String {
 }
 
 /** Joins the pieces of a second line, the same way everywhere. Empty ones are left out. */
-fun parts(vararg p: String?): String = p.filter { !it.isNullOrEmpty() }.joinToString(if (Lang.fa) "، " else " · ")
+fun parts(vararg p: String?): String {
+    val l = p.filter { !it.isNullOrEmpty() }
+    if (l.size < 2) return l.firstOrNull() ?: ""
+    // the line reads in the direction of the app, each piece in its own
+    return l.joinToString(if (Lang.fa) "، " else " · ", if (Lang.fa) "\u200F" else "\u200E") { "\u2068$it\u2069" }
+}
 
 /** One line that shrinks down to [min] before it is cut. For buttons and labels in tight places. */
 @Composable
