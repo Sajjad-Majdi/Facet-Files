@@ -130,7 +130,11 @@ private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: B
                 (if (tab == 0) levels(wall) else listOf(Entry(tr("آلبوم تازه", "New album"), Ic.folderPlus) { naming = true })) + Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() }
             }
         },
-        under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) } } },
+        under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i ->
+            // the other tab has no selection bar: a selection left behind would lock the swipe back
+            if (i != 0) sel.clear()
+            scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) }
+        } },
     ) { pad ->
         HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = !sel.active, key = { it }) { i ->
             when {
