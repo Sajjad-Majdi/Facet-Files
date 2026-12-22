@@ -137,7 +137,7 @@ fun BigBtn(icon: Icon, label: String, modifier: Modifier = Modifier, size: Dp = 
 /** An icon that turns into another one with a small twist. */
 @Composable
 fun SwapIcon(icon: Icon, size: Dp = S.rowIcon, color: Color = C.dim, filled: Boolean = false, modifier: Modifier = Modifier) = AnimatedContent(
-    icon, modifier, { (fadeIn(M.fade) + scaleIn(M.move(), .5f)).togetherWith(fadeOut(M.fade) + scaleOut(tween(140), .5f)).using(SizeTransform(false)) }, Alignment.Center, "",
+    icon, modifier, { (fadeIn(M.fade) + scaleIn(M.move(), .5f)).togetherWith(fadeOut(M.fade) + scaleOut(tween(100), .5f)).using(SizeTransform(false)) }, Alignment.Center, "",
 ) { Glyph(it, size = size, color = color, filled = filled) }
 
 /** Text that gives way to a new one with a short upward move. */

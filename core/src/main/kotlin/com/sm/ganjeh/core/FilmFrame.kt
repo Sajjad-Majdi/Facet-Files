@@ -26,6 +26,7 @@ import kotlin.math.min
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal object FilmFrame {
     /** A picture whose short side is about [side], null = the phone cannot decode this film. */
+    @Synchronized
     fun of(path: String, side: Int): Bitmap? = played(path, side) ?: read(path, side)
 
     /** The decoder is with somebody else at the moment: this says nothing about the film. */
@@ -33,6 +34,8 @@ internal object FilmFrame {
 
     /** More than 8 bits, told by the head of the file. Quick: nothing is decoded. */
     fun isDeep(path: String): Boolean {
+        // test builds only: a plain film goes the way of one with 10 bits
+        if ("as10bit" in path && Core.app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) return true
         val ex = MediaExtractor()
         try {
             ex.setDataSource(path)

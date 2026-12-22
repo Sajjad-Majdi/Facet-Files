@@ -2,6 +2,7 @@ package com.sm.ganjeh.video
 
 import kotlin.math.abs
 import kotlin.math.ln
+import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -108,9 +109,9 @@ object Frame {
     /** A level after a vertical drag. [part] = moved part of the window height, up is positive. */
     fun level(from: Float, part: Float, max: Float): Float = (from + part * 1.35f).coerceIn(0f, max)
 
-    /** Volume 0..2 as a step of the phone and the lift in mB on top of it. */
+    /** Volume 0..2 as a step of the phone and the lift in mB on top of it: 200 % is eight times the sound, as in RPlayer. */
     fun volume(level: Float, steps: Int): Pair<Int, Int> =
-        if (level <= 0f) 0 to 0 else (min(level, 1f) * steps).roundToInt().coerceAtLeast(1) to (max(0f, level - 1f) * 1200).roundToInt()
+        if (level <= 0f) 0 to 0 else (min(level, 1f) * steps).roundToInt().coerceAtLeast(1) to (6000 * log10(max(1f, level))).roundToInt()
 
     /** Speed while the finger rests on the film; moving it sideways ([dp]) turns the speed up or down. */
     fun holdSpeed(dp: Float): Float = ((2f + dp / 48f * .25f) * 4).roundToInt().coerceIn(2, 16) / 4f

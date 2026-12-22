@@ -153,7 +153,7 @@ fun PaneTitle(title: String, modifier: Modifier = Modifier, size: Float = 27f, c
         }
     }
     val arrive = remember(text) { Animatable(1f) }
-    LaunchedEffect(text) { arrive.animateTo(0f, androidx.compose.animation.core.spring(.55f, 170f)) }
+    LaunchedEffect(text) { arrive.animateTo(0f, androidx.compose.animation.core.spring(.58f, 300f)) }
     val rtl = remember(text) { text.any { it in '\u0600'..'\u06FF' } }
     fun set(): Float {
         // steps of 4 keep the number of font variants small

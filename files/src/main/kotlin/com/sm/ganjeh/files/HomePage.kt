@@ -59,7 +59,8 @@ import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Line
-import com.sm.ganjeh.design.Lang
+import com.sm.ganjeh.design.Hands
+import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
 import com.sm.ganjeh.design.M
@@ -173,7 +174,7 @@ private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
     val full by animateFloatAsState(if (total > 0) 1f - (free.toFloat() / total).coerceIn(0f, 1f) else 0f, M.settle(), label = "")
     // the gap is towards the title
     Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .06f, label = Fmt.size(free).let { tr("$it آزاد", "$it free") }) { onClick(at.rect) }.padding(horizontal = 6.dp), Alignment.Center) {
-        // no words: a drive as full as the storage, and the gigabytes still free
+        // a drive as full as the storage, and the space still free
         Row(Modifier.origin(at), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Spacer(
                 Modifier.size(22.dp).drawBehind {
@@ -181,15 +182,14 @@ private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
                     glyph(Ic.storage, p.text)
                 },
             )
-            Rolling(gigabytes(free), style = T.strong, color = p.text)
+            // number first, then GB, on every page
+            Hands { Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                val (n, unit) = Fmt.sizeParts(free)
+                Rolling(n, Modifier.alignByBaseline(), T.strong, p.text)
+                SwapText(unit, Modifier.alignByBaseline(), T.small, p.dim)
+            } }
         }
     }
-}
-
-/** 8.4, 120: always gigabytes. */
-private fun gigabytes(bytes: Long): String {
-    val tenths = (bytes + 50_000_000) / 100_000_000
-    return if (tenths >= 1000 || tenths % 10 == 0L) Fmt.num(tenths / 10) else Fmt.digits("${tenths / 10}${if (Lang.fa) '\u066B' else '.'}${tenths % 10}")
 }
 
 @Composable

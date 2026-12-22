@@ -213,6 +213,8 @@ class VideoLogicTest {
             assertEquals(listOf(n.title, n.year, n.season, n.episode), listOf(q.title, q.year, q.season, q.episode))
         }
         assertNull(Hunt.ask("  "))
+        for (f in listOf("Dune.2021.1080p.WEB-DL.x264-EVO.mkv", "Ray.Gunn.2026.1080p.10bit.WEB-DL.x265.mkv", "Show.S03E01.1080p.mkv", "1917.2019.1080p.mkv")) assertFalse(f, Hunt.isNameless("/s/Movies/$f"))
+        assertTrue(Hunt.isNameless("/s/Download/1734567890123_720p.mp4")); assertTrue(Hunt.isNameless("/s/DCIM/Camera/VID_20250101_101010.mp4"))
         assertEquals("https://rvp-subs.ource--ode.workers.dev/v2/search?t=The+Bear+%26+Me&s=3&e=1&l=fa,en", SubNet.address(Ask("The Bear & Me", 0, 3, 1), listOf("fa", "en")))
     }
 
@@ -260,7 +262,7 @@ class VideoLogicTest {
         assertEquals(0 to 0, Frame.volume(0f, 15))
         assertEquals("the lowest level is not silence", 1 to 0, Frame.volume(.01f, 15))
         assertEquals(15 to 0, Frame.volume(1f, 15))
-        assertEquals(15 to 1200, Frame.volume(2f, 15))
+        assertEquals(15 to 1806, Frame.volume(2f, 15))
     }
 
     @Test fun taps_speed_and_start() {

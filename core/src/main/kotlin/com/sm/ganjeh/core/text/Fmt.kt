@@ -41,6 +41,9 @@ object Fmt {
     /** 1000 based, as Android shows sizes: 1.2 GB, 34 MB, 512 KB, 80 B. */
     fun size(bytes: Long): String = sized(bytes, if (fa) FA_UNITS else EN_UNITS)
 
+    /** The number and its unit apart, the unit always in Latin letters: ۹٫۱ and GB. */
+    fun sizeParts(bytes: Long): Pair<String, String> = sized(bytes, EN_UNITS).filter { it != RLI && it != PDI }.let { it.substringBefore(' ') to it.substringAfter(' ') }
+
     /** Bytes per second. */
     fun speed(bytes: Long): String = sized(bytes, if (fa) FA_SPEED else EN_SPEED)
 

@@ -39,6 +39,7 @@ import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Prefs
+import com.sm.ganjeh.core.SystemCovers
 import com.sm.ganjeh.core.Thumbs
 import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.warn
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
         Index.start()
         if (begun) return
         begun = true
-        Core.scope.launch { Thumbs.warm(); offerShortcuts(); FileOps.cleanTrash(Prefs.trashDays.value) }
+        Core.scope.launch { Thumbs.warm(); SystemCovers.start(applicationContext); offerShortcuts(); FileOps.cleanTrash(Prefs.trashDays.value) }
         Music.restore()
     }
 

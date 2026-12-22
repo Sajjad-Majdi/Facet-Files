@@ -6,7 +6,6 @@ import android.content.Context
 import android.graphics.Typeface
 import android.media.AudioManager
 import android.media.MediaFormat
-import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.os.Looper
 import android.text.Spanned
@@ -47,6 +46,7 @@ import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.text.CueDecoder
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Io
+import com.sm.ganjeh.core.Lifter
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.Music
@@ -135,7 +135,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         override fun render(positionUs: Long, elapsedRealtimeUs: Long) = super.render(positionUs + by(), elapsedRealtimeUs)
     }
 
-    private val base = renderers()
+    private val lift = Lifter()
+    private val base = renderers(lift)
     val player: ExoPlayer = ExoPlayer.Builder(
         c,
         RenderersFactory { h, v, a, t, m ->
@@ -325,7 +326,6 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             override fun onRenderedFirstFrame() = onPicture()
             override fun onTracksChanged(t: Tracks) = tracks(t)
             override fun onCues(g: CueGroup) { live = g.cues.mapNotNull(::said) }
-            override fun onAudioSessionIdChanged(id: Int) { lift?.release(); lift = null; raise() }
             override fun onPlayerError(e: PlaybackException) {
                 warn("film $key", e)
                 if (e.errorCode == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED) { player.prepare(); return }
@@ -546,8 +546,6 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     fun close() {
         save()
         frames?.close()
-        lift?.release()
-        lift = null
         player.release()
     }
 
@@ -795,7 +793,6 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     private val am = c.getSystemService(AudioManager::class.java)
     private val steps = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-    private var lift: LoudnessEnhancer? = null
 
     /** 0..2: up to 1 is the volume of the phone, above it the sound of the film is lifted */
     var loud by mutableFloatStateOf(am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / steps)
@@ -820,19 +817,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         loud(if (up) if (loud >= .999f) loud + .1f else (loud + one).coerceAtMost(1f) else if (loud > 1.001f) (loud - .1f).coerceAtLeast(1f) else loud - one)
     }
 
-    private fun raise() {
-        val mb = Frame.volume(loud, steps).second
-        val id = player.audioSessionId
-        if (mb == 0 && lift == null || id == C.AUDIO_SESSION_ID_UNSET) return
-        try {
-            val l = lift ?: LoudnessEnhancer(id).also { lift = it }
-            l.setTargetGain(mb)
-            l.enabled = mb > 0
-        } catch (e: RuntimeException) {
-            warn("loudness", e)
-            loud = loud.coerceAtMost(1f)
-        }
-    }
+    /** Over 100 % the sound of the film itself is made louder. */
+    private fun raise() { lift.gain = Math.pow(10.0, Frame.volume(loud, steps).second / 2000.0).toFloat() }
 
     // ---- links of other apps ----
 

@@ -96,26 +96,7 @@ internal class FilmStore(private val dir: File) {
             else -> false
         }
 
-        /** In a folder that says "no media here": other apps, and the small pictures of the system, know nothing of it. */
-        fun isHidden(path: String): Boolean {
-            var d = File(path).parentFile
-            repeat(12) { val x = d ?: return false; if (File(x, ".nomedia").exists()) return true; d = x.parentFile }
-            return false
-        }
     }
-}
-
-/** What of the phone's file list belongs in the library. */
-internal object Listed {
-    /** [type] = media_type of the phone's database: 1 photo, 3 video, 0 = a file it was told to leave alone. */
-    fun shows(type: Int, mime: String?, path: String): Boolean = when (type) {
-        1, 3 -> true
-        // a film in a hidden folder is wanted, a photo there is not; the stores of apps never are
-        0 -> mime?.startsWith("video/") == true && APPS.none { path.contains(it, true) } && "/." !in path
-        else -> false
-    }
-
-    private val APPS = arrayOf("/Android/", "/cache/", "/caches/", "/tmp/", "/temp/")
 }
 
 /** Which wish is served next. */

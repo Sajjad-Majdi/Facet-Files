@@ -219,17 +219,25 @@ object Thumbs {
         return plain?.let { shrink(it, side) }
     }
 
+    /** The cover of a film the system cannot read, for [SystemCovers]: the kept one, or made now. */
+    internal fun filmCover(path: String, stamp: Long): Bitmap? {
+        val key = ThumbKey(ThumbKey.VIDEO, 0, path, stamp)
+        films.open()
+        films.get(path, stamp)?.let { b -> return runCatching { image(ImageDecoder.createSource(ByteBuffer.wrap(b)), px[L]) }.getOrNull() }
+        return film(key, px[L], true)
+    }
+
     /** After a look at the library: covers of films that are gone go too. */
-    internal fun tidy(all: List<Pic>) { runCatching { films.tidy(all.filter { it.isVideo }.map { it.path }) }.onFailure { warn("film covers", it) } }
+    internal fun tidy(all: List<Pic>) { if (all.isNotEmpty()) runCatching { films.tidy(all.filter { it.isVideo }.map { it.path }) }.onFailure { warn("film covers", it) } }
 
     private fun decode(key: ThumbKey, size: Int): Bitmap? {
         val side = px[size]
         val cr = Core.app.contentResolver
         return when (key.kind) {
             ThumbKey.IMAGE, ThumbKey.VIDEO -> {
-                // the system makes no picture of a hidden film, and of one with 10 bits only after a long try that fails
+                // of a film with 10 bits the system makes no picture on many phones, and says so only after a long try
                 if (key.kind == ThumbKey.VIDEO) kept(key, side)?.let { return it.orNull() }
-                val own = key.kind == ThumbKey.VIDEO && (FilmStore.isHidden(key.path) || FilmFrame.isDeep(key.path))
+                val own = key.kind == ThumbKey.VIDEO && FilmFrame.isDeep(key.path)
                 if (key.id > 0 && !own) {
                     val base = if (key.kind == ThumbKey.VIDEO) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     runCatching { cr.loadThumbnail(ContentUris.withAppendedId(base, key.id), Size(side, side), null) }.getOrNull()?.let { return shrink(it, side) }
@@ -239,7 +247,7 @@ object Thumbs {
             }
 
             // the sound of a film has the picture of the film
-            ThumbKey.AUDIO -> if (Kinds.of(key.path.substringAfterLast('/')) == Kind.VIDEO) kept(key, side)?.orNull() ?: film(key, side, FilmStore.isHidden(key.path) || FilmFrame.isDeep(key.path)) else cover(key.path)?.let { image(ImageDecoder.createSource(ByteBuffer.wrap(it)), side) } ?: folderCover(File(key.path).parentFile, side)
+            ThumbKey.AUDIO -> if (Kinds.of(key.path.substringAfterLast('/')) == Kind.VIDEO) kept(key, side)?.orNull() ?: film(key, side, FilmFrame.isDeep(key.path)) else cover(key.path)?.let { image(ImageDecoder.createSource(ByteBuffer.wrap(it)), side) } ?: folderCover(File(key.path).parentFile, side)
             ThumbKey.ALBUM -> runCatching {
                 cr.loadThumbnail(ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, key.id), Size(side, side), null)
             }.getOrNull()?.let { shrink(it, side) }

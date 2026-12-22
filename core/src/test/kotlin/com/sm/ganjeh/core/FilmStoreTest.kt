@@ -64,28 +64,11 @@ class FilmStoreTest {
         assertEquals(1, run.count(film)); assertEquals(3, run.count { !film(it) })
     }
 
-    @Test fun what_is_listed() {
-        val p = "/storage/emulated/0/Download/ADM/x"
-        assertTrue(Listed.shows(1, "image/jpeg", p)); assertTrue(Listed.shows(3, "video/mp4", p))
-        assertTrue("a film in a hidden folder", Listed.shows(0, "video/x-matroska", p))
-        assertFalse("a photo in a hidden folder", Listed.shows(0, "image/jpeg", p))
-        assertFalse(Listed.shows(0, null, p)); assertFalse(Listed.shows(2, "audio/mpeg", p))
-        for (d in listOf("/storage/emulated/0/Android/data/org.telegram/files/x.mp4", "/storage/emulated/0/DCIM/.thumbnails/x.mp4", "/storage/emulated/0/.ganjeh-trash/1/x.mp4", "/storage/emulated/0/App/cache/x.mp4"))
-            assertFalse(d, Listed.shows(0, "video/mp4", d))
-    }
-
     @Test fun ten_bits_are_told_by_the_track() {
         assertTrue(FilmStore.isDeep("video/hevc", 2, 0)); assertTrue(FilmStore.isDeep("video/hevc", 0x1000, 6))
         assertFalse("8 bits", FilmStore.isDeep("video/hevc", 1, 3)); assertFalse(FilmStore.isDeep("video/avc", 8, 3)); assertFalse(FilmStore.isDeep("video/hevc", -1, 0)); assertFalse(FilmStore.isDeep(null, -1, 0))
         assertTrue("HDR says it too", FilmStore.isDeep("video/hevc", -1, 6))
         assertTrue(FilmStore.isDeep("video/av01", 2, 0)); assertFalse(FilmStore.isDeep("video/av01", 1, 0))
         assertTrue(FilmStore.isDeep("video/x-vnd.on2.vp9", 4, 0)); assertFalse(FilmStore.isDeep("video/x-vnd.on2.vp9", 1, 0))
-    }
-
-    @Test fun a_folder_can_hide_what_lies_deeper() {
-        val f = File(tmp.root, "a/b/c.mkv").apply { parentFile!!.mkdirs(); writeText("") }
-        assertFalse(FilmStore.isHidden(f.path))
-        File(tmp.root, "a/.nomedia").writeText("")
-        assertTrue(FilmStore.isHidden(f.path))
     }
 }

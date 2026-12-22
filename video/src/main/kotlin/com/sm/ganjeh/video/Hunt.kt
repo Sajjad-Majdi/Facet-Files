@@ -97,7 +97,7 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
     }
 
     /** The words a search begins with: "Dune 2021", "Dark S01E02". */
-    fun words(): String = if (cin.path?.let { Shelves.isNumber(it.substringAfterLast('/').substringBeforeLast('.')) } == true) "" else words(cin.name)
+    fun words(): String = if (cin.path?.let(::isNameless) == true) "" else words(cin.name)
 
     fun search(text: String) {
         look?.cancel()
@@ -220,6 +220,9 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
 
         /** behind everything the film needs */
         private val quiet by lazy { Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 4); r.run() }, "sync") }.asCoroutineDispatcher() }
+
+        /** Its name is only a number: the player shows its date instead, and that is nothing to search for. */
+        internal fun isNameless(path: String) = Shelves.isNumber(VideoNames.clean(path.substringAfterLast('/'), path.substringBeforeLast('/')).title)
 
         internal fun words(n: CleanName): String = n.title + when {
             n.episode >= 0 -> " S%02dE%02d".format(java.util.Locale.ROOT, n.season.coerceAtLeast(1), n.episode)

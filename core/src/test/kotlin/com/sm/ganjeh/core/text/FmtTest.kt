@@ -94,6 +94,7 @@ class FmtTest {
 
     @Test fun sizes() {
         assertEquals("\u2067۱٫۲ گیگابایت\u2069", Fmt.size(1_200_000_000))
+        assertEquals("۹٫۱" to "GB", Fmt.sizeParts(9_120_000_000)); assertEquals("۵۱۲" to "MB", Fmt.sizeParts(512_000_000)); assertEquals("۱٫۱" to "TB", Fmt.sizeParts(1_100_000_000_000))
         assertEquals("۰ بایت", Fmt.size(0).bare())
         assertEquals("۳ مگابایت بر ثانیه", Fmt.speed(3_000_000).bare())
         Fmt.fa = false

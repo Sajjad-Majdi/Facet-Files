@@ -95,10 +95,10 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier, height: Dp
     val grow = remember { Animatable(0f) }
     var wave by remember { mutableStateOf(FloatArray(0)) }
     LaunchedEffect(song) {
-        if (grow.value > 0f) grow.animateTo(0f, tween(160))
+        if (grow.value > 0f) grow.animateTo(0f, tween(120))
         val v = Waves.of(song) ?: return@LaunchedEffect
         wave = v
-        grow.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+        grow.animateTo(1f, tween(440, easing = FastOutSlowInEasing))
         // the next one is read ahead, so its picture stands there with its cover
         Music.peekNext()?.let { Waves.of(it) }
     }

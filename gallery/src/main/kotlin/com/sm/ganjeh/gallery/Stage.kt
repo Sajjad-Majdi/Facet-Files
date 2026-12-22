@@ -328,7 +328,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         wall = list.getOrNull(index)?.let { p -> from?.let { Walls.find(p, it) } }
         hide(false)
         cell = from
-        door = scope.launch { animate(0f, 1f, animationSpec = spring(.9f, 330f, .0008f)) { v, _ -> grow = v }; grow = 1f }
+        door = scope.launch { animate(0f, 1f, animationSpec = spring(.92f, 580f, .0008f)) { v, _ -> grow = v }; grow = 1f }
     }
 
     /** Goes back into its cell, or fades when that is not on screen. */
@@ -346,7 +346,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         job?.cancel()
         door?.cancel()
         door = scope.launch {
-            animate(grow, 0f, min(0f, -v / 4000), spring(1f, 420f, .002f)) { x, _ -> grow = x }
+            animate(grow, 0f, min(0f, -v / 4000), spring(1f, 740f, .002f)) { x, _ -> grow = x }
             grow = 0f
             wall?.hole = NONE
             // the cell is drawn again before the flying picture goes, so nothing blinks
@@ -716,14 +716,14 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         launch { animate(page, page.roundToInt().toFloat(), animationSpec = M.settle(.001f)) { p, _ -> page = p } }
         if (z != zoom) launch { animate(zoom, z, animationSpec = M.settle(.0005f)) { n, _ -> zoom = n } }
         // the way a free throw would go, bent to the edge
-        val spec: AnimationSpec<Float> = spring(1f, if (v == Velocity.Zero) 340f else 60f, .5f)
+        val spec: AnimationSpec<Float> = spring(1f, if (v == Velocity.Zero) 600f else 60f, .5f)
         launch { animate(ox, (ox * r + v.x * .16f).coerceIn(-limitX(z), limitX(z)), v.x, spec) { x, _ -> ox = x } }
         launch { animate(oy, (oy * r + v.y * .16f).coerceIn(-limitY(z), limitY(z)), v.y, spec) { y, _ -> oy = y } }
     }
 
     private fun turn(from: Int, vx: Float, gap: Float) {
         val to = (if (vx < -450) kotlin.math.floor(page).toInt() + 1 else if (vx > 450) kotlin.math.ceil(page).toInt() - 1 else page.roundToInt()).coerceIn(from - 1, from + 1).coerceIn(0, max(0, list.lastIndex))
-        run { animate(page, to.toFloat(), -vx / (w + gap), spring(1f, 420f, .0006f)) { p, _ -> page = p }; page = to.toFloat() }
+        run { animate(page, to.toFloat(), -vx / (w + gap), spring(1f, 740f, .0006f)) { p, _ -> page = p }; page = to.toFloat() }
     }
 
     /** To a picture far away: only the strip runs, the picture changes under it. */
@@ -742,7 +742,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     fun settleStrip(v: Float) = run {
         try {
             val goal = (page + v * .22f).roundToInt().coerceIn(0, max(0, list.lastIndex))
-            animate(page, goal.toFloat(), v, spring(1f, if (abs(v) > 6) 70f else 340f, .004f)) { p, _ -> page = p.coerceIn(0f, max(0, list.lastIndex).toFloat()) }
+            animate(page, goal.toFloat(), v, spring(1f, if (abs(v) > 6) 70f else 600f, .004f)) { p, _ -> page = p.coerceIn(0f, max(0, list.lastIndex).toFloat()) }
             page = goal.toFloat()
         } finally { scrubbing = false; tick++ }
     }

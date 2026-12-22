@@ -401,7 +401,7 @@ class PlayerActivity : ComponentActivity() {
     fun sink(y: Float?) {
         val k = 1f - .22f * ((y ?: 0f) / stage.height.coerceAtLeast(1)).coerceIn(0f, 1f)
         if (y != null) { stage.animate().cancel(); stage.translationY = y; stage.scaleX = k; stage.scaleY = k }
-        else stage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+        else stage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(190).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
     }
 
     /** The sound goes on in the music disc, the window goes down to it. False = there is no sound. */

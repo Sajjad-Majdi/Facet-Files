@@ -650,7 +650,7 @@ private fun Leaping(leap: Leap?) {
 @Composable
 private fun BoxScope.Pulse(n: Int, playing: Boolean) {
     val t = remember { Animatable(1f) }
-    LaunchedEffect(n) { if (n > 0) { t.snapTo(0f); t.animateTo(1f, androidx.compose.animation.core.tween(520)) } }
+    LaunchedEffect(n) { if (n > 0) { t.snapTo(0f); t.animateTo(1f, androidx.compose.animation.core.tween(380)) } }
     if (t.value >= 1f) return
     Box(Modifier.align(Alignment.Center).graphicsLayer { val v = t.value; alpha = 1f - v; scaleX = .8f + .6f * v; scaleY = scaleX }.halo(.6f).size(84.dp), Alignment.Center) {
         Glyph(if (playing) Ic.play else Ic.pause, size = 54.dp, color = C.text, filled = true)
@@ -669,7 +669,7 @@ private fun Waiting(cin: Cinema, modifier: Modifier) {
 private fun Flash(n: Int) {
     val p = C
     val t = remember { Animatable(0f) }
-    LaunchedEffect(n) { if (n > 0) { t.snapTo(.85f); t.animateTo(0f, androidx.compose.animation.core.tween(420)) } }
+    LaunchedEffect(n) { if (n > 0) { t.snapTo(.85f); t.animateTo(0f, androidx.compose.animation.core.tween(300)) } }
     if (t.value > 0f) Spacer(Modifier.fillMaxSize().drawBehind { drawRect(p.text, alpha = t.value) })
 }
 

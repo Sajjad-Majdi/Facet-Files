@@ -123,7 +123,7 @@ import kotlin.math.sign
 internal val Pic.isBinned get() = "/.ganjeh-trash/" in dir
 
 internal fun Pic.with(name: String = this.name, fav: Boolean = this.fav, time: Long = this.time, modified: Long = this.modified, size: Long = this.size, w: Int = this.w, h: Int = this.h) =
-    Pic(id, dir, name, time, modified, size, w, h, dur, fav, hidden)
+    Pic(id, dir, name, time, modified, size, w, h, dur, fav)
 
 /** The photo viewer over everything of the window. Grows from [from] (root bounds) and calls [onClose] when it has left. */
 @Composable
