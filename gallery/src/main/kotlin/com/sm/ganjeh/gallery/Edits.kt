@@ -98,6 +98,8 @@ internal data class Edits(
     val light: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f, val warmth: Float = 0f, val vignette: Float = 0f,
     /** index in [Looks], 0 = none */
     val look: Int = 0, val strength: Float = 1f,
+    /** what was drawn and written on it, in pixels of the upright picture */
+    val marks: List<Mark> = emptyList(),
 ) {
     val plain get() = this == Edits(ratio = ratio, strength = strength)
 
@@ -250,14 +252,16 @@ internal object Render {
             e.place(m, w, h)
             m.postTranslate(-(cut.cx - cut.w / 2), -(cut.cy - cut.h / 2))
             m.postScale(ow / cut.w, oh / cut.h)
+            val drawn = Matrix(m)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             val col = e.colours()
             if (!col.contentEquals(Colours.ONE)) paint.colorFilter = ColorMatrixColorFilter(col)
             if (soft != null) {
                 m.preScale(w.toFloat() / soft.width, h.toFloat() / soft.height)
                 c.drawBitmap(soft, m, paint)
-            } else pieces(p!!, c, m, paint, ow, oh, k)
+            } else { c.save(); pieces(p!!, c, m, paint, ow, oh, k); c.restore() }
             if (e.vignette > 0f) c.drawRect(0f, 0f, ow.toFloat(), oh.toFloat(), Paint(Paint.DITHER_FLAG).apply { shader = vignette(e.vignette, ow.toFloat(), oh.toFloat()) })
+            if (e.marks.isNotEmpty()) { c.concat(drawn); Painter().all(c, e.marks, e.flip) }
             return out
         } finally {
             p?.close()
