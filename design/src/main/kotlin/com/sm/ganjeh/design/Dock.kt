@@ -3,7 +3,6 @@ package com.sm.ganjeh.design
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -159,7 +158,8 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
     val cur by rememberUpdatedState(pane)
     var finger by remember { mutableFloatStateOf(-1f) }
     val x by animateFloatAsState(if (finger >= 0) finger else pane.toFloat(), M.move(), label = "")
-    val light by animateColorAsState(p.accent, M.color, label = "")
+    // the colours of the page already move: the light takes them as they are, so both change in the same moment
+    val light = p.accent
     Glass {
         Row(
             Modifier.height(56.dp).padding(horizontal = 6.dp)
@@ -184,9 +184,10 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
                     val c = Offset(cell * (x + .5f), size.height / 2)
                     // the light stretches while it travels
                     val far = abs(x - x.roundToInt()) * 14.dp.toPx()
-                    val w = 48.dp.toPx() + far
-                    val h = 46.dp.toPx() - far * .3f
-                    drawRoundRect(light.copy(alpha = .2f), Offset(c.x - w / 2, c.y - h / 2), Size(w, h), CornerRadius(h / 2))
+                    val w = 54.dp.toPx() + far
+                    val h = 50.dp.toPx() - far * .3f
+                    // wide enough at its foot for the name of the pane
+                    drawRoundRect(light.copy(alpha = .2f), Offset(c.x - w / 2, c.y - h / 2), Size(w, h), CornerRadius(18.dp.toPx()))
                     drawCircle(Brush.radialGradient(listOf(light.copy(alpha = .34f), light.copy(alpha = 0f)), c, 34.dp.toPx()), 34.dp.toPx(), c)
                 },
             verticalAlignment = Alignment.CenterVertically,

@@ -69,7 +69,7 @@ fun Look(pane: Int, content: @Composable () -> Unit) {
         val v = (view.context as? Activity)?.findViewById<View>(android.R.id.content) ?: return@LaunchedEffect
         snapshotFlow { side.value }.collect { v.setBackgroundColor(it.toArgb()) }
     }
-    Reads { Tint(panePalette(pane, dark), content) }
+    Reads { Tint(panePalette(pane, dark), content = content) }
 }
 
 /**
