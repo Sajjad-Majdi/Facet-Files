@@ -248,6 +248,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         private set
     private var sleepJob: Job? = null
     private var saving: Job? = null
+    private var guard: Job? = null
     private var opening: Job? = null
     private var reading: Job? = null
     private var reading2: Job? = null
@@ -265,6 +266,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             override fun onIsPlayingChanged(on: Boolean) {
                 playing = on
                 saving?.cancel()
+                guard?.cancel()
+                if (on) guard = scope.launch { watchEnd() }
                 if (on) saving = scope.launch { while (true) { delay(5000); save() } } else save()
                 onState()
             }
@@ -433,11 +436,28 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         }
     }
 
+    /**
+     * Some decoders never say that the film is over: the clock runs on past the length until the player gives up with an error.
+     * All of the file was read and its length is behind us: then this is the end.
+     */
+    private suspend fun watchEnd() {
+        while (true) {
+            val left = if (known && dur > 0) dur - pos else 5000
+            delay((left / setup.speed).toLong().coerceIn(300, 5000))
+            if (!known || dur <= 0 || pos < dur + 1000 || player.bufferedPosition > pos) continue
+            if (b > 0) { player.seekTo(a); continue }
+            if (repeat && sleepAt != 0L) { player.seekTo(0); continue }
+            scope.launch { ended = true; player.pause(); finished(); onState() }
+            return
+        }
+    }
+
     fun retry() { fault = null; player.prepare(); player.play() }
 
     /** Keeps place and settings. Very short clips leave no trace unless they were seen to the end or something was set. */
     fun save() {
-        val d = player.duration
+        // some files never tell their length: seen to the end counts all the same
+        val d = player.duration.let { if (it <= 0 && ended) maxOf(dur, pos, 1) else it }
         if (key.isEmpty() || d <= 0 || d < 45_000 && !ended && setup == Setup()) return
         Store.setWatch(Watch(key, if (ended) d else pos, d, System.currentTimeMillis(), setup.text()))
     }
