@@ -206,14 +206,15 @@ class FolderState(val path: String) {
                 val l = Dirs.list(path, Prefs.showHidden.value)
                 raw = l
                 if (saved(path) == null && before == null) smart(l)?.let { smart.put(path, it); way = it }
-                publish(before)
+                publish(before, withMedia = true)
                 error = null
-                media()
                 if (before == null) emptyList() else { val old = before.mapTo(HashSet(before.size * 2)) { it.path }; l.mapNotNull { e -> e.path.takeIf { it !in old } } }
             } catch (e: OpError) {
                 warn("list $path: ${e.reason} ${e.detail}")
                 error = e.reason
                 cache.remove(path)
+                // the error takes the place of the old rows
+                items = null
                 emptyList()
             }
         }
@@ -227,7 +228,7 @@ class FolderState(val path: String) {
         if (!sameOrder) lock.withLock { withContext(Io.disk) { publish(items) } }
     }
 
-    private fun publish(before: List<Item>?) {
+    private fun publish(before: List<Item>?, withMedia: Boolean = false) {
         val old = HashMap<String, Item>((before?.size ?: 0) * 2)
         before?.forEach { old[it.path] = it }
         val sorted = raw.sortedWith(order(way))
@@ -235,6 +236,8 @@ class FolderState(val path: String) {
         val new = sorted.map { e ->
             old[e.path]?.takeIf { it.e == e } ?: Item(e, if (e.isDir) 0 else (ids ?: ids().also { ids = it })[e.name] ?: 0)
         }
+        // counted here, so that the rows and the doors to the other panes come in one frame
+        if (withMedia) media()
         if (new != before) items = new
         cache.put(path, new)
     }
@@ -256,6 +259,14 @@ class FolderState(val path: String) {
         /** The last folders, so that going back shows them at once and at the same place. Weighed by rows. */
         private val cache = object : LruCache<String, List<Item>>(40_000) { override fun sizeOf(key: String, value: List<Item>) = value.size + 1 }
         private val smart = LruCache<String, Way>(200)
+        private var next: FolderState? = null
+
+        /** Starts reading at the tap, so that the page can come in with its rows. */
+        fun ahead(path: String) { next = FolderState(path).also { Core.scope.launch { it.load() } } }
+
+        /** The state that [ahead] started for this folder, or a new one. */
+        fun of(path: String) = next?.takeIf { it.path == path }?.also { next = null } ?: FolderState(path)
+
         private fun saved(path: String) = Way.load(Core.sp.getString("files.way:$path", null)) ?: Way.load(Core.sp.getString("files.way", null))
 
         /** A folder full of photos opens as tiles, newest first. */

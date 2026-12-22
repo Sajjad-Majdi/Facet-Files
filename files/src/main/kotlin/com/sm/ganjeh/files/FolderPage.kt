@@ -1,10 +1,11 @@
 package com.sm.ganjeh.files
 
-import com.sm.ganjeh.design.HandRow
+import com.sm.ganjeh.design.Reads
 import com.sm.ganjeh.design.Onward
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,8 +16,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,8 +47,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -100,6 +105,7 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 
 /** The padding of a page with room at the sides. */
 class SidePad(private val p: PaddingValues, private val side: Dp) : PaddingValues {
@@ -145,7 +151,7 @@ private enum class Phase { WAIT, CLOSED, ERROR, EMPTY, LIST }
 fun FolderPage(path: String, mark: String?) {
     val desk = LocalDesk.current
     val go = LocalGo.current
-    val st = remember(path) { FolderState(path) }
+    val st = remember(path) { FolderState.of(path) }
     val root = remember(path) { rootOf(path) }
     val volumes by Volumes.flow.collectAsStateWithLifecycle()
     val fixed = volumes?.find { it.path == root }?.readOnly == true
@@ -189,7 +195,8 @@ fun FolderPage(path: String, mark: String?) {
                 had = l.isNotEmpty()
             }
         }
-        launch { combine(Index.pics, Index.songs) { _, _ -> }.collect { withContext(Dispatchers.Default) { st.media() } } }
+        // the first count comes with the rows, never before them
+        launch { combine(Index.pics, Index.songs) { _, _ -> }.collect { if (st.items != null) withContext(Dispatchers.Default) { st.media() } } }
         merge(flowOf(Unit), Dirs.watch(path)).collect {
             val new = st.load()
             light(new)
@@ -213,7 +220,7 @@ fun FolderPage(path: String, mark: String?) {
 
     val items = st.items
     val keys = remember(items) { items?.map { it.path } ?: emptyList() }
-    LaunchedEffect(keys) { if (items != null) sel.keep(keys) }
+    LaunchedEffect(keys) { if (items != null || st.error != null) sel.keep(keys) }
     // something new above the first row must come into sight instead of pushing the list down
     val last = remember { arrayOfNulls<Any>(1) }
     SideEffect { if (last[0] !== items) { if (last[0] != null && (grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 || (last[0] as? List<*>)?.isEmpty() == true)) grid.requestScrollToItem(0); last[0] = items } }
@@ -226,7 +233,8 @@ fun FolderPage(path: String, mark: String?) {
         if (path == root) Volumes.title(root) else nameOf(path), onBack = { desk.stack.pop() },
         actions = {
             if (!closed) {
-                AnimatedVisibility(!items.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { IconBtn(Ic.sort, tr("نمایش و ترتیب", "View and order"), active = sheet) { sheet = true } }
+                // there from the first frame of the page, not popping in after the rows
+                AnimatedVisibility(if (items == null) st.error == null else items.isNotEmpty(), enter = M.popIn, exit = M.popOut) { IconBtn(Ic.sort, tr("نمایش و ترتیب", "View and order"), active = sheet) { sheet = true } }
                 if (!fixed) MenuButton(Ic.plus, tr("ساختن", "New")) {
                     listOf(
                         Entry(tr("پوشه تازه", "New folder"), Ic.folderPlus) { desk.job = Job.New(path, true) },
@@ -248,16 +256,15 @@ fun FolderPage(path: String, mark: String?) {
         },
         under = if (above.isEmpty() && st.pics + st.films + st.songs == 0 && !fixed) null else {
             {
-                val flips = st.pics + st.films + st.songs > 0
-                HandRow(Modifier.fillMaxWidth().padding(end = 12.dp), 6.dp, hand = {
-                    Flip(Pane.GALLERY, st.pics) { go.album(path) }
-                    Flip(Pane.MUSIC, st.songs) { go.songs(path) }
-                    Flip(Pane.VIDEO, st.films) { go.films(path) }
-                }) {
+                WayRow(if (fixed) 180.dp else 96.dp, way = {
                     Crumbs(above, Modifier.weight(1f)) { desk.up(it) }
                     if (fixed) Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         Glyph(Ic.lock, size = 14.dp); Txt(tr("فقط خواندنی", "Read-only"), style = T.small, color = C.dim)
                     }
+                }) {
+                    Flip(Pane.GALLERY, st.pics) { go.album(path) }
+                    Flip(Pane.MUSIC, st.songs) { go.songs(path) }
+                    Flip(Pane.VIDEO, st.films) { go.films(path) }
                 }
             }
         },
@@ -304,6 +311,38 @@ fun FolderPage(path: String, mark: String?) {
                     if (sheet) WaySheet(st.way, ::change) { sheet = false }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The way and the doors to the other panes on one line. When the doors would leave the way less than [least] of the room it wants,
+ * they move under it; doors wider than the page wrap.
+ */
+@Composable
+private fun WayRow(least: Dp, way: @Composable RowScope.() -> Unit, doors: @Composable () -> Unit) = Reads {
+    var low by remember { mutableStateOf<Boolean?>(null) }
+    // known only after the first measure: the page does not open with a move
+    val down = low?.let { animateFloatAsState(if (it) 1f else 0f, M.settle(), label = "") }
+    Layout(
+        {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, content = way)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { doors() }
+        },
+        Modifier.fillMaxWidth().padding(end = 12.dp),
+    ) { m, c ->
+        val full = c.maxWidth
+        val d = m[1].measure(Constraints(maxWidth = full))
+        val beside = (full - if (d.width > 0) d.width + 6.dp.roundToPx() else 0).coerceAtLeast(0)
+        val crushed = beside < minOf(m[0].maxIntrinsicWidth(c.maxHeight), least.roundToPx())
+        if (low != crushed) low = crushed
+        val k = down?.value ?: if (crushed) 1f else 0f
+        fun mix(a: Int, b: Int) = (a + (b - a) * k).roundToInt()
+        val w = m[0].measure(Constraints.fixedWidth(mix(beside, full).coerceIn(0, full)))
+        val line = maxOf(w.height, d.height)
+        layout(full, mix(line, w.height + d.height)) {
+            w.placeRelative(0, mix((line - w.height) / 2, 0))
+            d.placeRelative(full - d.width, mix((line - d.height) / 2, w.height))
         }
     }
 }

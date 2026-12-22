@@ -85,7 +85,7 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
     var made by mutableStateOf<List<String>>(emptyList())
 
     fun open(path: String, isDir: Boolean = false, among: List<String> = emptyList(), from: Rect? = null) {
-        if (isDir) { stack.push(Place.Folder(path)); return }
+        if (isDir) { FolderState.ahead(path); stack.push(Place.Folder(path)); return }
         when (Kinds.of(nameOf(path))) {
             Kind.TEXT, Kind.SUBTITLE -> read(path, false)
             Kind.PDF -> read(path, false)
@@ -100,7 +100,7 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
     /** Shows a folder and lights [mark] up in it. */
     fun show(path: String, mark: String? = null) {
         val t = stack.top.page
-        if (t is Place.Folder && t.path == path) { if (mark != null) made = listOf(mark) } else stack.push(Place.Folder(path, mark))
+        if (t is Place.Folder && t.path == path) { if (mark != null) made = listOf(mark) } else { FolderState.ahead(path); stack.push(Place.Folder(path, mark)) }
     }
 
     /** Up to a folder of the path chips: back to its page when there is one below. */
