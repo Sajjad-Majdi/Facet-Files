@@ -251,7 +251,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     fun bars(show: Boolean) = WindowCompat.getInsetsController(window, window.decorView).run {
-        if (show) show(WindowInsetsCompat.Type.systemBars()) else hide(WindowInsetsCompat.Type.systemBars())
+        if (show) show(WindowInsetsCompat.Type.navigationBars()) else hide(WindowInsetsCompat.Type.systemBars())
     }
 
     private fun systemLight(): Float {

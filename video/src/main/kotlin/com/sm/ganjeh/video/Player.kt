@@ -1,15 +1,14 @@
 package com.sm.ganjeh.video
 
 import com.sm.ganjeh.design.Reads
-import com.sm.ganjeh.design.parts
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -27,19 +26,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -50,7 +42,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -61,16 +52,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -84,12 +71,10 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,7 +85,6 @@ import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.Btn
-import com.sm.ganjeh.design.BigBtn
 import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Glyph
@@ -118,9 +102,7 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Tint
 import com.sm.ganjeh.design.ToastStrip
-import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.Txt
-import com.sm.ganjeh.design.cover
 import com.sm.ganjeh.design.panePalette
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
@@ -134,7 +116,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Pages of the player that rise from below. */
-enum class Leaf { SUBS, SOUND, SPEED, MORE, SLEEP, LINES, FILES }
+enum class Leaf { SUBS, SOUND, SPEED, MORE, SLEEP, LINES, FILES, ABOUT }
 
 /** What a finger does now, shown beside it. */
 private class Hint(val kind: Int, val at: Offset) {
@@ -155,7 +137,8 @@ class Desk {
 
     /** every touch of a control starts the waiting anew */
     var touched by mutableIntStateOf(0)
-    var scrubAt by mutableStateOf(Offset.Zero)
+    /** where the time line lies in the window */
+    var bar by mutableStateOf(Rect.Zero)
     var speed by mutableFloatStateOf(0f)
     var subAt by mutableFloatStateOf(VideoPrefs.subAt.value)
     var subRect = Rect.Zero
@@ -178,9 +161,6 @@ fun PlayerWindow(act: PlayerActivity) = CompositionLocalProvider(LocalLayoutDire
 @Composable
 internal fun Modifier.pane(shape: Shape = S.shapePill): Modifier { val p = C; return clip(shape).background(p.glass).border(1.dp, p.edge, shape) }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-private val safe @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.displayCutout)
-
 @Composable
 private fun Screen(act: PlayerActivity, cin: Cinema) {
     val desk = remember { Desk() }
@@ -190,8 +170,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
 
     LaunchedEffect(cin.key) { desk.shown = true }
     LaunchedEffect(desk.shown, desk.touched, cin.playing, desk.leaf, cin.scrub == null) {
-        if (desk.shown && cin.playing && desk.leaf == null && cin.scrub == null) { delay(3600); desk.shown = false }
+        if (desk.shown && cin.playing && desk.leaf == null && cin.scrub == null) { delay(if (cin.begun != null) 5200 else 3400); desk.shown = false }
     }
+    LaunchedEffect(cin.begun) { if (cin.begun != null) { delay(7000); cin.begun = null } }
     LaunchedEffect(cin.ended, cin.wanted, cin.fault) { if (cin.ended || !cin.wanted || cin.fault != null) desk.shown = true }
     LaunchedEffect(desk.key, desk.touched) { if (desk.key) { delay(2600); desk.key = false } }
     LaunchedEffect(desk.shown, desk.locked, act.small) { act.bars(desk.shown && !desk.locked && !act.small) }
@@ -205,8 +186,13 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
 
     Box(Modifier.fillMaxSize().onSizeChanged { win = Size(it.width.toFloat(), it.height.toFloat()) }) {
         val density = LocalDensity.current
+        // how much the bars take at the bottom
         var panel by remember { mutableFloatStateOf(0f) }
-        val up by animateFloatAsState(if (desk.shown && !desk.locked && !act.small && cin.fault == null) 1f else 0f, M.settle(), label = "")
+        // while a finger seeks, only the time line stays
+        val tools = desk.shown && !desk.locked && !act.small && cin.fault == null && desk.leaf == null && cin.scrub == null
+        val seeking = cin.scrub != null && !act.small && !desk.locked
+        val up by animateFloatAsState(if (tools) 1f else 0f, M.settle(), label = "")
+        val low by animateFloatAsState(if (seeking) 1f else 0f, M.settle(), label = "")
         val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
         val (ax, ay) = Frame.scale(cin.setup.mode, cin.setup.zoom, win.width, win.height, cin.aspect)
         val picture = Rect(Offset(((win.width - fw * ax) / 2).coerceAtLeast(0f), ((win.height - fh * ay) / 2).coerceAtLeast(0f)), Size(minOf(fw * ax, win.width), minOf(fh * ay, win.height)))
@@ -220,8 +206,12 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { maxOf(up * panel, lift * cardAt) }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
         if (!act.small) {
             Fingers(act, cin, desk, zoom, win, picture)
-            Shade(up)
-            Waiting(cin, Modifier.align(Alignment.Center))
+            // upright the controls stand under the film, lying in its middle
+            // (a window of a new size starts there at once)
+            val heart by androidx.compose.runtime.key(win) { animateFloatAsState(Frame.stand(win.height, picture.bottom, panel, with(density) { 100.dp.toPx() }), M.settle(), label = "") }
+            Shade(up, low, picture.bottom > heart)
+            Waiting(cin, Modifier.align(Alignment.Center).graphicsLayer { translationY = (heart - win.height / 2) * up })
+            Come(tools && panel > 0f, Modifier.align(Alignment.Center).offset { IntOffset(0, (heart - win.height / 2).roundToInt()) }, fadeIn(M.slowFade) + scaleIn(M.move(), .9f), fadeOut(M.fade) + scaleOut(M.move(), .94f)) { Heart(act, cin, desk, Modifier) }
             Scrub(cin, desk)
             var broken by remember { mutableStateOf(Fault.BAD) }
             cin.fault?.let { broken = it }
@@ -233,21 +223,14 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
 
             Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe).padding(top = 64.dp, start = 12.dp, end = 12.dp).widthIn(max = 440.dp)) { Reads { ToastStrip() } }
             AnimatedVisibility(
-                desk.shown && !desk.locked, Modifier.align(Alignment.TopCenter), fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 },
+                (tools || cin.fault != null) && !desk.locked, Modifier.align(Alignment.TopCenter), fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 3 }, fadeOut(M.fade) + slideOutVertically(M.place) { -it / 3 },
             ) { Top(act, cin, desk) }
-            Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(horizontal = 10.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(bottom = 8.dp)) {
                 AnimatedVisibility(
-                    card, Modifier.align(Alignment.End).padding(bottom = 8.dp),
+                    card, Modifier.align(Alignment.End).padding(bottom = 4.dp, end = 16.dp),
                     fadeIn(M.slowFade) + slideInHorizontally(M.place) { it / 2 }, fadeOut(M.fade) + slideOutHorizontally(M.place) { it / 2 },
                 ) { Box(Modifier.onGloballyPositioned { cardAt = win.height - it.positionInRoot().y + with(density) { 6.dp.toPx() } }) { Next(cin) } }
-                AnimatedVisibility(
-                    desk.shown && !desk.locked && cin.fault == null, enter = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { it / 2 },
-                ) {
-                    Panel(act, cin, desk, Modifier.onGloballyPositioned { panel = win.height - it.positionInRoot().y + with(density) { 4.dp.toPx() } })
-                }
-            }
-            AnimatedVisibility(desk.locked && (desk.key || cin.fault != null), Modifier.align(Alignment.BottomStart).windowInsetsPadding(safe).padding(14.dp), M.popIn, M.popOut) {
-                IconBtn(Ic.lockOpen, tr("باز کردن قفل", "Unlock"), Modifier.pane(), color = C.text) { desk.locked = false; desk.key = false; desk.shown = true }
+                Bottom(act, cin, desk, tools, seeking) { panel = win.height - it }
             }
         }
         Flash(act.shots)
@@ -366,7 +349,6 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                 dx += c.positionChange().x
                                 y = c.position.y
                                 c.consume()
-                                desk.scrubAt = c.position
                                 cin.scrubTo(from + Frame.seekBy(dx / area.width, cin.dur))
                             }
                             // a finger thrown to the top edge takes the seek back
@@ -466,7 +448,7 @@ private suspend fun AwaitPointerEventScope.await(id: PointerId, start: Offset): 
 }
 
 /** Puts something over a point, inside the window; under it when there is no room. */
-private fun Modifier.above(gap: Dp, at: () -> Offset) = layout { m, c ->
+internal fun Modifier.above(gap: Dp, at: Density.() -> Offset) = layout { m, c ->
     val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
     layout(c.maxWidth, c.maxHeight) {
         val side = 14.dp.roundToPx()
@@ -499,12 +481,12 @@ private fun Level(value: Float, max: Float, icon: Icon, modifier: Modifier) {
     val c by androidx.compose.animation.animateColorAsState(if (over) p.tone(40f) else p.accent, M.color, label = "")
     val top = if (max > 1f && over) max else 1f
     val part by animateFloatAsState((value / top).coerceIn(0f, 1f), M.touch(), label = "")
-    Column(modifier.pane(S.shapeCard).padding(vertical = 12.dp).width(58.dp), Arrangement.spacedBy(9.dp), Alignment.CenterHorizontally) {
-        Txt(Fmt.percent((value * 100).roundToInt()), style = T.strong)
+    Column(modifier.halo(.7f).padding(vertical = 12.dp).width(58.dp), Arrangement.spacedBy(9.dp), Alignment.CenterHorizontally) {
+        Txt(Fmt.percent((value * 100).roundToInt()), style = T.strong.lit())
         Spacer(
-            Modifier.size(10.dp, 108.dp).drawBehind {
+            Modifier.size(6.dp, 116.dp).drawBehind {
                 val r = CornerRadius(size.width)
-                drawRoundRect(p.edge, cornerRadius = r)
+                drawRoundRect(p.text, cornerRadius = r, alpha = .3f)
                 if (part > 0f) { val h = (size.height * part).coerceAtLeast(size.width); drawRoundRect(c, Offset(0f, size.height - h), Size(size.width, h), r) }
             },
         )
@@ -513,9 +495,9 @@ private fun Level(value: Float, max: Float, icon: Icon, modifier: Modifier) {
 }
 
 @Composable
-private fun Sign(icon: Icon, text: String, modifier: Modifier) = Row(modifier.pane().padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+private fun Sign(icon: Icon, text: String, modifier: Modifier) = Row(modifier.halo(.7f).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     Glyph(icon, size = 20.dp, color = C.accent)
-    SwapText(text, style = T.strong)
+    SwapText(text, style = T.head.lit())
 }
 
 /** Light runs over the side that was tapped, with the seconds so far. */
@@ -563,24 +545,9 @@ private fun BoxScope.Pulse(n: Int, playing: Boolean) {
     val t = remember { Animatable(1f) }
     LaunchedEffect(n) { if (n > 0) { t.snapTo(0f); t.animateTo(1f, androidx.compose.animation.core.tween(520)) } }
     if (t.value >= 1f) return
-    Box(Modifier.align(Alignment.Center).graphicsLayer { val v = t.value; alpha = 1f - v; scaleX = .8f + .6f * v; scaleY = scaleX }.pane().size(84.dp), Alignment.Center) {
-        Glyph(if (playing) Ic.play else Ic.pause, size = 38.dp, color = C.text, filled = true)
+    Box(Modifier.align(Alignment.Center).graphicsLayer { val v = t.value; alpha = 1f - v; scaleX = .8f + .6f * v; scaleY = scaleX }.halo(.6f).size(84.dp), Alignment.Center) {
+        Glyph(if (playing) Ic.play else Ic.pause, size = 54.dp, color = C.text, filled = true)
     }
-}
-
-/** Darkness behind the bars, only as much as they need. */
-@Composable
-private fun Shade(up: Float) {
-    val p = C
-    if (up > 0f) Spacer(
-        Modifier.fillMaxSize().drawBehind {
-            val d = p.scrim.copy(alpha = .8f * up)
-            val n = d.copy(alpha = 0f)
-            val h = 150.dp.toPx().coerceAtMost(size.height / 2)
-            drawRect(Brush.verticalGradient(listOf(d, n), 0f, h), size = Size(size.width, h))
-            drawRect(Brush.verticalGradient(listOf(n, d), size.height - h * 1.3f, size.height), Offset(0f, size.height - h * 1.3f), Size(size.width, h * 1.3f))
-        },
-    )
 }
 
 @Composable
@@ -588,7 +555,7 @@ private fun Waiting(cin: Cinema, modifier: Modifier) {
     var late by remember { mutableStateOf(false) }
     val on = cin.waiting && cin.fault == null
     LaunchedEffect(on) { if (on) { delay(450); late = true } else late = false }
-    AnimatedVisibility(late, modifier, M.popIn, M.popOut) { Ring(size = 46.dp, width = 3.5.dp) }
+    AnimatedVisibility(late, modifier, M.popIn, M.popOut) { Ring(size = 90.dp, width = 3.dp) }
 }
 
 @Composable
@@ -599,164 +566,7 @@ private fun Flash(n: Int) {
     if (t.value > 0f) Spacer(Modifier.fillMaxSize().drawBehind { drawRect(p.text, alpha = t.value) })
 }
 
-// ---- bars ----
-
-@Composable
-private fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Row(
-    Modifier.fillMaxWidth().windowInsetsPadding(safe).padding(horizontal = 6.dp, vertical = 6.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
-) {
-    val p = C
-    IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), color = p.text) { act.finish() }
-    Reads { Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-        val n = cin.name
-        SwapText(n.title, style = T.strong)
-        AnimatedVisibility(n.isEpisode, enter = M.growIn, exit = M.growOut) { SwapText(parts(partName(n), n.episodeTitle), style = T.small, color = p.dim) }
-    } }
-    IconBtn(Ic.pip, tr("پنجره کوچک", "Small window"), color = p.text) { act.shrink() }
-    IconBtn(Ic.headphones, tr("فقط صدا", "Sound only"), color = p.text) { act.listen() }
-    IconBtn(Ic.rotateCw, tr("چرخاندن", "Turn"), color = p.text) { desk.touched++; act.turn() }
-}
-
-@Composable
-private fun Panel(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifier) {
-    val p = C
-    var at by remember { mutableLongStateOf(cin.pos) }
-    var loaded by remember { mutableLongStateOf(0) }
-    var left by remember { mutableStateOf(false) }
-    LaunchedEffect(cin.playing, cin.jumps, cin.key) {
-        while (true) {
-            // some files run on a little after the length they tell
-            at = if (cin.dur > 0) cin.pos.coerceAtMost(cin.dur) else cin.pos
-            loaded = cin.player.bufferedPosition
-            if (!cin.playing) { delay(400); at = if (cin.dur > 0) cin.pos.coerceAtMost(cin.dur) else cin.pos; loaded = cin.player.bufferedPosition; if (!cin.waiting) break }
-            delay(if (cin.dur < 120_000) 50 else 250)
-        }
-    }
-    val shown = cin.scrub ?: at
-    Column(modifier.widthIn(max = 780.dp).fillMaxWidth().pane(S.shapeSheet).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false); desk.touched++ } }.padding(horizontal = 10.dp, vertical = 5.dp)) {
-        Row(Modifier.padding(horizontal = 6.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Rolling(Fmt.time(shown), Modifier.widthIn(min = 40.dp).clipToBounds(), T.small, p.text)
-            SeekBar(cin, desk, shown, loaded, Modifier.weight(1f))
-            Box(Modifier.tap(S.small, .06f, label = tr("زمان مانده یا کل", "Time left or total")) { left = !left }.widthIn(min = 40.dp).heightIn(min = 36.dp), Alignment.CenterEnd) {
-                if (cin.dur > 0) { if (left) Rolling(Fmt.time(shown - cin.dur), Modifier.clipToBounds(), T.small, p.dim) else SwapText(Fmt.time(cin.dur), style = T.small, color = p.dim) }
-            }
-        }
-        Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.align(Alignment.CenterStart)) {
-                IconBtn(Ic.lock, tr("قفل", "Lock"), color = p.text) { desk.shown = false; desk.locked = true; desk.key = true; desk.touched++ }
-                IconBtn(Ic.aspect, tr("اندازه تصویر", "Picture size"), active = cin.setup.mode != Frame.FIT, color = if (cin.setup.mode != Frame.FIT) null else p.text) { resize(cin) }
-                if (act.landscape) {
-                    IconBtn(Ic.gauge, tr("سرعت", "Speed"), active = cin.setup.speed != 1f, color = if (cin.setup.speed != 1f) null else p.text) { desk.leaf = Leaf.SPEED }
-                    IconBtn(Ic.camera, tr("ذخیره قاب", "Save this frame"), color = p.text) { act.shot() }
-                }
-            }
-            Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                // a film without neighbours has steps in their place
-                val alone = cin.prev == null && cin.next == null
-                Slot(alone || cin.prev != null) { if (alone) IconBtn(Ic.rewind, tr("۱۰ ثانیه عقب", "Back 10 seconds"), color = p.text) { cin.jump(-10_000) } else IconBtn(Ic.prev, tr("قبلی", "Previous"), color = p.text) { cin.prev() } }
-                BigBtn(if (cin.ended) Ic.refresh else if (cin.wanted) Ic.pause else Ic.play, if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play"), size = 52.dp, filled = !cin.ended) { cin.toggle() }
-                Slot(alone || cin.next != null) { if (alone) IconBtn(Ic.forward, tr("۱۰ ثانیه جلو", "Forward 10 seconds"), color = p.text) { cin.jump(10_000) } else IconBtn(Ic.next, tr("بعدی", "Next"), color = p.text) { cin.next() } }
-            }
-            Row(Modifier.align(Alignment.CenterEnd)) {
-                AnimatedVisibility(act.landscape && cin.audios.size > 1, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.audioTrack, tr("صدا", "Sound"), color = p.text) { desk.leaf = Leaf.SOUND } }
-                IconBtn(if (cin.subNow.isEmpty()) Ic.captionsOff else Ic.captions, tr("زیرنویس", "Subtitles"), color = p.text, onLong = { cin.sub(if (cin.subNow.isEmpty()) "" else "off") }) { desk.leaf = Leaf.SUBS }
-                IconBtn(Ic.more, tr("بیشتر", "More"), color = p.text) { desk.leaf = Leaf.MORE }
-            }
-        }
-    }
-}
-
-/** Keeps its place, so that the play button stays in the middle. */
-@Composable
-private fun Slot(on: Boolean, content: @Composable () -> Unit) = Box(Modifier.size(44.dp)) { AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { content() } }
-
-private fun resize(cin: Cinema) {
-    val m = when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }
-    cin.picture(m, 1f, 0f, 0f)
-    Toaster.show(when (m) { Frame.FILL -> tr("تمام‌صفحه", "Fill the screen"); Frame.STRETCH -> tr("کشیده", "Stretched"); else -> tr("کامل", "Whole picture") })
-}
-
-/** Time as a line: loaded part, watched part, the loop marks. Lift the finger away from it for fine steps. */
-@Composable
-private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: Modifier) {
-    val p = C
-    var held by remember { mutableStateOf(false) }
-    var root by remember { mutableStateOf(Offset.Zero) }
-    val grow by animateFloatAsState(if (held) 1f else 0f, M.touch(), label = "")
-    val d = cin.dur.coerceAtLeast(1)
-    val part by animateFloatAsState(if (cin.dur <= 0) 0f else (at.toFloat() / d).coerceIn(0f, 1f), if (held) snap() else M.settle(), label = "")
-    val full by animateFloatAsState(if (cin.dur <= 0) 0f else (loaded.toFloat() / d).coerceIn(0f, 1f), M.settle(), label = "")
-    Spacer(
-        modifier.height(40.dp).onGloballyPositioned { root = it.positionInRoot() }
-            .semantics {
-                contentDescription = tr("جای پخش", "Position")
-                progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
-                setProgress { cin.seek((it * d).toLong()); true }
-            }
-            .pointerInput(cin.key, cin.dur) {
-                if (cin.dur <= 0) return@pointerInput
-                val pad = 8.dp.toPx()
-                awaitEachGesture {
-                    val f = awaitFirstDown()
-                    f.consume()
-                    val w = size.width - 2 * pad
-                    var ms = ((f.position.x - pad) / w).coerceIn(0f, 1f) * cin.dur
-                    fun show() { cin.scrubTo(ms.toLong()); desk.scrubAt = root + Offset(pad + w * ms / cin.dur, 0f) }
-                    held = true
-                    show()
-                    val ok = drag(f.id) { c ->
-                        val away = abs(c.position.y - size.height / 2).toDp().value
-                        ms = (ms + c.positionChange().x / w * cin.dur * Frame.fineness(away)).coerceIn(0f, cin.dur.toFloat())
-                        c.consume()
-                        show()
-                    }
-                    cin.scrubEnd(ok)
-                    held = false
-                }
-            }
-            .drawBehind {
-                val pad = 8.dp.toPx()
-                val w = size.width - 2 * pad
-                val y = size.height / 2
-                val th = (4 + 4 * grow).dp.toPx()
-                drawLine(p.edge, Offset(pad, y), Offset(pad + w, y), th, StrokeCap.Round)
-                if (full > part) drawLine(p.edge, Offset(pad, y), Offset(pad + w * full, y), th, StrokeCap.Round)
-                val x = pad + w * part
-                if (x > pad) drawLine(p.accent, Offset(pad, y), Offset(x, y), th, StrokeCap.Round)
-                val m = 7.dp.toPx()
-                if (cin.a >= 0) {
-                    val a = pad + w * cin.a / d
-                    if (cin.b >= 0) drawLine(p.tone(40f), Offset(a, y), Offset(pad + w * cin.b / d, y), th * .5f)
-                    drawLine(p.tone(40f), Offset(a, y - m), Offset(a, y + m), 2.dp.toPx(), StrokeCap.Round)
-                }
-                if (cin.b >= 0) { val b = pad + w * cin.b / d; drawLine(p.tone(40f), Offset(b, y - m), Offset(b, y + m), 2.dp.toPx(), StrokeCap.Round) }
-                drawCircle(p.accent, (6 + 4 * grow).dp.toPx(), Offset(x, y))
-            },
-    )
-}
-
-/** The picture at the place the finger points to, with its time and how far it is. */
-@Composable
-private fun Scrub(cin: Cinema, desk: Desk) {
-    val to = cin.scrub
-    var last by remember { mutableLongStateOf(0) }
-    if (to != null) last = to
-    AnimatedVisibility(to != null, Modifier.fillMaxSize(), fadeIn(M.fade), fadeOut(M.slowFade)) {
-        val from = remember { cin.pos }
-        val b = cin.frames?.shown
-        val shape = (if (cin.aspect > 0f) cin.aspect else 1.78f).coerceIn(.5f, 2.4f)
-        Column(Modifier.above(34.dp) { desk.scrubAt }.pane(S.shapeCard).padding(5.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (cin.frames != null) Spacer(
-                Modifier.size((if (shape < 1f) 150.dp else 106.dp) * shape, if (shape < 1f) 150.dp else 106.dp).clip(S.shapeSmall).background(C.card).drawBehind { if (b != null) cover(b) },
-            )
-            Row(Modifier.padding(horizontal = 10.dp, vertical = 3.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Txt(Fmt.time(last), style = T.strong)
-                val d = last - from
-                Txt((if (d < 0) "-" else "+") + Fmt.time(abs(d)), style = T.small, color = C.accent)
-            }
-        }
-    }
-}
+// ---- cards ----
 
 /** What comes after this film, in its last seconds. */
 @Composable
@@ -795,7 +605,7 @@ private fun Next(cin: Cinema) {
 private fun Broken(act: PlayerActivity, cin: Cinema, f: Fault) {
     val p = C
     Column(
-        Modifier.padding(20.dp).widthIn(max = 420.dp).pane(S.shapeSheet).padding(20.dp),
+        Modifier.padding(20.dp).widthIn(max = 420.dp),
         Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally,
     ) {
         Glyph(if (f == Fault.LINK) Ic.globe else Ic.warning, size = 34.dp, color = p.danger)

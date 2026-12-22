@@ -161,6 +161,12 @@ class VideoLogicTest {
         assertEquals(0L, Frame.startAt(3_000, 600_000))
     }
 
+    @Test fun play_stands_under_the_film_or_in_the_middle() {
+        assertEquals("upright, wide film", 1750f, Frame.stand(2400f, 1500f, 400f, 280f))
+        assertEquals("upright, tall film", 1200f, Frame.stand(2400f, 2400f, 400f, 280f))
+        assertEquals("lying", 540f, Frame.stand(1080f, 1080f, 300f, 280f))
+    }
+
     // ---- subtitle text ----
 
     @Test fun persian_lines_are_marked_and_styles_follow() {
