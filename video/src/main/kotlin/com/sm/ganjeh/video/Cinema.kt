@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import androidx.media3.extractor.DefaultExtractorsFactory
 import com.sm.ganjeh.design.parts
 import android.content.Context
 import android.graphics.Typeface
@@ -142,6 +143,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         },
         DefaultMediaSourceFactory(
             DefaultDataSource.Factory(c, DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true).setConnectTimeoutMs(8000).setReadTimeoutMs(10_000)),
+            // the clock of a rich .ts film comes only every 100 ms, up to 60 Mbit/s: with a shorter search it has no length and cannot be sought
+            DefaultExtractorsFactory().setTsExtractorTimestampSearchBytes(4000 * 188),
         ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1)), // a dead link says so within some seconds
     )
         .setLoadControl(
@@ -252,6 +255,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     private var sleepJob: Job? = null
     private var saving: Job? = null
     private var guard: Job? = null
+    private var stuck: Job? = null
     private var opening: Job? = null
     private var reading: Job? = null
     private var reading2: Job? = null
@@ -279,6 +283,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
             override fun onPlaybackStateChanged(s: Int) {
                 waiting = s == Player.STATE_BUFFERING
+                stuck?.cancel()
+                if (waiting) stuck = scope.launch { giveUp() }
                 ended = s == Player.STATE_ENDED
                 if (s == Player.STATE_READY) { fault = null; length() }
                 if (s == Player.STATE_ENDED) finished()
@@ -457,6 +463,21 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             scope.launch { ended = true; player.pause(); finished(); onState() }
             return
         }
+    }
+
+    /** A film that only spins: when for a long while nothing is read and nothing moves, it does not work. */
+    private suspend fun giveUp() {
+        val most = if (key.startsWith("http")) 45 else 30
+        var last = -1L
+        var n = 0
+        while (n < most) {
+            delay(1000)
+            val now = player.bufferedPosition + pos
+            if (now != last || !wanted) { last = now; n = 0 } else n++
+        }
+        warn("film $key spins")
+        save()
+        scope.launch { fault = if (key.startsWith("http")) Fault.LINK else Fault.BAD; player.stop() }
     }
 
     fun retry() { fault = null; player.prepare(); player.play() }

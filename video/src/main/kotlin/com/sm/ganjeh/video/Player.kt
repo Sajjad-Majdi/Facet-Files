@@ -202,14 +202,18 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         var cardAt by remember { mutableFloatStateOf(0f) }
         val lift by animateFloatAsState(if (card) 1f else 0f, M.settle(), label = "")
         // the text steps aside for the small picture of a seek
-        val words by animateFloatAsState(if (cin.scrub == null) 1f else 0f, M.fade, label = "")
-        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { maxOf(up * panel, lift * cardAt) }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
+        val words by animateFloatAsState(if (cin.scrub == null && cin.fault == null) 1f else 0f, M.fade, label = "")
+        // lying, the text stands in the free middle of the tool row; upright "resumed" stands over that row and pushes it up
+        val step by animateFloatAsState(with(density) { if (act.landscape) -TOOLS.toPx() else if (cin.begun != null) 48.dp.toPx() else 0f }, M.settle(), label = "")
+        val sides = if (tools && act.landscape) (if (cin.audios.size > 1) 186.dp else 132.dp) else 16.dp
+        if (!act.small) Fingers(act, cin, desk, zoom, win, picture)
+        // upright the controls stand under the film, lying in its middle
+        // (a window of a new size starts there at once)
+        val heart by androidx.compose.runtime.key(win) { animateFloatAsState(Frame.stand(win.height, picture.bottom, panel, with(density) { 100.dp.toPx() }), M.settle(), label = "") }
+        if (!act.small) Shade(up, low, picture.bottom > heart)
+        // over the shade: the text keeps its full strength
+        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { maxOf(up * (panel + step), lift * cardAt) }, { if (act.small) .04f else desk.subAt }, sides) { desk.subRect = it } }
         if (!act.small) {
-            Fingers(act, cin, desk, zoom, win, picture)
-            // upright the controls stand under the film, lying in its middle
-            // (a window of a new size starts there at once)
-            val heart by androidx.compose.runtime.key(win) { animateFloatAsState(Frame.stand(win.height, picture.bottom, panel, with(density) { 100.dp.toPx() }), M.settle(), label = "") }
-            Shade(up, low, picture.bottom > heart)
             Waiting(cin, Modifier.align(Alignment.Center).graphicsLayer { translationY = (heart - win.height / 2) * up })
             Come(tools && panel > 0f, Modifier.align(Alignment.Center).offset { IntOffset(0, (heart - win.height / 2).roundToInt()) }, fadeIn(M.slowFade) + scaleIn(M.move(), .9f), fadeOut(M.fade) + scaleOut(M.move(), .94f)) { Heart(act, cin, desk, Modifier) }
             Scrub(cin, desk)
@@ -225,6 +229,8 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
             AnimatedVisibility(
                 (tools || cin.fault != null) && !desk.locked, Modifier.align(Alignment.TopCenter), fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 3 }, fadeOut(M.fade) + slideOutVertically(M.place) { -it / 3 },
             ) { Top(act, cin, desk) }
+            // lying: between the name and the play buttons, so that the text below keeps its place
+            Come(tools && act.landscape && cin.begun != null, Modifier.align(Alignment.TopCenter).padding(top = 62.dp)) { Resumed(cin, desk) }
             Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(safe).padding(bottom = 8.dp)) {
                 AnimatedVisibility(
                     card, Modifier.align(Alignment.End).padding(bottom = 4.dp, end = 16.dp),
@@ -525,7 +531,7 @@ private fun Leaping(leap: Leap?) {
         },
     ) {
         Column(
-            Modifier.align(if (l.side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 44.dp).graphicsLayer { alpha = on; translationX = (1f - wave.value) * -l.side * 18.dp.toPx() },
+            Modifier.align(if (l.side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 44.dp).graphicsLayer { alpha = on; translationX = (1f - wave.value) * -l.side * 18.dp.toPx() }.halo(.7f, .9f).padding(horizontal = 14.dp, vertical = 8.dp),
             Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
         ) {
             Glyph(if (l.side < 0) Ic.rewind else Ic.forward, size = 30.dp, color = p.text)

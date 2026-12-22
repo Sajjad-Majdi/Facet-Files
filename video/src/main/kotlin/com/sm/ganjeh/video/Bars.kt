@@ -123,7 +123,7 @@ import kotlin.math.abs
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 internal val safe @Composable get() = WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout)
 
-private val TOOLS = 56.dp
+internal val TOOLS = 56.dp
 private val LINE = 48.dp
 
 /** Things that come and go in place, in any scope. */
@@ -275,7 +275,7 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
                 }
             }
             Come(tools, enter = rise, exit = sink) { Key(Ic.turn, tr("چرخاندن", "Turn"), desk) { act.turn() } }
-            Box(Modifier.weight(1f), Alignment.Center) { Come(again && act.landscape) { Resumed(cin, desk) } }
+            Spacer(Modifier.weight(1f))
             Come(tools, enter = rise, exit = sink) {
                 Row {
                     Come(cin.audios.size > 1) { Key(Ic.audioTrack, tr("صدا", "Sound"), desk) { desk.leaf = Leaf.SOUND } }
@@ -290,7 +290,7 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
 
 /** Where the film went on from; a tap takes it from the start. It leaves by itself. */
 @Composable
-private fun Resumed(cin: Cinema, desk: Desk) {
+internal fun Resumed(cin: Cinema, desk: Desk) {
     val at = remember { cin.begun ?: 0 }
     Reads {
         Row(Modifier.tap(S.pill, .04f) { desk.touched++; cin.begun = null; cin.seek(0) }.heightIn(min = 48.dp).padding(horizontal = 14.dp).halo(.35f), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
