@@ -29,9 +29,9 @@ class PlanTest {
     @Test fun groupsFollowThePersianCalendar() {
         Fmt.fa = true
         val p = make(list)
-        assertEquals("days", listOf(0, 1, 2, 4, 5, 6), p.levels[Level.DAY].groups.toList())
-        assertEquals("months: Farvardin, Esfand, Mordad", listOf(0, 2, 5, 6), p.levels[Level.MONTH].groups.toList())
-        assertEquals("years", listOf(0, 2, 5, 6), p.levels[Level.YEAR].groups.toList())
+        assertEquals("days", listOf(0, 1, 2, 4, 5, 6), p.level(Level.DAY).groups.toList())
+        assertEquals("months: Farvardin, Esfand, Mordad", listOf(0, 2, 5, 6), p.level(Level.MONTH).groups.toList())
+        assertEquals("years", listOf(0, 2, 5, 6), p.level(Level.YEAR).groups.toList())
         assertTrue(p.title(Level.YEAR, 1).contains("۱۴۰۳"))
         assertTrue(p.title(Level.MONTH, 1).contains("اسفند"))
     }
@@ -40,8 +40,8 @@ class PlanTest {
         Fmt.fa = false
         // 21 and 22 March 2025, 20 March, 20 February, July 2023
         val p = make(list)
-        assertEquals(listOf(0, 4, 5, 6), p.levels[Level.MONTH].groups.toList())
-        assertEquals(listOf(0, 5, 6), p.levels[Level.YEAR].groups.toList())
+        assertEquals(listOf(0, 4, 5, 6), p.level(Level.MONTH).groups.toList())
+        assertEquals(listOf(0, 5, 6), p.level(Level.YEAR).groups.toList())
     }
 
     @Test fun oldAndNewPlacesOfAChangedList() {
@@ -56,7 +56,33 @@ class PlanTest {
 
     @Test fun plainGridHasNoDates() {
         val p = make(list, dated = false)
-        for (l in p.levels) { assertEquals(1, l.groupCount); assertEquals(0, l.spec.head) }
-        assertTrue(make(emptyList()).levels.all { it.height == 0 })
+        for (l in (0..Level.LAST).map(p::level)) { assertEquals(1, l.groupCount); assertEquals(0, l.spec.head) }
+        val none = make(emptyList())
+        assertTrue((0..Level.LAST).all { none.level(it).height == 0 })
+    }
+
+    @Test fun theStepsBetweenThreeAndEleven() {
+        val p = make(list)
+        assertEquals(listOf(0, 3, 4, 5, 6, 8, 11), (0..Level.LAST).map { p.level(it).spec.cols })
+        val day = p.level(Level.DAY).groups
+        for (l in 1..3) assertTrue("days in $l", p.level(l).groups === day)
+        for (l in 4..5) { assertTrue("months in $l", p.level(l).groups === p.months); assertEquals(p.title(Level.MONTH, 1), p.title(l, 1)) }
+        assertTrue(p.level(Level.YEAR).groups === p.years)
+        for (i in list.indices) assertEquals(p.level(Level.MONTH).groupOf(i), p.monthOf(i))
+        // every width: each level has more cells than the one before
+        for (w in listOf(720, 1080, 1440, 2400, 2960)) Plan.make(list, true, w, 2.75f, null).let { q -> for (l in 2..Level.LAST) assertTrue(q.level(l).spec.cols > q.level(l - 1).spec.cols) }
+    }
+
+    @Test fun levelsAreMadeWhenAsked() {
+        val p = Plan.make(list, true, 1080, 2.75f, null, Level.MONTH)
+        assertEquals(listOf(Level.MONTH), (0..Level.LAST).filter(p::has))
+        p.level(Level.YEAR); p.level(5); p.keep(4, 5)
+        assertEquals(listOf(4, 5), (0..Level.LAST).filter(p::has))
+    }
+
+    @Test fun aLevelOfTheOldFour() {
+        assertEquals(listOf(Level.WHOLE, Level.DAY, Level.MONTH, Level.YEAR), (0..3).map(Level::ofOld))
+        assertEquals(Level.DAY, Level.ofOld(99))
+        assertEquals("the menu knows each of the new ones", listOf(Level.WHOLE, Level.DAY, Level.DAY, Level.DAY, Level.MONTH, Level.MONTH, Level.YEAR), (0..Level.LAST).map(Level::kind))
     }
 }

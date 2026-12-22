@@ -5,7 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.exp
-import kotlin.math.ln
 import kotlin.random.Random
 
 class WallLayoutTest {
@@ -94,15 +93,65 @@ class WallLayoutTest {
         }
     }
 
+    private val cells = floatArrayOf(486f, 347f, 258.5f, 205.2f, 171.3f, 127f, 93.5f)
+    private val zoom = Zoom(cells)
+
     @Test fun zoomLineFollowsTheFingers() {
-        for (z in listOf(0f, .25f, 1f, 1.5f, 2f, 2.9f, 3f)) assertEquals(z, Zoom.toLevel(Zoom.toLine(z)), .001f)
-        // three columns to five: the cells shrink by the ratio of the finger distance
-        val ls = all()
-        val ratio = ls[1].high[0].toFloat() / ls[2].high[0]
-        assertEquals(ln(ratio), Zoom.toLine(2f) - Zoom.toLine(1f), .05f)
-        assertEquals(ls[2].high[0].toFloat() / ls[3].high[0], exp(Zoom.toLine(3f) - Zoom.toLine(2f)), .15f)
-        assertEquals(3f, Zoom.toLevel(99f), 0f)
-        assertEquals(0f, Zoom.toLevel(-1f), 0f)
+        for (i in cells.indices) {
+            assertEquals(i.toFloat(), zoom.level(zoom.at[i]), 0f)
+            assertEquals(cells[i], cells[0] * exp(-zoom.at[i]), .1f)
+        }
+        // there and back, also between two levels
+        var u = 0f
+        while (u < zoom.at[6]) { assertEquals(u, zoom.line(zoom.fingers(u)), .0001f); u += .0137f }
+        assertEquals(zoom.at[6], zoom.line(99f), 0f)
+        assertEquals(0f, zoom.line(-1f), 0f)
+        assertTrue(zoom.beyond(-.5f) < 0 && zoom.beyond(9f) > 0 && zoom.beyond(.7f) == 0f)
+    }
+
+    @Test fun aSlowPinchStopsAtEveryLevel() {
+        val stops = ArrayList<Int>()
+        var f = zoom.fingers(zoom.at[1])
+        while (f < 3f) { f += .005f; val l = zoom.line(f); val k = zoom.before(l); if (l == zoom.at[k] && stops.lastOrNull() != k) stops.add(k) }
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), stops)
+        // and it never runs backwards
+        var last = -1f
+        f = -.2f
+        while (f < 3f) { val l = zoom.line(f); assertTrue(l >= last && l - last < .06f || last < 0); last = l; f += .003f }
+    }
+
+    @Test fun whereAPinchComesToRest() {
+        assertEquals("hardly moved", 2, zoom.goal(2f, 2.1f, 2))
+        assertEquals("a clear move", 3, zoom.goal(2f, 2.3f, 2))
+        assertEquals(1, zoom.goal(2f, 1.7f, 2))
+        assertEquals("a long one passes several", 5, zoom.goal(1f, 4.8f, 1))
+        assertEquals("a long one back", 1, zoom.goal(5f, 1.2f, 5))
+        assertEquals("caught between two", 2, zoom.goal(1.5f, 1.8f, 1))
+        assertEquals(1, zoom.goal(1.5f, 1.2f, 2))
+        assertEquals(6, zoom.goal(6f, 6f, 6))
+        assertEquals(0, zoom.goal(0f, 0f, 0))
+    }
+
+    /** What is under the fingers in one level is under them in the next, at the size of the cells of that moment. */
+    @Test fun anchorThroughAllLevels() {
+        val a = aspects(20_000)
+        val g = groups(20_000, 40)
+        val ls = Level.across.drop(1).map { WallLayout.build(a, g, 1080, LevelSpec(it, 6, 11, 120)) }
+        val z = Zoom(FloatArray(ls.size) { ls[it].w(0).toFloat() })
+        val y = 1310f
+        for (i in intArrayOf(700, 9_999, 19_000)) for (k in 0 until ls.size - 1) for (t in listOf(0f, .3f, 1f)) {
+            val line = z.at[k] + (z.at[k + 1] - z.at[k]) * t
+            fun seen(l: Int): Pair<Float, Float> {
+                val s = exp(z.at[l] - line)
+                val top = y + (ls[l].top[ls[l].rowOf(i)] - ls[l].scrollFor(i, .4f, y) - y).toFloat() * s
+                return top to ls[l].high[ls[l].rowOf(i)] * s
+            }
+            val (t0, h0) = seen(k)
+            val (t1, h1) = seen(k + 1)
+            assertEquals("size", h0, h1, h0 * .02f)
+            assertEquals("fingers", y, t0 + .4f * h0, .5f)
+            assertEquals("fingers", y, t1 + .4f * h1, .5f)
+        }
     }
 
     @Test fun emptyAndSmall() {

@@ -3,35 +3,60 @@ package com.sm.ganjeh.gallery
 import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.text.Fmt
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicReferenceArray
+import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** The levels of the wall. */
+/** The levels of the wall: whole pictures, then 3, 4, 5 across by day, 6 and 8 by month, 11 by year. */
 internal object Level {
     const val WHOLE = 0
     const val DAY = 1
-    const val MONTH = 2
-    const val YEAR = 3
+    const val MONTH = 4
+    const val YEAR = 6
+    const val LAST = 6
+
+    /** Cells side by side on a phone that is held upright. */
+    val across = intArrayOf(0, 3, 4, 5, 6, 8, 11)
+
+    /** What the menu calls a level: [WHOLE], [DAY], [MONTH] or [YEAR]. */
+    fun kind(l: Int) = when { l >= YEAR -> YEAR; l >= MONTH -> MONTH; l >= DAY -> DAY; else -> WHOLE }
+
+    /** Until 1.0.1 there were four: whole, days, months, years. */
+    fun ofOld(l: Int) = when (l) { 0 -> WHOLE; 2 -> MONTH; 3 -> YEAR; else -> DAY }
 }
 
 /**
- * A list of pictures, laid out in all four levels. Made off the main thread by [make]; never changes afterwards.
- * [was] = index of each item in the list before (-1 = new), [now] = index in this list of each item of the list before (-1 = gone).
+ * A list of pictures and its groups. Made off the main thread by [make]; the levels are laid out when they are asked for and let go by
+ * [keep]. [was] = index of each item in the list before (-1 = new), [now] = index in this list of each item of the list before (-1 = gone).
  */
 internal class Plan private constructor(
-    val items: List<Pic>, val dated: Boolean, val width: Int, val dp: Float, val fa: Boolean, private val day: IntArray, private val today: Int, val levels: Array<WallLayout>,
-    val was: IntArray?, val now: IntArray?,
+    val items: List<Pic>, val dated: Boolean, val width: Int, val dp: Float, val fa: Boolean, private val day: IntArray, private val today: Int,
+    private val aspect: FloatArray, private val days: IntArray, val months: IntArray, val years: IntArray, private val specs: Array<LevelSpec>,
+    val zoom: Zoom, val was: IntArray?, val now: IntArray?,
 ) {
-    private val titles = Array(levels.size) { arrayOfNulls<String>(levels[it].groupCount) }
+    private val made = AtomicReferenceArray<WallLayout>(specs.size)
+
+    fun has(level: Int) = made[level] != null
+
+    /** Lays the level out when that has not been done: some milliseconds, so ask for it off the main thread first. */
+    fun level(level: Int): WallLayout = made[level] ?: WallLayout.build(aspect, when (Level.kind(level)) { Level.MONTH -> months; Level.YEAR -> years; else -> days }, width, specs[level], fa).also { made[level] = it }
+
+    /** Lets go of all levels but [a]..[b]. */
+    fun keep(a: Int, b: Int) { for (i in specs.indices) if (i < a || i > b) made[i] = null }
+
+    private val dayTitles = arrayOfNulls<String>(days.size)
+    private val monthTitles = arrayOfNulls<String>(months.size)
+    private val yearTitles = arrayOfNulls<String>(years.size)
 
     /** امروز, آذر, ۱۴۰۴ … */
-    fun title(level: Int, g: Int): String = titles[level][g] ?: run {
-        val i = levels[level].groups[g]
-        when (level) {
-            Level.MONTH -> Fmt.monthTitle(items[i].time, System.currentTimeMillis())
-            Level.YEAR -> Fmt.yearTitle(items[i].time)
-            else -> Fmt.dayTitleOf(day[i], today)
-        }.also { titles[level][g] = it }
+    fun title(level: Int, g: Int): String = when (Level.kind(level)) {
+        Level.MONTH -> monthTitles[g] ?: Fmt.monthTitle(items[months[g]].time, System.currentTimeMillis()).also { monthTitles[g] = it }
+        Level.YEAR -> yearTitles[g] ?: Fmt.yearTitle(items[years[g]].time).also { yearTitles[g] = it }
+        else -> dayTitles[g] ?: Fmt.dayTitleOf(day[days[g]], today).also { dayTitles[g] = it }
     }
+
+    /** The month an item belongs to. */
+    fun monthOf(i: Int): Int { val k = months.binarySearch(i); return (if (k >= 0) k else -k - 2).coerceIn(0, max(0, months.size - 2)) }
 
     fun fits(items: List<Pic>, dated: Boolean, width: Int, dp: Float, fa: Boolean) =
         this.items === items && this.dated == dated && this.width == width && this.dp == dp && this.fa == fa
@@ -39,7 +64,7 @@ internal class Plan private constructor(
     fun indexOf(id: Long): Int = items.indexOfFirst { it.id == id }
 
     companion object {
-        fun make(items: List<Pic>, dated: Boolean, width: Int, dp: Float, before: Plan?): Plan {
+        fun make(items: List<Pic>, dated: Boolean, width: Int, dp: Float, before: Plan?, level: Int = Level.DAY): Plan {
             val n = items.size
             val fa = Fmt.fa
             val zone = TimeZone.getDefault()
@@ -61,17 +86,19 @@ internal class Plan private constructor(
                 return if (n == 0) intArrayOf(0) else o.copyOf(k)
             }
             fun px(v: Float) = (v * dp).roundToInt()
-            val wide = width / dp
-            val head = if (dated) 42f else 0f
-            val specs = arrayOf(
-                LevelSpec(0, px(3f), px(4f), px(head), 150 * dp),
-                LevelSpec((wide / 130).roundToInt().coerceAtLeast(3), px(3f), px(4f), px(head)),
-                LevelSpec((wide / 78).roundToInt().coerceAtLeast(5), px(2f), px(4f), px(if (dated) 48f else 0f)),
-                LevelSpec((wide / 35.6f).roundToInt().coerceAtLeast(11), px(1f), px(4f), px(if (dated) 54f else 0f)),
-            )
+            // a turned phone or a tablet shows more of them, not larger ones
+            val more = (width / dp / 440).coerceAtLeast(1f)
+            val specs = Array(Level.across.size) { l ->
+                val kind = Level.kind(l)
+                val head = px(if (!dated) 0f else if (kind == Level.YEAR) 54f else if (kind == Level.MONTH) 48f else 42f)
+                if (l == Level.WHOLE) LevelSpec(0, px(3f), px(4f), head, 150 * dp)
+                else LevelSpec((Level.across[l] * more).roundToInt(), px(if (kind == Level.YEAR) 1f else if (kind == Level.MONTH) 2f else 3f), px(4f), head)
+            }
+            val cells = FloatArray(specs.size) { val s = specs[max(it, 1)]; (width - 2f * s.margin - (s.cols - 1) * s.gap) / s.cols }
+            // rows of whole pictures have no cell of their own: about as much larger than three across
+            cells[0] = cells[1] * 1.4f
             val months = coarser(5)
             val years = coarser(9)
-            val levels = Array(4) { WallLayout.build(aspect, when (it) { Level.MONTH -> months; Level.YEAR -> years; else -> days }, width, specs[it], fa) }
             var was: IntArray? = null
             var now: IntArray? = null
             if (before != null && before.items !== items) {
@@ -80,7 +107,7 @@ internal class Plan private constructor(
                 now = IntArray(before.items.size) { -1 }
                 was = IntArray(n) { i -> (m[items[i].id] ?: -1).also { o -> if (o >= 0) now[o] = i } }
             }
-            return Plan(items, dated, width, dp, fa, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, levels, was, now)
+            return Plan(items, dated, width, dp, fa, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, aspect, days, months, years, specs, Zoom(cells), was, now).apply { level(level) }
         }
 
         private inline fun starts(n: Int, dated: Boolean, key: (Int) -> Int): IntArray {
