@@ -89,18 +89,15 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         now = t
         busy = false
         select = toward(select, if ((sel?.count ?: 0) > 0) 1f else 0f)
-        val z = s.z.coerceIn(0f, Zoom.LAST.toFloat())
-        val a = floor(z).toInt()
-        val f = z - a
         val give = s.stretch
         if (give != 1f) { c.save(); c.scale(give, give, s.grabX, s.grabY) }
-        if (f < .0005f) {
-            val l = plan.levels[a]
-            val y = floor(s.scrollOf(l)).toInt()
-            cells(c, plan, a, y)
-            dates(c, plan, a, y, 1f)
+        if (s.grabbed) {
+            if (s.blend(1f - (1f - ease) * kotlin.math.sqrt(1f - ease))) busy = true
+            pinched(c, plan)
         } else {
-            between(c, plan, a, f)
+            val y = floor(s.y).toInt()
+            cells(c, plan, s.level, y)
+            dates(c, plan, s.level, y, 1f)
         }
         if (give != 1f) c.restore()
         if (busy && !looping) {
@@ -114,7 +111,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     // ---- one level at rest or scrolling ----
 
     private fun cells(c: Canvas, plan: Plan, level: Int, y: Int) {
-        val l = plan.levels[level]
+        val l = plan.level(level)
         val h = s.viewH
         val m = s.morph
         val v = s.morphed
@@ -140,7 +137,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val near = l.rows[l.rowAt(y - h)]
         val far = l.rows[l.rowAt(y + 2 * h) + 1] - 1
         s.shots.keep(near, far)
-        val size = Thumbs.sizeFor(((if (l.spec.cols == 0) l.spec.target * .8f else l.high[0].toFloat())).toInt())
+        val size = thumb(l)
         // in a fast fling only the tiny ones come in time
         val fast = s.speed > 1.3f * dp && s.moving
         val want = if (fast) Thumbs.S else size
@@ -159,8 +156,8 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
 
     /** After a change of the list: cells go from their old places to the new ones, gone ones shrink away. */
     private fun shift(c: Canvas, plan: Plan, level: Int, y: Int, m: WallState.Morph, v: Float) {
-        val l = plan.levels[level]
-        val o = m.from.levels[m.level]
+        val l = plan.level(level)
+        val o = m.from.level(m.level)
         val h = s.viewH
         val oy = floor(m.scroll).toInt()
         for (q in m.gone) {
@@ -189,55 +186,78 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         }
     }
 
-    // ---- between two levels ----
+    // ---- while two fingers hold it ----
 
     /**
-     * Both levels grow around the fingers so that their cells always have the same size. The one with more cells fills the screen at any
-     * moment, so it lies below, and the other one fades over it. The picture under the fingers flies on top from one place to the other.
+     * One sheet that grows and shrinks around the fingers. It is always the level with more cells that is seen, enlarged, so the sheet
+     * fills the screen at any size; close to a level the other one takes over in a short fade, wherever the fingers stand by then.
      */
-    private fun between(c: Canvas, plan: Plan, a: Int, f: Float) {
-        val la = plan.levels[a]
-        val lb = plan.levels[a + 1]
+    private fun pinched(c: Canvas, plan: Plan) {
+        val m = s.mix
+        if (m == 0f || m == 1f) {
+            val k = s.seen
+            val l = plan.level(k)
+            val y = floor(s.scrollOf(l)).toInt()
+            val g = s.grown(k)
+            if (kotlin.math.abs(g - 1f) < .0003f) cells(c, plan, k, y) else {
+                keep(l, l, y, y, g, g)
+                layer(c, plan, l, y, g, 1f)
+                wish(plan, l, y, g)
+            }
+            dates(c, plan, k, y, 1f, g)
+            return
+        }
+        val la = plan.level(s.wide)
+        val lb = plan.level(s.dense)
         val ya = floor(s.scrollOf(la)).toInt()
         val yb = floor(s.scrollOf(lb)).toInt()
-        val sa = Zoom.grow(a, -f)
-        val sb = Zoom.grow(a, 1f - f)
-        val first = min(la.rows[la.rowAt(seen(0f, sa) + ya)], lb.rows[lb.rowAt(seen(0f, sb) + yb)])
-        val last = maxOf(la.rows[la.rowAt(seen(s.viewH.toFloat(), sa) + ya) + 1], lb.rows[lb.rowAt(seen(s.viewH.toFloat(), sb) + yb) + 1]) - 1
-        s.shots.keep(first, last)
-        val held = s.held.takeIf { it in first..last } ?: -1
-        layer(c, plan, lb, yb, sb, smooth(f / .14f), held)
-        // see-through only in the middle of the step: two grids over each other are hard to read
-        layer(c, plan, la, ya, sa, 1f - smooth((f - .37f) / .26f), held)
-        if (held >= 0) {
-            val ra = la.rowOf(held)
-            val rb = lb.rowOf(held)
-            val x0 = s.grabX + (la.x(held) - s.grabX) * sa
-            val y0 = s.grabY + (la.top[ra] - ya - s.grabY) * sa
-            val x1 = s.grabX + (lb.x(held) - s.grabX) * sb
-            val y1 = s.grabY + (lb.top[rb] - yb - s.grabY) * sb
-            val w0 = la.w(held) * sa
-            val h0 = la.high[ra] * sa
-            cell(c, plan, held, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, w0 + (lb.w(held) * sb - w0) * f, h0 + (lb.high[rb] * sb - h0) * f, 1f)
-        }
-        for (i in last downTo first) s.shots.at(i, plan.items).want(Thumbs.S, s.shots)
-        dates(c, plan, a, ya, 1f - smooth(f / .4f), sa)
-        dates(c, plan, a + 1, yb, smooth((f - .6f) / .4f), sb)
+        val sa = s.grown(s.wide)
+        val sb = s.grown(s.dense)
+        keep(la, lb, ya, yb, sa, sb)
+        // at no moment are both of them whole: two full walls over each other are a mess
+        val gone = 1f - smooth(m)
+        layer(c, plan, lb, yb, sb, 1f - gone * gone)
+        layer(c, plan, la, ya, sa, gone)
+        if (m > .5f) wish(plan, lb, yb, sb) else wish(plan, la, ya, sa)
+        // the same days stay readable, other words wait until the old ones have gone
+        val same = Level.kind(s.wide) == Level.kind(s.dense)
+        dates(c, plan, s.wide, ya, if (same) 1f - m else 1f - smooth(m * 2), sa)
+        dates(c, plan, s.dense, yb, if (same) m else smooth(m * 2 - 1), sb)
     }
+
+    /** Lets go of thumbs that are more than half a screen away from both levels. */
+    private fun keep(a: WallLayout, b: WallLayout, ya: Int, yb: Int, ga: Float, gb: Float) {
+        val up = -s.viewH * .5f
+        val down = s.viewH * 1.5f
+        s.shots.keep(
+            min(a.rows[a.rowAt(seen(up, ga) + ya)], b.rows[b.rowAt(seen(up, gb) + yb)]),
+            maxOf(a.rows[a.rowAt(seen(down, ga) + ya) + 1], b.rows[b.rowAt(seen(down, gb) + yb) + 1]) - 1,
+        )
+    }
+
+    /** Asks for the thumbs that are seen: tiny ones while the fingers move, the right ones when the wall flies on by itself. */
+    private fun wish(plan: Plan, l: WallLayout, y: Int, g: Float) {
+        val a = l.rows[l.rowAt(seen(0f, g) + y)]
+        val b = l.rows[l.rowAt(seen(s.viewH.toFloat(), g) + y) + 1] - 1
+        val size = if (s.freeing) thumb(l) else Thumbs.S
+        for (i in b downTo a) s.shots.at(i, plan.items).want(size, s.shots)
+    }
+
+    private fun thumb(l: WallLayout) = Thumbs.sizeFor((if (l.spec.cols == 0) l.spec.target * .8f else l.high[0].toFloat()).toInt())
 
     /** The place in an unscaled level that is seen at [y] of the screen. */
     private fun seen(y: Float, scale: Float) = (s.grabY + (y - s.grabY) / scale).toInt()
 
     private fun smooth(t: Float): Float { val v = t.coerceIn(0f, 1f); return v * v * (3 - 2 * v) }
 
-    private fun layer(c: Canvas, plan: Plan, l: WallLayout, y: Int, scale: Float, alpha: Float, skip: Int) {
+    private fun layer(c: Canvas, plan: Plan, l: WallLayout, y: Int, scale: Float, alpha: Float) {
         if (alpha <= .004f) return
         var r = l.rowAt(seen(0f, scale) + y)
         val end = seen(s.viewH.toFloat(), scale) + y
         while (r < l.rowCount && l.top[r] < end) {
             val ty = s.grabY + (l.top[r] - y - s.grabY) * scale
             val hh = l.high[r] * scale
-            for (i in l.rows[r] until l.rows[r + 1]) if (i != skip) {
+            for (i in l.rows[r] until l.rows[r + 1]) {
                 val x = s.grabX + (l.x(i) - s.grabX) * scale
                 val w = l.w(i) * scale
                 if (x < s.viewW && x + w > 0) cell(c, plan, i, x, ty, w, hh, alpha)
@@ -363,7 +383,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
 
     /** [scale] = growth around the fingers during a pinch; the lines move with it, their letters keep their size. */
     private fun dates(c: Canvas, plan: Plan, level: Int, y: Int, alpha: Float, scale: Float = 1f) {
-        val l = plan.levels[level]
+        val l = plan.level(level)
         pinGroup = -1
         if (l.spec.head == 0 || l.groupCount == 0 || alpha <= .004f) return
         val m = s.morph
@@ -378,7 +398,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
             var next = l.headTop(g + 1) - y + l.spec.head * .56f
             if (scale != 1f) { at = s.grabY + (at - s.grabY) * scale; next = s.grabY + (next - s.grabY) * scale }
             if (moving) {
-                val o = m!!.from.levels[m.level]
+                val o = m!!.from.level(m.level)
                 val oy = floor(m.scroll).toInt()
                 val k = plan.was!![l.groups[g]]
                 if (k < 0) a *= v.coerceIn(0f, 1f) else {
@@ -438,7 +458,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     /** The group whose date line is under a point, -1 = none. */
     fun dateAt(x: Float, y: Float): Int {
         val plan = s.plan ?: return -1
-        val l = plan.levels[s.level]
+        val l = plan.level(s.level)
         if (s.grabbed || l.spec.head == 0 || l.groupCount == 0) return -1
         if (pinGroup >= 0 && kotlin.math.abs(y - pinY) < 18 * dp && x > pinLeft - 8 * dp && x < pinRight + 6 * dp) return pinGroup
         val cy = (y + s.y).toInt()

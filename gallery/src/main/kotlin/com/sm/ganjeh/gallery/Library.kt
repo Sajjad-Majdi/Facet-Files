@@ -21,7 +21,13 @@ import java.util.TimeZone
 
 /** Settings of the gallery. Lists of folders are kept as lines. */
 internal object Marks {
-    val level = Pref("gallery.level", Level.DAY)
+    private val four = Pref("gallery.level", Level.DAY)
+    private val seven = Pref("gallery.wall", -1)
+
+    /** The level the wall was left in. A version with four levels may have written it. */
+    var level: Int
+        get() = seven.value.let { if (it < 0) Level.ofOld(four.value) else it.coerceAtMost(Level.LAST) }
+        set(v) { seven.value = v }
     val hidden = Pref("gallery.hidden", "")
     val pinned = Pref("gallery.pinned", "")
 

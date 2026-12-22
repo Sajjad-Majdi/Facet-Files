@@ -87,8 +87,8 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * A wall of any number of photos and videos, newest first: one drawing with its own scroller. Two fingers go through four levels
- * (whole pictures, days, months, years). [pad] comes from `Page`.
+ * A wall of any number of photos and videos, newest first: one drawing with its own scroller. Two fingers go through its levels
+ * (whole pictures, then 3 to 11 across). [pad] comes from `Page`.
  *
  * [sel] holds [Pic.id]s: long press and drag selects, a tap on a date line takes the whole day; null = no selection. [dated] false = one
  * plain grid without date lines (search results). [head] scrolls above the first picture. [onOpen] gets the index and the place in the window.
@@ -111,7 +111,9 @@ fun PhotoWall(
     LaunchedEffect(items, dated, width, density.density, fa) {
         val before = state.plan
         if (width == 0 || before?.fits(items, dated, width, density.density, fa) == true) return@LaunchedEffect
-        state.install(withContext(Dispatchers.Default) { Plan.make(items, dated, width, density.density, before) })
+        val p = withContext(Dispatchers.Default) { Plan.make(items, dated, width, density.density, before, state.level) }
+        while (!p.has(state.level)) withContext(Dispatchers.Default) { p.level(state.level) }
+        state.install(p)
     }
     val moving = state.moving
     LaunchedEffect(moving) { if (!moving) state.rested() }
@@ -128,7 +130,7 @@ fun PhotoWall(
         modifier.fillMaxSize().clipToBounds()
             .onGloballyPositioned { state.origin = it.positionInRoot() }
             .semantics {
-                verticalScrollAxisRange = ScrollAxisRange({ (state.y - state.min).toFloat() }, { state.plan?.let { (state.max(it.levels[state.level]) - state.min).toFloat() } ?: 0f })
+                verticalScrollAxisRange = ScrollAxisRange({ (state.y - state.min).toFloat() }, { state.plan?.let { (state.max(it.level(state.level)) - state.min).toFloat() } ?: 0f })
                 scrollBy { _, dy -> scope.launch { state.by(dy) }; true }
             }
             .scrollable(state.scroll, Orientation.Vertical)
@@ -238,19 +240,19 @@ private suspend fun PointerInputScope.touch(
         val c = e.calculateCentroid()
         if (c == Offset.Unspecified) continue
         if (!pinching || !s.grabbed) { s.grab(c.x, c.y); pinching = true }
-        s.pinch(e.calculateZoom(), c.x, c.y)
+        if (s.pinch(e.calculateZoom(), c.x, c.y)) buzz.performHapticFeedback(HapticFeedbackType.SegmentTick)
     }
 }
 
 internal fun WallState.cellAt(o: Offset): Int {
     val p = plan ?: return -1
     if (grabbed || o.y < topPad * .85f) return -1
-    return p.levels[level].hit(o.x, (o.y + y).toInt())
+    return p.level(level).hit(o.x, (o.y + y).toInt())
 }
 
 private fun pickGroup(s: WallState, sel: Selection<Long>, g: Int) {
     val p = s.plan ?: return
-    val l = p.levels[s.level]
+    val l = p.level(s.level)
     val ids = ArrayList<Long>()
     var all = true
     for (i in l.groups[g] until l.groups[g + 1]) { val id = p.items[i].id; ids.add(id); if (id !in sel) all = false }
@@ -268,7 +270,7 @@ private class Range(private val s: WallState, private val sel: Selection<Long>, 
     fun to(o: Offset): Boolean {
         val p = s.plan ?: return false
         if (p.items !== items) return false
-        val i = p.levels[s.level].near(o.x, (o.y + s.y).toInt())
+        val i = p.level(s.level).near(o.x, (o.y + s.y).toInt())
         if (i < 0 || i == last) return false
         val a = minOf(start, i)
         val b = max(start, i)
@@ -288,19 +290,19 @@ private fun Scrub(s: WallState, pad: PaddingValues) {
     var awake by remember { mutableStateOf(false) }
     val plan = s.plan ?: return
     val level = s.level
-    val long = remember(plan, level, track) { plan.levels[level].height > track * 2.5f }
+    val long = remember(plan, level, track) { plan.level(level).height > track * 2.5f }
     LaunchedEffect(s.moving, held) { if (s.moving || held) awake = true else { delay(1400); awake = false } }
     val show by animateFloatAsState(if (long && awake) 1f else 0f, M.slowFade, label = "")
     val grow by animateFloatAsState(if (held) 1f else 0f, M.move(), label = "")
     val knob = 46.dp
-    val lay = plan.levels[level]
+    val lay = plan.level(level)
     Box(Modifier.fillMaxSize().padding(top = pad.calculateTopPadding(), bottom = pad.calculateBottomPadding()).onGloballyPositioned { track = it.size.height.toFloat() }) {
         if (show == 0f) return@Box
         if (grow > .01f && plan.dated) {
             val years = remember(plan, level) {
-                val y = plan.levels[Level.YEAR]
+                val y = plan.years
                 val all = s.max(lay) - s.min
-                List(y.groupCount) { g -> plan.title(Level.YEAR, g) to ((lay.top[lay.rowOf(y.groups[g])] - lay.spec.head - s.topPad - s.min) / all).toFloat().coerceIn(0f, 1f) }
+                List(y.size - 1) { g -> plan.title(Level.YEAR, g) to ((lay.top[lay.rowOf(y[g])] - lay.spec.head - s.topPad - s.min) / all).toFloat().coerceIn(0f, 1f) }
             }
             var free = Float.NEGATIVE_INFINITY
             for ((name, part) in years) {
@@ -345,8 +347,8 @@ private fun Scrub(s: WallState, pad: PaddingValues) {
         if (grow > .01f && plan.dated) {
             val month by remember(plan, level) {
                 derivedStateOf {
-                    val l = plan.levels[level]
-                    if (l.count == 0) "" else plan.title(Level.MONTH, plan.levels[Level.MONTH].groupOf(l.rows[l.rowAt((s.y + s.topPad).toInt())]))
+                    val l = plan.level(level)
+                    if (l.count == 0) "" else plan.title(Level.MONTH, plan.monthOf(l.rows[l.rowAt((s.y + s.topPad).toInt())]))
                 }
             }
             LaunchedEffect(month) { if (held) buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
@@ -375,7 +377,7 @@ private fun Spoken(s: WallState, sel: Selection<Long>?, onOpen: (Int) -> Unit) {
     LaunchedEffect(on, plan, s.level, s.moving) {
         if (!on || s.moving || plan == null || plan.items.isEmpty()) { seen = IntRange.EMPTY; return@LaunchedEffect }
         delay(400)
-        val l = plan.levels[s.level]
+        val l = plan.level(s.level)
         seen = l.rows[l.rowAt((s.y + s.topPad).toInt())] until l.rows[l.rowAt((s.y + s.viewH - s.bottomPad).toInt()) + 1]
     }
     Layout({
@@ -392,7 +394,7 @@ private fun Spoken(s: WallState, sel: Selection<Long>?, onOpen: (Int) -> Unit) {
             }
         }
     }) { m, c ->
-        val l = plan?.levels?.get(s.level)
+        val l = plan?.level(s.level)
         val from = seen.first
         val all = m.mapIndexed { k, x -> val i = from + k; x.measure(Constraints.fixed(l!!.w(i), l.high[l.rowOf(i)])) }
         layout(c.maxWidth, c.maxHeight) { all.forEachIndexed { k, x -> val i = from + k; x.place(l!!.x(i), (l.top[l.rowOf(i)] - s.y).roundToInt()) } }

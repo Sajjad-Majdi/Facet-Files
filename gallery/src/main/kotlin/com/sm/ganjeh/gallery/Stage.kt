@@ -20,12 +20,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.sm.ganjeh.core.Core
@@ -39,7 +44,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -206,14 +210,13 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     val busy get() = grow < 1f || dropY != 0f
     var onClosed: () -> Unit = {}
     var onDetails: () -> Unit = {}
-    var onPlay: () -> Unit = {}
 
-    /** A finger rests on a film: it runs without sound as long as it is held. */
-    var playing by mutableStateOf(false)
+    /** The film of the present picture. It lives from the moment its page rests until it has left the screen. */
+    var film by mutableStateOf<Clip?>(null)
         private set
 
-    /** Where the present picture is on screen when it is not zoomed. */
-    fun place(): Rect? = cur?.let { val x = it.w * it.fit / 2; val y = it.h * it.fit / 2; Rect(w / 2f - x, h / 2f - y, w / 2f + x, h / 2f + y) }
+    /** sound is off for the films of this visit */
+    private var mute = false
     private var leaving = false
 
     private val leaves = HashMap<Pic, Leaf>()
@@ -297,6 +300,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         for (l in leaves.values) l.close()
         leaves.clear()
         gather()
+        tick++
     }
 
     /** Grows out of [from]. */
@@ -313,6 +317,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     fun close(v: Float = 0f) {
         if (leaving) return
         leaving = true
+        film?.pause()
         hide()
         bars = true
         cell = if (wall != null) wall?.rectOf(wallAt) else from.takeIf { list.getOrNull(index)?.path == opened?.path }
@@ -333,6 +338,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     }
 
     fun dispose() {
+        drop()
         wall?.hole = NONE
         for (l in leaves.values) l.close()
         leaves.clear()
@@ -347,6 +353,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         if (list.size == 1) {
             goneAt = i
             leaving = true
+            film?.pause()
             cell = null
             wall?.hole = NONE
             scope.launch { animate(0f, 1f, animationSpec = M.slowFade) { v, _ -> gone = v }; shut() }
@@ -413,6 +420,129 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     /** The zoom at which the picture fills the screen, or a clear step when it nearly does already. */
     private fun fill(): Float = cur?.let { val f = max(w / (it.w * it.fit), h / (it.h * it.fit)); if (f < 1.25f) 2.5f else f } ?: 2.5f
 
+    // what [spot] found: the edges of a picture on the screen, and how much of it is seen
+    private var le = 0f
+    private var to = 0f
+    private var ri = 0f
+    private var bo = 0f
+    private var seen = 1f
+
+    /** Where picture [i] is now, when it does not fly to or from its cell. */
+    private fun spot(i: Int, l: Leaf, gap: Float) {
+        var cx = w / 2f + (if (scrubbing) i - index.toFloat() else i - page) * (w + gap) * way
+        var cy = h / 2f
+        var pw = l.w * l.fit
+        var ph = l.h * l.fit
+        seen = 1f
+        if (i == index) {
+            cx += ox + dropX
+            cy += oy + dropY
+            val k = zoom * (1f - (abs(dropY) / h.coerceAtLeast(1) * .9f).coerceAtMost(.45f)) * (1f - .12f * peek)
+            pw *= k
+            ph *= k
+        }
+        if (i == goneAt) { cx = w / 2f; cy += gone * h * .06f; pw *= 1f - .3f * gone; ph *= 1f - .3f * gone; seen = 1f - gone }
+        if (i == index && grow < 1f && cell == null) {
+            // no cell to come from: rise out of the depth
+            val s = .86f + .14f * grow
+            pw *= s
+            ph *= s
+            seen *= grow.coerceIn(0f, 1f)
+        }
+        le = cx - pw / 2
+        to = cy - ph / 2
+        ri = cx + pw / 2
+        bo = cy + ph / 2
+    }
+
+    // ---- the film over its picture ----
+
+    private fun same(a: Pic, b: Pic) = a.name == b.name && a.dir == b.dir
+
+    /** The place of the film in the list, -1 = gone. */
+    private fun filmAt(f: Clip): Int {
+        list.getOrNull(index)?.let { if (same(it, f.pic)) return index }
+        return list.indexOfFirst { same(it, f.pic) }
+    }
+
+    /** What should play now: the video whose page rests. */
+    fun due(): Pic? {
+        if (grow < .9f || scrubbing || goneAt >= 0 || page != index.toFloat()) return null
+        return list.getOrNull(index)?.takeIf { it.isVideo }
+    }
+
+    /** 0 = the film has left, 1 = it is on its way out, 2 = it is the present picture */
+    fun fate(): Int {
+        val f = film ?: return 2
+        val i = filmAt(f)
+        return if (i < 0 || scrubbing || abs(page - i) >= .999f) 0 else if (i != index || i == goneAt) 1 else 2
+    }
+
+    fun direct(p: Pic?, fate: Int) {
+        if (leaving) return
+        val f = film
+        if (f != null) {
+            if (fate == 0) { drop(); if (p == null) return } else if (fate == 1) f.hold() else if (p != null && same(p, f.pic)) f.unhold()
+        }
+        if (p != null && film.let { it == null || !same(it.pic, p) }) { drop(); film = Clip(p, mute) { bars = true } }
+    }
+
+    private fun drop() { film?.let { mute = it.mute; it.close() }; film = null }
+
+    /** Size of the film on the screen when it is not zoomed. */
+    fun filmSize(f: Clip): IntSize {
+        tick
+        val l = list.getOrNull(filmAt(f))?.let(leaves::get) ?: return IntSize.Zero
+        return IntSize((l.w * l.fit).roundToInt(), (l.h * l.fit).roundToInt())
+    }
+
+    /** the frame of the film on the screen, its scale and its left top corner without the cut */
+    private var filmK = 1f
+    private var filmX = 0f
+    private var filmY = 0f
+
+    private fun lay(f: Clip, bw: Float, bh: Float, gap: Float): Boolean {
+        tick
+        val i = filmAt(f)
+        val l = list.getOrNull(i)?.let(leaves::get) ?: return false
+        if (scrubbing || bw < 1f || bh < 1f) return false
+        spot(i, l, gap)
+        val r = cell
+        val g = grow
+        if (i == index && g < 1f) {
+            if (r != null) {
+                le = r.left + (le - r.left) * g
+                to = r.top + (to - r.top) * g
+                ri = r.right + (ri - r.right) * g
+                bo = r.bottom + (bo - r.bottom) * g
+            }
+            // the picture of the cell shows through before it is there
+            seen *= (g / .4f).coerceIn(0f, 1f)
+        }
+        filmK = max((ri - le) / bw, (bo - to) / bh)
+        filmX = (le + ri - bw * filmK) / 2
+        filmY = (to + bo - bh * filmK) / 2
+        return true
+    }
+
+    /** Keeps the film exactly over its picture: swiped, zoomed, dragged down, on the way to its cell. */
+    fun place(f: Clip, layer: GraphicsLayerScope, gap: Float, shown: Float) {
+        if (!lay(f, layer.size.width, layer.size.height, gap)) { layer.alpha = 0f; return }
+        layer.transformOrigin = TransformOrigin(0f, 0f)
+        layer.scaleX = filmK
+        layer.scaleY = filmK
+        layer.translationX = filmX
+        layer.translationY = filmY
+        // never quite nothing: a surface that is not drawn gets no pictures
+        layer.alpha = seen * shown.coerceAtLeast(.01f)
+    }
+
+    /** Cuts the film like the frame of the flying picture. */
+    fun cut(f: Clip, d: ContentDrawScope, gap: Float) {
+        if (grow >= 1f || !lay(f, d.size.width, d.size.height, gap)) { d.drawContent(); return }
+        d.clipRect((le - filmX) / filmK, (to - filmY) / filmK, (ri - filmX) / filmK, (bo - filmY) / filmK) { d.drawContent() }
+    }
+
     fun DrawScope.paint(gap: Float) {
         tick
         gather()
@@ -425,38 +555,15 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         fill.alpha = (255 * veil).toInt()
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
         var fading = false
-        val shift = if (scrubbing) 0f else page - index
         for (d in -1..1) {
-            if (d != 0 && (scrubbing || g < 1f || shift == 0f || sign(shift) != sign(d.toFloat()))) continue
+            if (d != 0 && (scrubbing || g < 1f || page == index.toFloat() || sign(page - index) != sign(d.toFloat()))) continue
             val l = list.getOrNull(index + d)?.let(leaves::get) ?: continue
-            var cx = w / 2f + (d - shift) * (w + gap) * way
-            var cy = h / 2f
-            var pw = l.w * l.fit
-            var ph = l.h * l.fit
-            var a = 1f
-            if (d == 0) {
-                cx += ox + dropX
-                cy += oy + dropY
-                val k = zoom * (1f - (pull * .9f).coerceAtMost(.45f)) * (1f - .12f * peek)
-                pw *= k
-                ph *= k
-            }
-            if (index + d == goneAt) { cx = w / 2f; cy += gone * h * .06f; pw *= 1f - .3f * gone; ph *= 1f - .3f * gone; a = 1f - gone }
-            var le = cx - pw / 2
-            var to = cy - ph / 2
-            var ri = cx + pw / 2
-            var bo = cy + ph / 2
             // the wall can still move a little while the system bars come back
             if (d == 0 && g < 1f && cell != null) wall?.rectOf(wallAt)?.let { cell = it }
+            spot(index + d, l, gap)
             val r = cell
-            if (d == 0 && g < 1f) {
-                if (r != null) { fly(c, l, le, to, ri, bo, r, g, now); continue }
-                // no cell to come from: rise out of the depth
-                val s = .86f + .14f * g
-                le = cx - pw / 2 * s; ri = cx + pw / 2 * s; to = cy - ph / 2 * s; bo = cy + ph / 2 * s
-                a *= g.coerceIn(0f, 1f)
-            }
-            if (l.draw(c, le, to, ri, bo, a, now, d == 0 && zoom > 1.01f, grow == 1f)) fading = true
+            if (d == 0 && g < 1f && r != null) { fly(c, l, le, to, ri, bo, r, g, now); continue }
+            if (l.draw(c, le, to, ri, bo, seen, now, d == 0 && zoom > 1.01f, grow == 1f)) fading = true
         }
         if (fading && !looping) { looping = true; scope.launch { withFrameNanos { }; looping = false; tick++ } }
     }
@@ -497,14 +604,8 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         // 0 = undecided, 1 = pages, 2 = move the zoomed picture, 3 = drag down, 4 = drag up, 5 = two fingers
         var mode = 0
         val whole = zoom <= 1.01f
-        val film = whole && still && cur?.pic?.isVideo == true && cur?.broken == false
         while (true) {
-            val e = if (mode == 0 && film) withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() } else awaitPointerEvent()
-            if (e == null) {
-                playing = true
-                try { while (true) { val x = awaitPointerEvent(); x.changes.forEach { it.consume() }; if (x.changes.none { it.pressed }) break } } finally { playing = false }
-                return@awaitEachGesture
-            }
+            val e = awaitPointerEvent()
             val down = e.changes.count { it.pressed }
             if (down == 0) break
             val c = e.changes.firstOrNull { it.pressed } ?: break
@@ -554,15 +655,15 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     }
 
     private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tapped(at: Offset) {
+        // a film has no second tap to wait for
+        if (cur?.pic?.isVideo == true) { bars = !bars; return }
         val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis.coerceAtMost(260)) { awaitFirstDown(false) }
         if (second == null) {
-            val l = cur
-            if (l != null && l.pic.isVideo && hypot(at.x - w / 2f, at.y - h / 2f) < 44.dp.toPx()) onPlay() else bars = !bars
+            bars = !bars
             return
         }
         // wait until the finger is up again
         while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
-        if (cur?.pic?.isVideo == true) return
         if (zoom > 1.05f) glide(1f, 0f, 0f) else {
             val z = fill()
             // the touched point stays where it is

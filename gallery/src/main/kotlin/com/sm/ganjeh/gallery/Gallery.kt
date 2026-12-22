@@ -33,6 +33,7 @@ import com.sm.ganjeh.design.Empty
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.Go
 import com.sm.ganjeh.design.Ic
+import com.sm.ganjeh.design.Icon
 import com.sm.ganjeh.design.Loading
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
@@ -69,8 +70,8 @@ object GalleryDoor {
 fun GalleryPane(active: Boolean) {
     val lib by Albums.library.collectAsStateWithLifecycle()
     val stack = rememberStack("", { it }, { it })
-    val wall = rememberWallState(Marks.level.value)
-    LaunchedEffect(wall.level) { Marks.level.value = wall.level }
+    val wall = rememberWallState(Marks.level)
+    LaunchedEffect(wall.level) { Marks.level = wall.level }
     LaunchedEffect(GalleryDoor.album) {
         val a = GalleryDoor.album ?: return@LaunchedEffect
         if (stack.top.page != a) { stack.root(); stack.push(a) }
@@ -103,12 +104,15 @@ internal fun Late(content: @Composable () -> Unit) {
     AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { content() }
 }
 
-internal fun levels(s: WallState) = listOf(
-    Entry(tr("عکس کامل", "Whole photos"), Ic.image, s.level == Level.WHOLE) { s.zoomTo(Level.WHOLE) },
-    Entry(tr("روزها", "Days"), Ic.grid, s.level == Level.DAY) { s.zoomTo(Level.DAY) },
-    Entry(tr("ماه‌ها", "Months"), Ic.calendar, s.level == Level.MONTH) { s.zoomTo(Level.MONTH) },
-    Entry(tr("سال‌ها", "Years"), Ic.clock, s.level == Level.YEAR) { s.zoomTo(Level.YEAR) },
-)
+/** The four kinds of level; the pinch knows the steps between them. */
+internal fun levels(s: WallState): List<Entry> {
+    val kind = Level.kind(s.level)
+    fun entry(text: String, icon: Icon, l: Int) = Entry(text, icon, kind == l) { if (Level.kind(s.level) != l) s.zoomTo(l) }
+    return listOf(
+        entry(tr("عکس کامل", "Whole photos"), Ic.image, Level.WHOLE), entry(tr("روزها", "Days"), Ic.grid, Level.DAY),
+        entry(tr("ماه‌ها", "Months"), Ic.calendar, Level.MONTH), entry(tr("سال‌ها", "Years"), Ic.clock, Level.YEAR),
+    )
+}
 
 @Composable
 private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: Boolean) {

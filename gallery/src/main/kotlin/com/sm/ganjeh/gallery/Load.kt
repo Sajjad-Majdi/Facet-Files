@@ -45,6 +45,9 @@ internal object Lanes {
     /** whole pictures: the one on screen and its neighbours */
     val whole = Dispatchers.IO.limitedParallelism(2)
     val tiles = Dispatchers.IO.limitedParallelism(1)
+
+    /** opening and letting go of films, in order */
+    val film = Dispatchers.IO.limitedParallelism(1)
 }
 
 /** A decoded picture: [w] x [h] is its full size as seen, the bitmap may be smaller. */

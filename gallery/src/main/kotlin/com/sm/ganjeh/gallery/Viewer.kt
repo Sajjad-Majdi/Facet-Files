@@ -9,14 +9,9 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Paint
-import android.graphics.SurfaceTexture
-import android.media.MediaPlayer
-import android.view.Surface
-import android.view.TextureView
 import android.view.animation.AnimationUtils
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -37,9 +32,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -54,19 +47,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -74,7 +70,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -87,6 +82,8 @@ import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Ask
 import com.sm.ganjeh.design.BigBtn
+import com.sm.ganjeh.design.Btn
+import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Empty
 import com.sm.ganjeh.design.Entry
@@ -150,11 +147,11 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     stage.radius = with(density) { S.tile.toPx() }
     stage.onClosed = { done() }
     stage.onDetails = { details = true }
-    stage.onPlay = { stage.list.getOrNull(stage.index)?.let { go.film(it.path) } }
     val gap = with(density) { 22.dp.toPx() }
     // the next picture waits on the side where the reading goes to, as in the wall
     stage.way = if (fromRight) -1 else 1
     DisposableEffect(stage) { onDispose { stage.dispose() } }
+    LaunchedEffect(stage) { snapshotFlow { stage.due() to stage.fate() }.collect { (p, fate) -> stage.direct(p, fate) } }
     SystemBars(stage)
     com.sm.ganjeh.design.Sides(p.bg)
     PredictiveBackHandler(edit == null) { flow ->
@@ -164,25 +161,23 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
         CompositionLocalProvider(LocalBackdrop provides back) {
             Box(Modifier.fillMaxSize()) {
                 var ready by remember { mutableStateOf(false) }
-                Spacer(
-                    Modifier.fillMaxSize().backdrop(back, p.bg).onSizeChanged { stage.size(it.width, it.height); ready = true }
-                        .semantics { contentDescription = pic?.let { (if (it.isVideo) tr("ویدیو", "Video") else tr("عکس", "Photo")) + " " + Fmt.dateTime(it.time) } ?: "" }
-                        .pointerInput(stage) { with(stage) { touch(gap) } }
-                        .drawBehind { with(stage) { paint(gap) } },
-                )
+                val lying = LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+                // the film lies between the picture and the fingers
+                Box(Modifier.fillMaxSize().pointerInput(stage) { with(stage) { touch(gap) } }, AbsoluteAlignment.TopLeft) {
+                    Spacer(
+                        Modifier.fillMaxSize().backdrop(back, p.bg).onSizeChanged { stage.size(it.width, it.height); ready = true }
+                            .semantics { contentDescription = pic?.let { (if (it.isVideo) tr("ویدیو", "Video") else tr("عکس", "Photo")) + " " + Fmt.dateTime(it.time) } ?: "" }
+                            .drawBehind { with(stage) { paint(gap) } },
+                    )
+                    stage.film?.let { f -> key(f) { Reel(f, stage, gap) } }
+                }
                 LaunchedEffect(ready) { if (ready) stage.open(from) }
                 val calm by remember { derivedStateOf { !stage.busy } }
                 val broken by remember { derivedStateOf { stage.tick >= 0 && stage.index >= 0 && stage.cur?.broken == true } }
-                AnimatedVisibility(calm && broken && pic?.isVideo != true, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) { Empty(Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened")) }
-                AnimatedVisibility(calm && pic?.isVideo == true && !stage.scrubbing && !stage.playing, Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
-                    Glass { BigBtn(Ic.play, tr("پخش", "Play"), Modifier.padding(5.dp), 62.dp) { stage.onPlay() } }
+                AnimatedVisibility(calm && (if (pic?.isVideo == true) stage.film?.broken == true else broken), Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
+                    Empty(if (pic?.isVideo == true) Ic.video else Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened"))
                 }
-                AnimatedVisibility(stage.playing, Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft), enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
-                    val x = remember { pic }
-                    val at = remember { stage.place() }
-                    if (x != null && at != null) with(density) { Hands { Glimpse(x, Modifier.offset(at.left.toDp(), at.top.toDp()).size(at.width.toDp(), at.height.toDp())) } }
-                }
-                val bars = calm && stage.bars && !stage.playing
+                val bars = calm && stage.bars
                 AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 }) {
                     TopBar(pic, stage) { details = true }
                 }
@@ -193,7 +188,14 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.padding(horizontal = 8.dp)) { ToastStrip() }
-                        AnimatedVisibility(stage.list.size > 1, enter = M.growIn, exit = M.growOut) { Film(stage) }
+                        val film = stage.film?.takeIf { pic?.isVideo == true && !it.broken }
+                        AnimatedVisibility(film != null, enter = M.growIn, exit = M.growOut) {
+                            var last by remember { mutableStateOf(film) }
+                            if (film != null) last = film
+                            last?.let { Reins(it) }
+                        }
+                        // a phone that lies has no room for the strip beside a film
+                        AnimatedVisibility(stage.list.size > 1 && !(pic?.isVideo == true && lying), enter = M.growIn, exit = M.growOut) { Film(stage) }
                         if (pic != null) Actions(pic, stage, go, { edit = pic }) { details = true }
                     }
                 }
@@ -202,42 +204,6 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
             edit?.let { x -> Editor(x, { edit = null }) { new, copy -> if (copy) stage.insert(new, stage.index) else stage.replace(x, new) } }
         }
     }
-}
-
-/** A film running without sound while it is held. */
-@Composable
-private fun Glimpse(pic: Pic, modifier: Modifier) {
-    val ctx = LocalContext.current
-    val player = remember { MediaPlayer() }
-    var runs by remember { mutableStateOf(false) }
-    val seen by animateFloatAsState(if (runs) 1f else 0f, M.fade, label = "")
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(
-        {
-            TextureView(ctx).apply {
-                isOpaque = false
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(t: SurfaceTexture, w: Int, h: Int) {
-                        try {
-                            player.setSurface(Surface(t))
-                            player.setVolume(0f, 0f)
-                            player.isLooping = true
-                            pic.open().use { player.setDataSource(it.fileDescriptor) }
-                            player.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) runs = true; false }
-                            player.setOnErrorListener { _, a, b -> warn("glimpse $a $b"); true }
-                            player.setOnPreparedListener { it.start() }
-                            player.prepareAsync()
-                        } catch (e: Exception) { warn("glimpse", e) }
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, w: Int, h: Int) = Unit
-                    override fun onSurfaceTextureDestroyed(t: SurfaceTexture) = true
-                    override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
-                }
-            }
-        },
-        modifier.graphicsLayer { alpha = seen },
-    )
 }
 
 /** Light icons in the system bars while the viewer is open; the bars leave together with ours. */
@@ -305,6 +271,9 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 stage.replace(pic, new)
             }
             AnimatedVisibility(!pic.isVideo && stage.tick >= 0 && stage.cur?.broken != true, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
+            AnimatedVisibility(pic.isVideo, enter = M.popIn, exit = M.popOut) {
+                Btn(tr("پخش‌کننده", "Player"), { stage.film?.lend(); go.film(pic.path) }, kind = BtnKind.SOFT)
+            }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
                 IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {
                     val at = stage.index

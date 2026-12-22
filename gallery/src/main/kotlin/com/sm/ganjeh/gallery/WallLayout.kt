@@ -1,6 +1,7 @@
 package com.sm.ganjeh.gallery
 
-import kotlin.math.exp
+import kotlin.math.ceil
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -172,28 +173,45 @@ internal class WallLayout private constructor(
 }
 
 /**
- * The pinch as one number line. Between two levels the cells grow by a fixed ratio, so the place on this line is the logarithm of the
- * finger distance: a cell always has the size the fingers ask for.
+ * The pinch as one number line. The place of a level on it is the logarithm of how small its cells are, so a cell always has the size
+ * the fingers ask for. [cells] = width of a cell in each level, falling.
+ *
+ * The fingers walk on a slightly longer line: at every level it stands still for [CATCH], so that a slow pinch stops there.
  */
-internal object Zoom {
-    /** ln of the cell size ratio from each level to the next: rows of whole pictures, 3, 5 and 11 columns */
-    private val step = floatArrayOf(.34f, .51f, .79f)
-    const val LAST = 3
+internal class Zoom(cells: FloatArray) {
+    val at = FloatArray(cells.size).also { for (i in 1 until cells.size) it[i] = it[i - 1] + ln(cells[i - 1] / cells[i]) }
+    val last = cells.size - 1
 
-    fun toLine(z: Float): Float {
-        var u = 0f
-        for (i in step.indices) { val t = (z - i).coerceIn(0f, 1f); u += t * step[i] }
-        return u
+    /** The last level at or before [line]. */
+    fun before(line: Float): Int { var i = last; while (i > 0 && at[i] > line) i--; return i }
+
+    /** Between two levels as a fraction. */
+    fun level(line: Float): Float { val i = before(line); return if (i == last) i.toFloat() else i + ((line - at[i]) / (at[i + 1] - at[i])).coerceIn(0f, 1f) }
+
+    /** Where the fingers stand for a place on the line. */
+    fun fingers(line: Float): Float { val i = before(line); return line + i * CATCH + if (line > at[i]) CATCH / 2 else 0f }
+
+    /** What the fingers ask for. */
+    fun line(fingers: Float): Float {
+        for (i in 0..last) {
+            val q = at[i] + i * CATCH
+            if (fingers <= q + CATCH / 2) return if (fingers >= q - CATCH / 2) at[i] else (fingers + CATCH / 2 - i * CATCH).coerceAtLeast(0f)
+        }
+        return at[last]
     }
 
-    fun toLevel(u: Float): Float {
-        var left = u
-        for (i in step.indices) { if (left < step[i]) return i + (left / step[i]).coerceAtLeast(0f); left -= step[i] }
-        return LAST.toFloat()
-    }
+    /** How far the fingers are beyond the first (below zero) or the last level. */
+    fun beyond(fingers: Float): Float { val end = at[last] + last * CATCH; return if (fingers < 0) fingers else if (fingers > end) fingers - end else 0f }
 
-    val end = step.sum()
+    /**
+     * The level to rest in when the fingers leave. [from] = where they began, [ahead] = where they would go on to. A clear move reaches the
+     * next level also when it did not go half way; no move goes back to [level].
+     */
+    fun goal(from: Float, ahead: Float, level: Int): Int = when {
+        ahead - from > .22f -> max((from + .01f).toInt() + 1, ahead.roundToInt())
+        ahead - from < -.22f -> min(ceil(from - .01f).toInt() - 1, ahead.roundToInt())
+        else -> level
+    }.coerceIn(0, last)
 
-    /** How much larger the cells of level [a] + 1 are drawn when the pinch stands [t] levels away from them. */
-    fun grow(a: Int, t: Float): Float = exp(step[a] * t)
+    companion object { const val CATCH = .06f }
 }
