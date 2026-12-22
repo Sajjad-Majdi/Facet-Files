@@ -28,6 +28,25 @@ internal object FilmFrame {
     /** A picture whose short side is about [side], null = the phone cannot decode this film. */
     fun of(path: String, side: Int): Bitmap? = played(path, side) ?: read(path, side)
 
+    /** The decoder is with somebody else at the moment: this says nothing about the film. */
+    class Busy(e: Exception) : Exception(e)
+
+    /** More than 8 bits, told by the head of the file. Quick: nothing is decoded. */
+    fun isDeep(path: String): Boolean {
+        val ex = MediaExtractor()
+        try {
+            ex.setDataSource(path)
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val m = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (m.startsWith("video/")) return FilmStore.isDeep(m, f.getInteger(MediaFormat.KEY_PROFILE, -1), f.getInteger(MediaFormat.KEY_COLOR_TRANSFER, 0))
+            }
+        } catch (e: Exception) { warn("head of a film", e) } finally { ex.release() }
+        return false
+    }
+
+    private fun busy(e: Exception) = e is MediaCodec.CodecException && (e.isTransient || e.errorCode == MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE || e.errorCode == MediaCodec.CodecException.ERROR_RECLAIMED)
+
     /** Read by the player's own reader, decoded by the decoder the player takes, drawn on a surface as in the player. */
     private fun played(path: String, side: Int): Bitmap? {
         val ex = MediaExtractorCompat(Core.app)
@@ -52,13 +71,15 @@ internal object FilmFrame {
                 // a black picture says nothing: then one from another place
                 for (part in longArrayOf(2, 4, 8)) {
                     ex.seekTo(dur / part, MediaExtractorCompat.SEEK_TO_PREVIOUS_SYNC)
-                    val b = try { Projector(fw, fh, w, h).use { shown(ex, f, c, it) } } catch (e: Exception) { warn("shown frame ${c.name}", e); null } ?: break
+                    val b = try { Projector(fw, fh, w, h).use { shown(ex, f, c, it) } } catch (e: Exception) { if (busy(e)) throw Busy(e); warn("shown frame ${c.name}", e); null } ?: break
                     if (light(b) > 22) return small(b, side)
                     if (dark == null) dark = b
                 }
                 if (dark != null) return small(dark, side)
             }
             return null
+        } catch (e: Busy) {
+            throw e
         } catch (e: Exception) {
             warn("shown frame", e)
             return null

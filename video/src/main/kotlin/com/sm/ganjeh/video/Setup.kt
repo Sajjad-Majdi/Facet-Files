@@ -46,8 +46,8 @@ data class Setup(
                     "subDelay" -> r.copy(subDelay = v.toIntOrNull() ?: 0)
                     "audioDelay" -> r.copy(audioDelay = v.toIntOrNull() ?: 0)
                     "speed" -> r.copy(speed = (v.real() ?: 1f).coerceIn(.25f, 3f))
-                    "mode" -> r.copy(mode = (v.toIntOrNull() ?: 0).coerceIn(0, 3))
-                    "zoom" -> r.copy(zoom = (v.real() ?: 1f).coerceIn(1f, Frame.MAX))
+                    "mode" -> r.copy(mode = (v.toIntOrNull() ?: 0).coerceIn(0, 4))
+                    "zoom" -> r.copy(zoom = (v.real() ?: 1f).coerceIn(Frame.MIN, Frame.MAX))
                     "x" -> r.copy(x = v.real() ?: 0f)
                     "y" -> r.copy(y = v.real() ?: 0f)
                     else -> r

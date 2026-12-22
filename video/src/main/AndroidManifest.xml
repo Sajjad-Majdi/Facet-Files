@@ -39,5 +39,6 @@
                 <data android:pathPattern=".*\\.ts" />
             </intent-filter>
         </activity>
+        <service android:name=".FilmSound" android:exported="false" android:foregroundServiceType="mediaPlayback" />
     </application>
 </manifest>

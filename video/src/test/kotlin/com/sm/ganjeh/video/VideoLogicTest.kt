@@ -169,11 +169,82 @@ class VideoLogicTest {
         assertEquals(.3f, Frame.room(1920f, 2f, 2400f), .001f)
     }
 
-    @Test fun pinch_catches_whole_and_full() {
-        assertEquals(Frame.FIT, Frame.rest(.9f, 1.25f))
-        assertEquals(Frame.FIT, Frame.rest(1.03f, 1.25f))
-        assertEquals(Frame.FILL, Frame.rest(1.22f, 1.25f))
-        assertEquals(Frame.FREE, Frame.rest(1.6f, 1.25f))
+    @Test fun a_pinch_stays_where_it_was_left() {
+        assertEquals(Frame.FIT, Frame.rest(1f, 1.25f))
+        assertEquals(Frame.FILL, Frame.rest(1.25f, 1.25f))
+        for (z in floatArrayOf(.3f, .9f, 1.03f, 1.22f, 1.6f)) assertEquals("$z", Frame.FREE, Frame.rest(z, 1.25f))
+        assertEquals("smaller than the window is kept", .5f, Setup.parse(Setup(mode = Frame.FREE, zoom = .5f).text()).zoom, 0f)
+        assertEquals(Frame.REAL, Setup.parse(Setup(mode = Frame.REAL).text()).mode)
+    }
+
+    @Test fun a_pinch_rests_and_goes_on_without_a_jump() {
+        for (fill in floatArrayOf(1f, 1.075f, 1.25f, 3f)) {
+            val st = Frame.stops(fill)
+            var last = Frame.zoomAt(-1.5f, st)
+            var rests = 0
+            for (i in -1500..2000) {
+                val v = Frame.zoomAt(i / 1000f, st)
+                assertTrue("never back, never far", v - last in -1e-4f..2e-3f)
+                if (v in st) rests++
+                last = v
+            }
+            assertTrue("$fill rests $rests", rests >= 55 * st.size)
+            for (v in floatArrayOf(-1f, -.2f, 0f, .03f, .5f, 1.7f) + st) assertEquals("$v at $fill", v, Frame.zoomAt(Frame.way(v, st), st), 2e-3f)
+        }
+    }
+
+    @Test fun size_button_always_shows_something_new() {
+        fun looks(w: Float, h: Float, r: Float, real: Float?) = { m: Int -> if (m == Frame.REAL && real == null) null else Frame.scale(m, 1f, w, h, r, real ?: 1f) }
+        fun round(l: (Int) -> Pair<Float, Float>?): List<Int> { val o = ArrayList<Int>(); var m = Frame.FIT; repeat(5) { m = Frame.nextSize(m, l); o.add(m) }; return o }
+        assertEquals(listOf(Frame.FILL, Frame.STRETCH, Frame.REAL, Frame.FIT, Frame.FILL), round(looks(2400f, 1080f, 2.39f, .8f)))
+        assertEquals("length of the film not known", listOf(Frame.FILL, Frame.STRETCH, Frame.FIT, Frame.FILL, Frame.STRETCH), round(looks(2400f, 1080f, 16 / 9f, null)))
+        assertEquals("a film as wide as the window", listOf(Frame.REAL, Frame.FIT, Frame.REAL, Frame.FIT, Frame.REAL), round(looks(2400f, 1080f, 2400 / 1080f, .5f)))
+        assertEquals("after a pinch the whole picture", Frame.FIT, Frame.nextSize(Frame.FREE, looks(2400f, 1080f, 2.39f, .8f)))
+    }
+
+    // ---- subtitles from the internet ----
+
+    @Test fun what_is_asked() {
+        assertEquals(Ask("Ray Gunn", 2026), Hunt.ask("Ray Gunn 2026"))
+        assertEquals(Ask("Percy Jackson and the Olympians", 0, 3, 1), Hunt.ask("Percy Jackson and the Olympians S03E01"))
+        for (f in listOf("Ray.Gunn.2026.1080p.10bit.WEB-DL.x265.mkv", "Percy.Jackson.and.the.Olympians.S03E01.1080p.WEB-DL.mkv", "Dune.mkv")) {
+            val n = com.sm.ganjeh.core.text.VideoNames.clean(f)
+            val q = Hunt.ask(Hunt.words(n))!!
+            assertEquals(listOf(n.title, n.year, n.season, n.episode), listOf(q.title, q.year, q.season, q.episode))
+        }
+        assertNull(Hunt.ask("  "))
+        assertEquals("https://rvp-subs.ource--ode.workers.dev/v2/search?t=The+Bear+%26+Me&s=3&e=1&l=fa,en", SubNet.address(Ask("The Bear & Me", 0, 3, 1), listOf("fa", "en")))
+    }
+
+    @Test fun answers_of_the_service() {
+        val v = com.sm.ganjeh.core.text.Release("Dark.S01E02.1080p.WEB-DL.x264-NTb")
+        val a = SubNet.answer("""{"subs":[{"src":"subdl","id":"1-2","lang":"fa","names":["Dark.S01E02.720p.BluRay"],"hi":false,"auto":false,"ep":null},
+            {"src":"subdl","id":"3-4","lang":"fa","names":["Dark.S01E02.1080p.WEB-DL.x264-NTb"],"hi":true,"auto":false,"ep":null},{"src":"subdl","id":"5-6","lang":"fa","names":["Dark.S01E02.WEBRip"],"auto":true},
+            {"src":"subf2m","id":"dark/farsi_persian/7","lang":"fa","names":["Dark.S01E03.WEB-DL"]},{"src":"subf2m","id":"dark/farsi_persian/8","lang":"fa","names":["Dark.S01E01.WEB-DL"],"ep":[1,10]},
+            {"src":"subdl","id":"../x","lang":"fa","names":["Dark"]},{"src":"new","id":"9","lang":"fa","names":["Dark"]}]}""", v)
+        assertEquals("another episode, a bad address and an unknown source are left out", setOf("1-2", "3-4", "5-6", "dark/farsi_persian/8"), a.hits.map { it.id }.toSet())
+        assertEquals("the machine comes last", listOf("3-4", "1-2", "dark/farsi_persian/8", "5-6"), SubNet.ranked(a.hits + a.hits).map { it.id })
+        assertTrue(SubNet.answer("""{"end":true}""", v).end)
+        assertTrue(SubNet.answer("""{"error":"busy"}""", v).error)
+        assertTrue(SubNet.answer("not json", v).hits.isEmpty())
+    }
+
+    @Test fun the_right_file_of_an_archive() {
+        fun srt(s: String) = "1\n00:00:01,000 --> 00:00:02,000\n$s\n".toByteArray()
+        fun zip(vararg f: Pair<String, ByteArray>) = java.io.ByteArrayOutputStream().also { o -> java.util.zip.ZipOutputStream(o).use { z -> for ((n, b) in f) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(b); z.closeEntry() } } }.toByteArray()
+        val v = com.sm.ganjeh.core.text.Release("Dark.S01E02.1080p.WEB-DL")
+        val z = zip("read me.txt" to srt("no"), "__MACOSX/._Dark.S01E02.srt" to srt("no"), "a/Dark.S01E01.srt" to srt("one"), "a/Dark.S01E02.ass" to srt("two"), "a/Dark.S01E03.srt" to srt("three"), "a/empty.srt" to ByteArray(0))
+        val (ext, b) = SubNet.best(z, v)!!
+        assertEquals("ass", ext); assertTrue("two" in String(b))
+        assertNull(SubNet.best(zip("x.txt" to srt("no")), v))
+    }
+
+    @Test fun a_clip_sounds_on_behind_a_dark_screen() {
+        assertTrue(Frame.soundGoesOn(4 * 60_000L, true, false))
+        assertFalse("paused", Frame.soundGoesOn(4 * 60_000L, false, false))
+        assertFalse("over", Frame.soundGoesOn(4 * 60_000L, true, true))
+        assertFalse("a film waits", Frame.soundGoesOn(20 * 60_000L, true, false))
+        assertFalse("length not known", Frame.soundGoesOn(0, true, false))
     }
 
     @Test fun sideways_drag() {

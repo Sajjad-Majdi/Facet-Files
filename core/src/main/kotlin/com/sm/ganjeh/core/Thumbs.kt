@@ -75,6 +75,16 @@ object Thumbs {
      * media service busy), so it is tried again after a while; from the third time on only every ten minutes. Value: tries * 2^48 + time of the last one.
      */
     private val none = ConcurrentHashMap<ThumbKey, Long>()
+
+    /** Covers of films that cost a decoder, and films without one. */
+    private val films by lazy { FilmStore(File(Core.app.noBackupFilesDir, "films")) }
+
+    /** Its picture comes out of a film. */
+    private fun isFilm(key: ThumbKey) = key.kind == ThumbKey.VIDEO || key.kind == ThumbKey.AUDIO && Kinds.of(key.path.substringAfterLast('/')) == Kind.VIDEO
+
+    /** It may need a decoder: only one of these runs at a time. The phone gives them out one by one, and other apps wait for them too. */
+    private fun heavy(s: Slot) = isFilm(s.key) && films.knows(s.key.path, s.key.stamp) == null && !(s.size == S && s.key.id > 0 && Tiny.has(s.key))
+    private var filming = false
     private fun failed(key: ThumbKey) { none.merge(key, 1L shl 48 or System.currentTimeMillis()) { a, b -> (a ushr 48) + 1 shl 48 or (b and (1L shl 48) - 1) } }
 
     /** The size class for a cell whose short side is [sidePx]. */
@@ -98,6 +108,7 @@ object Thumbs {
     }
 
     fun hasNone(key: ThumbKey): Boolean {
+        if (isFilm(key) && films.ready && films.knows(key.path, key.stamp) == false) return true
         val f = none[key] ?: return false
         return System.currentTimeMillis() - (f and (1L shl 48) - 1) < if (f ushr 48 >= 3) 600_000 else 12_000
     }
@@ -137,12 +148,19 @@ object Thumbs {
 
     private fun work() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE * 4)
+        films.open()
         while (true) {
             val s: Slot
+            val film: Boolean
             synchronized(lock) {
-                if (wishes.isEmpty()) lock.wait(8000)
-                if (wishes.isEmpty()) { workers--; return }
-                s = wishes.keys.last()
+                var w = wishes.keys.toList()
+                var i = Queue.next(w, filming, ::heavy)
+                if (i < 0) { lock.wait(8000); w = wishes.keys.toList(); i = Queue.next(w, filming, ::heavy) }
+                // what is left waits for the film that is running: its worker takes it
+                if (i < 0) { workers--; return }
+                s = w[i]
+                film = heavy(s)
+                if (film) filming = true
                 running[s] = wishes.remove(s)!!
             }
             var tight = false
@@ -153,7 +171,7 @@ object Thumbs {
                 null
             }
             if (b != null) { cache(s.size).put(s, b); none.remove(s.key) } else if (!tight) failed(s.key)
-            val l = synchronized(lock) { running.remove(s) }
+            val l = synchronized(lock) { if (film) { filming = false; lock.notify() }; running.remove(s) }
             l?.forEach { it(b) }
         }
     }
@@ -181,20 +199,47 @@ object Thumbs {
         small.trimToSize(6 shl 20)
     }
 
+    /** What is kept of a film: null = nothing is known, else its picture or the word that there is none. */
+    private class Kept(private val b: Bitmap?) { fun orNull() = b }
+
+    private fun kept(key: ThumbKey, side: Int): Kept? {
+        films.open()
+        if (films.knows(key.path, key.stamp) == false) return Kept(null)
+        val b = films.get(key.path, key.stamp) ?: return null
+        return runCatching { Kept(image(ImageDecoder.createSource(ByteBuffer.wrap(b)), side)) }.getOrNull()
+    }
+
+    /** Makes the cover once, in the largest size, and keeps it. [own] = the system is not asked. */
+    private fun film(key: ThumbKey, side: Int, own: Boolean): Bitmap? {
+        val most = px[L]
+        val b = (if (own) null else runCatching { ThumbnailUtils.createVideoThumbnail(File(key.path), Size(most, most), null) }.getOrNull()?.let { shrink(it, most) })
+            ?: try { FilmFrame.of(key.path, most) } catch (e: FilmFrame.Busy) { warn("no decoder free for a cover", e); return null }
+        val plain = if (b?.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b
+        films.put(key.path, key.stamp, plain?.let { p -> java.io.ByteArrayOutputStream(1 shl 16).also { p.compress(Bitmap.CompressFormat.WEBP_LOSSY, 82, it) }.toByteArray() })
+        return plain?.let { shrink(it, side) }
+    }
+
+    /** After a look at the library: covers of films that are gone go too. */
+    internal fun tidy(all: List<Pic>) { runCatching { films.tidy(all.filter { it.isVideo }.map { it.path }) }.onFailure { warn("film covers", it) } }
+
     private fun decode(key: ThumbKey, size: Int): Bitmap? {
         val side = px[size]
         val cr = Core.app.contentResolver
         return when (key.kind) {
             ThumbKey.IMAGE, ThumbKey.VIDEO -> {
-                if (key.id > 0) {
+                // the system makes no picture of a hidden film, and of one with 10 bits only after a long try that fails
+                if (key.kind == ThumbKey.VIDEO) kept(key, side)?.let { return it.orNull() }
+                val own = key.kind == ThumbKey.VIDEO && (FilmStore.isHidden(key.path) || FilmFrame.isDeep(key.path))
+                if (key.id > 0 && !own) {
                     val base = if (key.kind == ThumbKey.VIDEO) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     runCatching { cr.loadThumbnail(ContentUris.withAppendedId(base, key.id), Size(side, side), null) }.getOrNull()?.let { return shrink(it, side) }
                 }
                 if (key.kind == ThumbKey.IMAGE) image(ImageDecoder.createSource(File(key.path)), side)
-                else runCatching { ThumbnailUtils.createVideoThumbnail(File(key.path), Size(side, side), null) }.getOrNull()?.let { shrink(it, side) } ?: FilmFrame.of(key.path, side)
+                else film(key, side, own)
             }
 
-            ThumbKey.AUDIO -> cover(key.path)?.let { image(ImageDecoder.createSource(ByteBuffer.wrap(it)), side) } ?: folderCover(File(key.path).parentFile, side)
+            // the sound of a film has the picture of the film
+            ThumbKey.AUDIO -> if (Kinds.of(key.path.substringAfterLast('/')) == Kind.VIDEO) kept(key, side)?.orNull() ?: film(key, side, FilmStore.isHidden(key.path) || FilmFrame.isDeep(key.path)) else cover(key.path)?.let { image(ImageDecoder.createSource(ByteBuffer.wrap(it)), side) } ?: folderCover(File(key.path).parentFile, side)
             ThumbKey.ALBUM -> runCatching {
                 cr.loadThumbnail(ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, key.id), Size(side, side), null)
             }.getOrNull()?.let { shrink(it, side) }
@@ -331,5 +376,5 @@ object Thumbs {
     }
 
     /** Reads the table of the packed store early, off the main thread. */
-    fun warm() = Tiny.open()
+    fun warm() { Tiny.open(); films.open() }
 }

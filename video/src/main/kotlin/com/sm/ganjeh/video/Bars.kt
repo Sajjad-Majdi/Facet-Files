@@ -273,7 +273,7 @@ private fun Step(cin: Cinema, desk: Desk, way: Int) {
 // ---- bottom ----
 
 /**
- * The time line, long and thin, and under it in one row: lock and turn, the play group, picture size and small window. Upright it takes two rows.
+ * The time line, long and thin, and under it in one row: lock and turn, the play group, sound only, picture size and small window. Upright it takes two rows.
  * [tools] = all of it, [line] = the time line alone (a finger seeks on the film). [onTop] = where it begins in the window.
  */
 @Composable
@@ -292,7 +292,8 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
                 Spacer(Modifier.weight(1f))
                 Come(tools, enter = rise, exit = sink) {
                     Row {
-                        Key(Ic.aspect, tr("اندازه تصویر", "Picture size"), desk, on = cin.setup.mode != Frame.FIT) { resize(cin) }
+                        if (cin.audios.isNotEmpty()) Key(Ic.headphones, tr("فقط صدا", "Sound only"), desk) { act.listen() }
+                        Key(Ic.aspect, tr("اندازه تصویر", "Picture size"), desk, on = cin.setup.mode != Frame.FIT) { resize(cin, desk) }
                         Key(Ic.pip, tr("پنجره کوچک", "Small window"), desk) { act.shrink() }
                     }
                 }
@@ -300,7 +301,7 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             // lying but narrow (a split screen, a small phone): two rows as upright, so that the keys do not overlap
-            if (act.landscape && maxWidth >= 600.dp) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
+            if (act.landscape && maxWidth >= 720.dp) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
                 ends()
                 Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 16.dp) }
             } else Column {

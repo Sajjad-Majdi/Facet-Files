@@ -94,6 +94,9 @@ object VideoPrefs {
     /** height above the lower edge of the picture, in parts of it */
     val subAt = Pref("video.sub.at", .05f)
     val autoNext = Pref("video.next", true)
+
+    /** looks by itself for a missing subtitle */
+    val subOffer = Pref("video.sub.offer", true)
 }
 
 /** A sound or text track inside the film. [id] stays the same for the next episode of the same release. */
@@ -244,6 +247,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         private set
     private var insideJob: Job? = null
 
+    /** The subtitle on screen has its times from the sound of the film. */
+    var synced by mutableStateOf(false)
+        private set
+    val hunt = Hunt(this, scope)
+
     var repeat by mutableStateOf(false)
         private set
 
@@ -343,11 +351,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     private fun load(u: String, carry: Setup?, at: Long = -1) {
         opening?.cancel(); reading?.cancel(); reading2?.cancel(); insideJob?.cancel(); insideJob = null; inside = null; frames?.close(); frames = null
         loop?.cancel(); loop = null; offerAt?.cancel(); offerAt = null
+        hunt.reset()
         key = u
         path = if (u.startsWith("/")) u else null
         a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null; begun = null
         audios = emptyList(); texts = emptyList(); files = emptyList(); filesReady = false; badFiles.clear()
-        subNow = ""; sub2Now = ""; cues = null; cues2 = null; live = emptyList()
+        subNow = ""; sub2Now = ""; cues = null; cues2 = null; live = emptyList(); synced = false
         neighbours()
 
         val base = u.substringAfterLast('/').let { if (u.startsWith("http")) Uri.decode(it.substringBefore('?')) else it }
@@ -406,8 +415,28 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             }
             filesReady = true
             subs()
+            hunt.offer()
         }
     }
+
+    /** A new subtitle file: into the list and on the screen. */
+    suspend fun added(f: File) {
+        val real = path ?: return
+        files = withContext(Io.disk) { runCatching { Subtitles.findFor(real) }.getOrDefault(files) }
+        sub("f:" + f.path)
+    }
+
+    /** The subtitle file on screen got other times: it is read again. */
+    fun retimed(delay: Int) {
+        subDelay(delay)
+        if (subNow.startsWith("f:")) { reading?.cancel(); reading = read(subNow) { cues = it } }
+    }
+
+    /** pictures per second, 0 = not known */
+    val fps: Double get() = player.videoFormat?.frameRate?.takeIf { it > 0 }?.toDouble() ?: 0.0
+
+    /** How large the film is when one of its points fills one point of the screen, against the fitted picture. Null = not known yet. */
+    fun real(w: Float, h: Float): Float? = if (size.width <= 0 || w <= 0f || h <= 0f) null else (size.width * size.pixelWidthHeightRatio / Frame.fit(w, h, aspect).first).coerceIn(Frame.MIN, Frame.MAX)
 
     private fun item(title: String) = MediaItem.Builder().setMediaId(key).setUri(if (key.startsWith("/")) Uri.fromFile(File(key)) else Uri.parse(key))
         .setMediaMetadata(MediaMetadata.Builder().setTitle(title).build()).build()
@@ -496,6 +525,18 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         val d = player.duration.let { if (it <= 0 && ended) maxOf(dur, pos, 1) else it }
         if (key.isEmpty() || d <= 0 || tooShort(d, ended, setup, key in Store.watched.value)) return
         Store.setWatch(Watch(key, if (ended) d else pos, d, System.currentTimeMillis(), setup.text()))
+    }
+
+    /** Only the sound plays on, behind a dark screen. */
+    var dark = false
+        private set
+
+    fun dark(on: Boolean) {
+        if (dark == on) return
+        dark = on
+        player.setWakeMode(if (!on) C.WAKE_MODE_NONE else if (key.startsWith("http")) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
+        // no picture is made that nobody sees
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, on).build()
     }
 
     /** The window is not seen: the decoders are given back, the place stays. */
@@ -668,21 +709,24 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     }
 
     private fun read(id: String, set: (SubTrack?) -> Unit): Job? {
-        if (!id.startsWith("f:")) { set(null); return null }
+        if (!id.startsWith("f:")) { set(null); if (id == subNow) synced = false; return null }
         return scope.launch {
             val f = File(id.substring(2))
             // these count in pictures: the film must tell its rate first
             if (f.extension.equals("sub", true)) withTimeoutOrNull(4000) { while (player.videoFormat == null) delay(60) }
-            val fps = player.videoFormat?.frameRate?.takeIf { it > 0 }?.toDouble() ?: 0.0
-            val t = withContext(Io.disk) {
-                runCatching { if (f.length() > 12 shl 20) null else Subtitles.parse(f.name, f.readBytes(), fps) }.onFailure { warn("subtitle ${f.path}", it) }.getOrNull()
+            val fps = fps
+            val film = path
+            val (t, own) = withContext(Io.disk) {
+                val t = runCatching { if (f.length() > 12 shl 20) null else Subtitles.parse(f.name, f.readBytes(), fps) }.onFailure { warn("subtitle ${f.path}", it) }.getOrNull()
+                t to if (t == null || film == null) null else Synced.load(File(film), f, t)
             }
+            if (id == subNow) synced = own != null
             if (t == null || t.isEmpty) {
                 set(null)
                 badFiles.add(f.path)
                 Toaster.show(tr("این زیرنویس خوانده نشد", "This subtitle could not be read"), danger = true)
                 subs()
-            } else set(t)
+            } else set(own ?: t)
         }
     }
 

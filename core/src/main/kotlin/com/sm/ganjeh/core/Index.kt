@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.ContentValues
 import android.database.ContentObserver
 import android.database.Cursor
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -34,17 +35,21 @@ class Pic(
     /** video length in ms, -1 = photo */
     @JvmField val dur: Int,
     @JvmField val fav: Boolean,
+    /** a video in a folder that says "no media here": only the plain file list of the phone knows it */
+    @JvmField val hidden: Boolean = false,
 ) {
     val isVideo get() = dur >= 0
     val path get() = "$dir/$name"
     val uri: Uri
         get() = ContentUris.withAppendedId(
-            if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id,
+            if (hidden) MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL) else if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id,
         )
     val aspect get() = if (w > 0 && h > 0) w.toFloat() / h else 1f
 
     override fun equals(other: Any?) =
-        other is Pic && other.id == id && other.modified == modified && other.fav == fav && other.time == time && other.name == name && other.dir == dir
+        other is Pic && other.id == id && other.modified == modified && other.fav == fav && other.time == time && other.name == name && other.dir == dir &&
+            // the length of a hidden video comes later than the video
+            other.dur == dur && other.hidden == hidden
 
     override fun hashCode() = id.hashCode()
 }
@@ -113,7 +118,10 @@ object Index {
      */
     private val tagged = HashSet<Long>()
 
-    private const val FORMAT = 5
+    /** Hidden videos whose length was read from the file itself, or could not be: id -> when they had changed last. */
+    private val measured = HashMap<Long, Long>()
+
+    private const val FORMAT = 6
     private var version = ""
     private var gen = 0L
     private var started = false
@@ -167,7 +175,7 @@ object Index {
                 _songs.value = querySongs(null).sortedSongs()
             } else {
                 val since = "${FileColumns.GENERATION_MODIFIED} > $gen"
-                val p = ids(PIC_SEL)
+                val p = picIds()
                 merge(_pics.value!!, queryPics(since), p, { it.id })?.let { _pics.value = it.sortedPics() }
                 val s = ids(SONG_SEL)
                 merge(_songs.value!!, querySongs(since), s, { it.id })?.let { _songs.value = it.sortedSongs() }
@@ -180,7 +188,9 @@ object Index {
             version = v
             gen = g
             readTags()
+            readLengths()
             write()
+            Thumbs.tidy(_pics.value.orEmpty())
         } catch (e: Exception) {
             warn("index refresh", e)
             if (_pics.value == null) _pics.value = emptyList()
@@ -206,6 +216,29 @@ object Index {
         if (new.isNotEmpty()) _songs.value = l.map { new[it.id] ?: it }
     }
 
+    /** The phone tells no length and no shape of a video in a hidden folder: they are read from the file, once. No decoder is needed for it. */
+    private fun readLengths() {
+        val l = _pics.value ?: return
+        val todo = l.filter { it.hidden && measured[it.id] != it.modified }
+        if (todo.isEmpty()) return
+        val new = HashMap<Long, Pic>()
+        for (p in todo) {
+            var dur = 0; var w = 0; var h = 0
+            runCatching {
+                MediaMetadataRetriever().use { r ->
+                    r.setDataSource(p.path)
+                    fun n(k: Int) = r.extractMetadata(k)?.toIntOrNull() ?: 0
+                    dur = n(MediaMetadataRetriever.METADATA_KEY_DURATION); w = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH); h = n(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                    if (n(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 != 0) { val x = w; w = h; h = x }
+                }
+            }.onFailure { warn("length of a hidden video", it) }
+            measured[p.id] = p.modified
+            if (dur != p.dur || w != p.w || h != p.h) new[p.id] = Pic(p.id, p.dir, p.name, p.time, p.modified, p.size, w, h, dur, p.fav, true)
+        }
+        if (new.isNotEmpty()) _pics.value = l.map { new[it.id] ?: it }
+        measured.keys.retainAll(l.mapTo(HashSet()) { it.id })
+    }
+
     /** SD cards keep their own generation counters: read everything when one is in. */
     private fun removable() = MediaStore.getExternalVolumeNames(Core.app).size > 1
 
@@ -229,7 +262,11 @@ object Index {
     private fun List<Pic>.sortedPics() = sortedWith { a, b -> val t = b.time.compareTo(a.time); if (t != 0) t else b.id.compareTo(a.id) }
     private fun List<Song>.sortedSongs() = sortedByDescending { it.added }
 
-    private const val PIC_SEL = "media_type IN (1,3)"
+    private const val SEEN = "media_type IN (1,3)"
+
+    /** videos in hidden folders; [Listed] decides about each */
+    private const val HIDDEN = "media_type = 0 AND mime_type LIKE 'video/%'"
+    private const val PIC_SEL = "($SEEN OR $HIDDEN)"
     // songs have their own table: album ids are not in the files table
     private const val SONG_SEL = "_id > 0"
     private val sounds: Uri = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
@@ -241,14 +278,28 @@ object Index {
         LongArray(c.count) { c.moveToNext(); c.getLong(0) }.also { it.sort() }
     } ?: LongArray(0)
 
+    private fun picIds(): LongArray {
+        val a = ids(SEEN)
+        val b = query(arrayOf("_id", "_data", "mime_type"), HIDDEN)?.use { c ->
+            val o = ArrayList<Long>(0)
+            while (c.moveToNext()) if (Listed.shows(0, c.getString(2), c.getString(1) ?: continue)) o.add(c.getLong(0))
+            o
+        } ?: emptyList()
+        return if (b.isEmpty()) a else (a + b).also { it.sort() }
+    }
+
     private fun queryPics(more: String?): List<Pic> {
-        val cols = arrayOf("_id", "_data", "datetaken", "date_modified", "_size", "width", "height", "orientation", "duration", "is_favorite", "media_type")
+        // what was read from the files themselves stays
+        val known = _pics.value.orEmpty().filter { it.isVideo && (it.hidden || it.dur > 0) }.associateBy { it.id }
+        val cols = arrayOf("_id", "_data", "datetaken", "date_modified", "_size", "width", "height", "orientation", "duration", "is_favorite", "media_type", "mime_type")
         val sel = if (more == null) PIC_SEL else "$PIC_SEL AND $more"
         val dirs = HashMap<String, String>()
         return query(cols, sel)?.use { c ->
             val out = ArrayList<Pic>(c.count)
             while (c.moveToNext()) {
                 val p = c.getString(1) ?: continue
+                val type = c.getInt(10)
+                if (!Listed.shows(type, c.getString(11), p)) continue
                 val s = p.lastIndexOf('/')
                 val mod = c.getLong(3) * 1000
                 val taken = c.getLong(2)
@@ -256,10 +307,18 @@ object Index {
                 val w = c.getInt(5)
                 val h = c.getInt(6)
                 val d = p.substring(0, s)
+                if (type == 0) {
+                    val id = c.getLong(0)
+                    val k = known[id]?.takeIf { it.modified == mod && it.size == c.getLong(4) }
+                    // it was a plain video until its folder was hidden: its length is known
+                    if (k != null && k.dur > 0) measured[id] = mod
+                    out.add(Pic(id, dirs.getOrPut(d) { d }, p.substring(s + 1), if (taken > 0) taken else k?.time ?: mod, mod, c.getLong(4), k?.w ?: 0, k?.h ?: 0, k?.dur ?: 0, c.getInt(9) == 1, true))
+                    continue
+                }
                 out.add(
                     Pic(
                         c.getLong(0), dirs.getOrPut(d) { d }, p.substring(s + 1), if (taken > 0) taken else mod, mod, c.getLong(4),
-                        if (turned) h else w, if (turned) w else h, if (c.getInt(10) == 3) c.getInt(8).coerceAtLeast(0) else -1, c.getInt(9) == 1,
+                        if (turned) h else w, if (turned) w else h, if (type == 3) c.getInt(8).coerceAtLeast(0) else -1, c.getInt(9) == 1,
                     ),
                 )
             }
@@ -320,7 +379,7 @@ object Index {
         val set = items.mapTo(HashSet()) { it.id }
         // seen at once; the database follows
         _pics.value = _pics.value?.map {
-            if (it.id in set && it.fav != on) Pic(it.id, it.dir, it.name, it.time, it.modified, it.size, it.w, it.h, it.dur, on) else it
+            if (it.id in set && it.fav != on) Pic(it.id, it.dir, it.name, it.time, it.modified, it.size, it.w, it.h, it.dur, on, it.hidden) else it
         }
         val c = Core.app.contentResolver
         // many in one step; one by one only where that did not reach all of them
@@ -352,7 +411,7 @@ object Index {
             val p = ArrayList<Pic>(n)
             repeat(n) {
                 p.add(
-                    Pic(i.readLong(), dirs[i.readInt()], i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readInt(), i.readInt(), i.readInt(), i.readBoolean()),
+                    Pic(i.readLong(), dirs[i.readInt()], i.readUTF(), i.readLong(), i.readLong(), i.readLong(), i.readInt(), i.readInt(), i.readInt(), i.readBoolean(), i.readBoolean()),
                 )
             }
             _pics.value = p
@@ -369,6 +428,7 @@ object Index {
             }
             _songs.value = s
             repeat(i.readInt()) { tagged.add(i.readLong()) }
+            repeat(i.readInt()) { measured[i.readLong()] = i.readLong() }
             version = v
             gen = g
         }
@@ -391,7 +451,7 @@ object Index {
             o.writeInt(p.size)
             for (x in p) {
                 o.writeLong(x.id); o.writeInt(d(x.dir)); o.writeUTF(x.name); o.writeLong(x.time); o.writeLong(x.modified); o.writeLong(x.size)
-                o.writeInt(x.w); o.writeInt(x.h); o.writeInt(x.dur); o.writeBoolean(x.fav)
+                o.writeInt(x.w); o.writeInt(x.h); o.writeInt(x.dur); o.writeBoolean(x.fav); o.writeBoolean(x.hidden)
             }
             o.writeInt(words.size); words.keys.forEach { o.writeUTF(it.take(8000)) }
             o.writeInt(s.size)
@@ -403,6 +463,8 @@ object Index {
             val t = s.filter { it.id in tagged }
             o.writeInt(t.size)
             for (x in t) o.writeLong(x.id)
+            o.writeInt(measured.size)
+            for ((id, at) in measured) { o.writeLong(id); o.writeLong(at) }
         }
         if (!tmp.renameTo(file)) warn("index cache not saved")
     }

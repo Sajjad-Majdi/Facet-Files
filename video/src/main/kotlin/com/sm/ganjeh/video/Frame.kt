@@ -1,6 +1,7 @@
 package com.sm.ganjeh.video
 
 import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -14,7 +15,11 @@ object Frame {
 
     /** pinched by hand */
     const val FREE = 3
+    const val MIN = .25f
     const val MAX = 6f
+
+    /** one point of the film on one point of the screen */
+    const val REAL = 4
 
     /** Size of a picture with [aspect] (width / height) that fits a window. A film that did not tell its shape yet counts as a wide one. */
     fun fit(w: Float, h: Float, aspect: Float): Pair<Float, Float> {
@@ -26,7 +31,8 @@ object Frame {
     fun fill(w: Float, h: Float, aspect: Float): Float { val (a, b) = fit(w, h, aspect); return if (a <= 0f || b <= 0f) 1f else max(w / a, h / b) }
 
     /** Scale of the fitted picture in both directions for a mode. */
-    fun scale(mode: Int, zoom: Float, w: Float, h: Float, aspect: Float): Pair<Float, Float> = when (mode) {
+    fun scale(mode: Int, zoom: Float, w: Float, h: Float, aspect: Float, real: Float = 1f): Pair<Float, Float> = when (mode) {
+        REAL -> real to real
         FILL -> fill(w, h, aspect).let { it to it }
         STRETCH -> { val (a, b) = fit(w, h, aspect); if (a <= 0f || b <= 0f) 1f to 1f else w / a to h / b }
         FREE -> zoom to zoom
@@ -39,8 +45,46 @@ object Frame {
     /** A moved picture in px: [part] of the window as it was kept, held where no edge opens in the window of now. */
     fun held(part: Float, picture: Float, scale: Float, window: Float): Float = room(picture, scale, window).let { part.coerceIn(-it, it) * window }
 
-    /** Where a pinch comes to rest: the whole picture and the full window catch it lightly. */
-    fun rest(zoom: Float, fill: Float): Int = if (zoom < 1.05f) FIT else if (abs(zoom / fill - 1f) < .06f) FILL else FREE
+    /** What a zoom is called: the picture stays where the fingers left it. */
+    fun rest(zoom: Float, fill: Float): Int = if (abs(zoom - 1f) < .004f) FIT else if (abs(zoom / fill - 1f) < .004f) FILL else FREE
+
+    /** The way of the button: whole, filling, stretched, real size, and whole again. What would look like now is passed over. */
+    fun nextSize(mode: Int, looks: (Int) -> Pair<Float, Float>?): Int {
+        val at = ROUND.indexOf(mode)
+        if (at < 0) return FIT
+        val now = looks(mode) ?: (1f to 1f)
+        for (i in 1..ROUND.size) { val m = ROUND[(at + i) % ROUND.size]; val l = looks(m) ?: continue; if (abs(l.first / now.first - 1f) > .01f || abs(l.second / now.second - 1f) > .01f) return m }
+        return FIT
+    }
+
+    private val ROUND = listOf(FIT, FILL, STRETCH, REAL)
+
+    // ---- a dark screen ----
+
+    /** A clip or a music video goes on with its sound when the screen is turned off; a film waits. Twenty minutes (Sajjad, 2026-12-22). */
+    fun soundGoesOn(dur: Long, wanted: Boolean, over: Boolean): Boolean = wanted && !over && dur in 1 until 20 * 60_000L
+
+    // ---- a pinch ----
+
+    /** how long the fingers go on while the picture rests at a stop (in ln of the zoom) */
+    private const val REST = .06f
+
+    /** The places where a pinch rests for a moment: the whole picture and the full window. In ln of the zoom, in order. */
+    fun stops(fill: Float): List<Float> = ln(fill).let { if (it > .01f) listOf(0f, it) else listOf(0f) }
+
+    /** The way of the fingers that belongs to a zoom [v] (ln); the way is longer than the zoom by a rest at every stop. */
+    fun way(v: Float, stops: List<Float>): Float {
+        var more = 0f
+        for (s in stops) { if (v < s - 1e-3f) break; if (v <= s + 1e-3f) return s + more + REST / 2; more += REST }
+        return v + more
+    }
+
+    /** The zoom (ln) for a way of the fingers. No jumps: it moves on from a stop where it came in. */
+    fun zoomAt(way: Float, stops: List<Float>): Float {
+        var more = 0f
+        for (s in stops) { if (way - more < s) break; if (way - more <= s + REST) return s; more += REST }
+        return way - more
+    }
 
     // ---- fingers ----
 

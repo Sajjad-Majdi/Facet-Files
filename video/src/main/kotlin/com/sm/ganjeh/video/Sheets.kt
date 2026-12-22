@@ -64,6 +64,7 @@ import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.Sieve
 import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.core.text.Release
 import com.sm.ganjeh.core.text.SearchText
 import com.sm.ganjeh.core.text.SubTrack
 import com.sm.ganjeh.design.Btn
@@ -114,6 +115,7 @@ fun Leaves(act: PlayerActivity, cin: Cinema, desk: Desk) {
             Leaf.SLEEP -> Page(side, close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
             Leaf.LINES -> Page(side, close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
             Leaf.FILES -> Page(side, close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
+            Leaf.ONLINE -> Page(side, close, tr("زیرنویس از اینترنت", "Subtitles online"), scroll = false) { OnlinePage(cin) }
             Leaf.ABOUT -> Page(side, close, tr("جزئیات", "Details")) { AboutPage(cin) }
         }
     }
@@ -155,6 +157,7 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
         val able = !one && cin.subNow.isNotEmpty() && !(c.id.startsWith("t:") && cin.subNow.startsWith("t:"))
         Line(c.name, icon = Ic.captions, sub = c.sub, tail = { Tick(one) }, end = if (!able && !two) null else ({ Chip(tr("دوم", "Second"), on = two) { cin.sub2(if (two) "" else c.id) } })) { cin.sub(c.id) }
     }
+    if (cin.path != null) Line(tr("جستجو در اینترنت", "Search online"), icon = Ic.globe) { desk.leaf = Leaf.ONLINE }
     Line(tr("فایل دیگر", "Another file"), icon = Ic.folder) { desk.leaf = Leaf.FILES }
 }
 
@@ -218,6 +221,13 @@ private fun Delay(ms: Int, onChange: (Int) -> Unit) = Column(Modifier.fillMaxWid
 
 @Composable
 private fun SubTime(cin: Cinema, desk: Desk) {
+    val close = LocalClose.current
+    AnimatedVisibility(cin.path != null && cin.cues != null && cin.audios.isNotEmpty(), enter = M.growIn, exit = M.growOut) {
+        Column {
+            Line(tr("هم‌زمانی خودکار با صدا", "Sync to the sound by itself"), icon = Ic.sparkles, tail = { Tick(cin.synced) }) { cin.hunt.sync(); close() }
+            AnimatedVisibility(cin.synced, enter = M.growIn, exit = M.growOut) { Line(tr("زمان‌بندی خود فایل", "The times of the file"), icon = Ic.undo) { cin.hunt.unsync() } }
+        }
+    }
     Delay(cin.setup.subDelay, cin::subDelay)
     AnimatedVisibility(cin.cues != null || cin.path != null && cin.subNow.startsWith("t:"), enter = M.growIn, exit = M.growOut) {
         Line(tr("جستجو و هم‌زمانی با متن", "Search and sync by text"), icon = Ic.search) { desk.leaf = Leaf.LINES }
@@ -330,6 +340,46 @@ private fun ColumnScope.FilesPage(cin: Cinema) {
     }
 }
 
+/** Subtitles from the internet: the search begins by itself with the name of the film, the words can be changed. */
+@Composable
+private fun ColumnScope.OnlinePage(cin: Cinema) {
+    val hunt = cin.hunt
+    val query = rememberTextFieldState(hunt.asked ?: hunt.words())
+    LaunchedEffect(Unit) { if (hunt.asked == null) hunt.search(query.text.toString()) }
+    val go = { hunt.search(query.text.toString()) }
+    val list = rememberLazyListState()
+    // better ones that come later stand above: who has not scrolled yet sees them
+    remember(hunt.hits) { if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0) list.requestScrollToItem(0) }
+    val what = if (hunt.hits.isNotEmpty()) 0 else if (hunt.busy) 1 else if (hunt.failed) 2 else 3
+    Turning(what) { w ->
+        when (w) {
+            0 -> LazyColumn(Modifier.weight(1f, false), list) {
+                for ((lang, part) in hunt.hits.groupBy { it.lang }.toList().sortedBy { (l, _) -> if (l == if (Fmt.fa) "fa" else "en") 0 else 1 }) {
+                    item(lang) { Head(langName(lang), Modifier.animateItem()) }
+                    items(part, { it.key }) { h ->
+                        Line(
+                            fileText(h.name), Modifier.animateItem(), Ic.captions, lines = 2,
+                            sub = parts(
+                                when (h.kind) { Release.EXACT -> tr("برای همین نسخه", "For this version"); Release.NEAR -> tr("برای نسخه‌ای نزدیک", "For a close version"); else -> tr("برای نسخه‌ای دیگر", "For another version") },
+                                if (h.auto) tr("ترجمه ماشینی", "Machine translation") else null, if (h.hi) tr("برای ناشنوایان", "For the deaf") else null,
+                            ),
+                            tail = {
+                                Tick(h.key in hunt.got)
+                                AnimatedVisibility(hunt.getting == h.key, enter = M.popIn, exit = M.popOut) { com.sm.ganjeh.design.Ring(size = 20.dp) }
+                            },
+                        ) { hunt.get(h) }
+                    }
+                }
+                if (hunt.busy) item("more") { Box(Modifier.animateItem().fillMaxWidth().padding(12.dp), Alignment.Center) { com.sm.ganjeh.design.Ring(size = 22.dp) } }
+            }
+            1 -> Loading()
+            2 -> Empty(Ic.globe, tr("به سرویس زیرنویس وصل نشد", "The subtitle service did not answer"), action = tr("دوباره", "Try again"), onAction = go)
+            else -> if (hunt.asked.isNullOrBlank()) Empty(Ic.search, tr("نام فیلم را بنویس", "Type the name of the film")) else Empty(Ic.captions, tr("زیرنویسی با این نام پیدا نشد", "No subtitle was found for this name"))
+        }
+    }
+    Field(query, tr("نام فیلم یا سریال", "Name of the film or show"), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), Ic.search, imeAction = ImeAction.Search, action = go)
+}
+
 // ---- sound, speed, sleep ----
 
 @Composable
@@ -390,6 +440,7 @@ private class Tile(val icon: Icon, val text: String, val on: Boolean = false, va
 private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val close = LocalClose.current
     val auto by VideoPrefs.autoNext.flow.collectAsStateWithLifecycle()
+    val offer by VideoPrefs.subOffer.flow.collectAsStateWithLifecycle()
     val loop = when { cin.a < 0 -> tr("تکرار یک بخش", "Loop a part"); cin.b < 0 -> tr("پایان بخش", "End of the part"); else -> tr("پایان تکرار", "Stop the loop") }
     val rows = listOf(
         listOf(
@@ -400,7 +451,6 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
         ),
         listOf(
             Tile(Ic.camera, tr("ذخیره قاب", "Save frame")) { close(); act.shot() },
-            Tile(Ic.headphones, tr("فقط صدا", "Sound only")) { act.listen() },
             Tile(Ic.openWith, tr("برنامه دیگر", "Other app")) { close(); act.elsewhere() },
         ) + if (cin.path != null) listOf(Tile(Ic.share, tr("فرستادن", "Share")) { close(); act.share() }) else emptyList(),
     )
@@ -411,10 +461,25 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     } }
     Line(tr("جزئیات", "Details"), icon = Ic.info, onward = true) { desk.leaf = Leaf.ABOUT }
     Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
+    Line(tr("پیشنهاد زیرنویس از اینترنت", "Offer subtitles from the internet"), icon = Ic.globe, end = { Switch(offer, onChange = null) }) { VideoPrefs.subOffer.value = !offer }
 }
 
-/** Whole, filling, stretched, and again. */
-internal fun resize(cin: Cinema) = cin.picture(when (cin.setup.mode) { Frame.FIT -> Frame.FILL; Frame.FILL -> Frame.STRETCH; else -> Frame.FIT }, 1f, 0f, 0f)
+/** Whole, filling, stretched, real size, and again; the window says which one it is now. */
+internal fun resize(cin: Cinema, desk: Desk) {
+    val w = desk.win
+    val real = cin.real(w.width, w.height)
+    val m = Frame.nextSize(cin.setup.mode) { if (it == Frame.REAL && real == null) null else Frame.scale(it, 1f, w.width, w.height, cin.aspect, real ?: 1f) }
+    cin.picture(m, 1f, 0f, 0f)
+    desk.sized++
+}
+
+/** The name of a picture size. */
+internal fun sizeName(mode: Int) = when (mode) {
+    Frame.FILL -> tr("پر کردن صفحه", "Fill the screen")
+    Frame.STRETCH -> tr("کشیده تا لبه‌ها", "Stretched")
+    Frame.REAL -> tr("اندازه واقعی", "Real size")
+    else -> tr("کل تصویر", "Whole picture")
+}
 
 /** What this film is: its file, place, size, length and picture. */
 @Composable

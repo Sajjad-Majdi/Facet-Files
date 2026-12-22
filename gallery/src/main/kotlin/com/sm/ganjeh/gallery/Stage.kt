@@ -78,10 +78,11 @@ internal class Leaf(val pic: Pic, private val stage: Stage) {
 
     fun load() {
         if (job != null || big != null || broken || stage.w == 0) return
+        val mine = ++round
         job = stage.scope.launch(Lanes.whole) {
             val b = Big.load(pic, stage.w, stage.h)
             Core.main.post {
-                if (closed) return@post
+                if (closed || mine != round) return@post
                 if (b == null) broken = true else {
                     big = b
                     bigAt = AnimationUtils.currentAnimationTimeMillis()
@@ -90,6 +91,20 @@ internal class Leaf(val pic: Pic, private val stage: Stage) {
                 stage.tick++
             }
         }
+    }
+
+    /** which reading of the file counts */
+    private var round = 0
+
+    /** The screen has another shape: the picture stays as it is and is read once more in the size it needs now. */
+    fun resized() {
+        tiles?.close(); tiles = null
+        larger = false
+        if (broken || big?.moving != null) return
+        big?.still?.let { early = it }
+        big = null
+        job?.cancel(); job = null
+        load()
     }
 
     fun front(on: Boolean) {
@@ -295,10 +310,13 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
 
     fun size(sw: Int, sh: Int) {
         if (sw == w && sh == h) return
+        // the turned screen shows the same part of the picture, as large against the whole as before
+        val l = cur
+        val fx = if (l == null || w == 0) 0f else ox / (l.w * l.fit)
+        val fy = if (l == null || w == 0) 0f else oy / (l.h * l.fit)
         w = sw; h = sh
-        zoom = 1f; ox = 0f; oy = 0f
-        for (l in leaves.values) l.close()
-        leaves.clear()
+        if (l != null) { ox = (fx * l.w * l.fit).coerceIn(-limitX(), limitX()); oy = (fy * l.h * l.fit).coerceIn(-limitY(), limitY()) }
+        for (x in leaves.values) x.resized()
         gather()
         tick++
     }

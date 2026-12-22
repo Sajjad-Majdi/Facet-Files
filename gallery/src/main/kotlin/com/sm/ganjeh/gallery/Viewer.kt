@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.WallpaperManager
 import android.content.ClipData
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Paint
 import android.view.animation.AnimationUtils
@@ -109,6 +111,7 @@ import com.sm.ganjeh.design.rememberBackdrop
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -120,7 +123,7 @@ import kotlin.math.sign
 internal val Pic.isBinned get() = "/.ganjeh-trash/" in dir
 
 internal fun Pic.with(name: String = this.name, fav: Boolean = this.fav, time: Long = this.time, modified: Long = this.modified, size: Long = this.size, w: Int = this.w, h: Int = this.h) =
-    Pic(id, dir, name, time, modified, size, w, h, dur, fav)
+    Pic(id, dir, name, time, modified, size, w, h, dur, fav, hidden)
 
 /** The photo viewer over everything of the window. Grows from [from] (root bounds) and calls [onClose] when it has left. */
 @Composable
@@ -157,6 +160,9 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     // the next picture waits on the side where the reading goes to, as in the wall
     stage.way = if (fromRight) -1 else 1
     DisposableEffect(stage) { onDispose { stage.dispose() } }
+    val act = LocalContext.current as? Activity
+    val upright = remember { act?.requestedOrientation }
+    DisposableEffect(act) { onDispose { if (act != null && upright != null && act.requestedOrientation != upright) act.requestedOrientation = upright } }
     LaunchedEffect(stage) { snapshotFlow { stage.due() to stage.fate() }.collect { (p, fate) -> stage.direct(p, fate) } }
     SystemBars(stage)
     com.sm.ganjeh.design.Sides(p.bg)
@@ -224,9 +230,27 @@ private fun SystemBars(stage: Stage) {
         if (stage.bars) ctl.show(WindowInsetsCompat.Type.systemBars()) else ctl.hide(WindowInsetsCompat.Type.systemBars())
     }
     val open by remember { derivedStateOf { stage.grow > .5f } }
-    LaunchedEffect(open, dark) { ctl.isAppearanceLightStatusBars = !open && !dark; ctl.isAppearanceLightNavigationBars = !open && !dark }
+    val lying = LocalConfiguration.current.orientation
+    LaunchedEffect(open, dark, lying, stage.bars) {
+        // a turned window gets the colours of its theme back a moment later
+        repeat(2) { ctl.isAppearanceLightStatusBars = !open && !dark; ctl.isAppearanceLightNavigationBars = !open && !dark; delay(400) }
+    }
     DisposableEffect(ctl) {
         onDispose { ctl.show(WindowInsetsCompat.Type.systemBars()); ctl.isAppearanceLightStatusBars = !dark; ctl.isAppearanceLightNavigationBars = !dark }
+    }
+}
+
+/**
+ * Turns the screen by hand, as in the film player: a wide picture fills it although the phone does not turn by itself. It holds for the
+ * pictures that follow; the wall gets the screen back as it was.
+ */
+@Composable
+private fun Turn(stage: Stage) {
+    val act = LocalContext.current as? Activity ?: return
+    val lying = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    IconBtn(Ic.turn, if (lying) tr("صفحه ایستاده", "Upright screen") else tr("چرخاندن صفحه", "Turn the screen")) {
+        act.requestedOrientation = if (lying) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        stage.bars = lying
     }
 }
 
@@ -238,7 +262,7 @@ private fun TopBar(pic: Pic?, stage: Stage, onInfo: () -> Unit) {
         Modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = .88f), .6f to p.bg.copy(alpha = .5f), 1f to p.bg.copy(alpha = 0f))) }
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 4.dp, end = 4.dp, bottom = 22.dp),
         left = { BackBtn { stage.close() } },
-        hand = { IconBtn(Ic.info, tr("جزئیات", "Details"), onClick = onInfo) },
+        hand = { Turn(stage); IconBtn(Ic.info, tr("جزئیات", "Details"), onClick = onInfo) },
     ) {
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
             if (pic != null) {

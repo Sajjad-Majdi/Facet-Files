@@ -63,6 +63,12 @@ class SubTrack internal constructor(
     /** Shifted so that cue [cueIndex] starts at [ms]. */
     fun syncTo(cueIndex: Int, ms: Long) = shift(ms - start[cueIndex])
 
+    /** The same lines at other times (ms); those without a length are left out. */
+    fun retimed(from: IntArray, to: IntArray): SubTrack {
+        val o = text.indices.filter { to[it] > from[it] }.sortedBy { from[it] }
+        return SubTrack(IntArray(o.size) { from[o[it]] }, IntArray(o.size) { to[o[it]] }, Array(o.size) { text[o[it]] }, Array(o.size) { styles[o[it]] }, BooleanArray(o.size) { tops[o[it]] })
+    }
+
     private inline fun moved(f: (Long) -> Long): SubTrack {
         val s = IntArray(size) { f(start[it].toLong()).coerceIn(MIN, MAX).toInt() }
         val e = IntArray(size) { f(end[it].toLong()).coerceIn(MIN, MAX).toInt() }

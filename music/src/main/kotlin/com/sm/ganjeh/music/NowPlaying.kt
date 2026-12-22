@@ -68,6 +68,10 @@ import androidx.compose.ui.util.lerp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Eq
 import com.sm.ganjeh.core.Io
+import androidx.compose.animation.AnimatedVisibility
+import com.sm.ganjeh.core.Kind
+import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Now
 import com.sm.ganjeh.core.Song
@@ -254,6 +258,11 @@ private fun Stage(
             Reads { Row(fade.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Ic.chevronDown, tr("بستن", "Close"), size = 26.dp, onClick = onLeave)
                 Spacer(Modifier.weight(1f))
+                val go = LocalGo.current
+                // the sound of a film: back to its picture, from where it is now
+                AnimatedVisibility(Kinds.of(now.song.name) == Kind.VIDEO, enter = M.popIn, exit = M.popOut) {
+                    IconBtn(Ic.video, tr("دیدن ویدیو", "Watch the video")) { go.film(now.song.path); onLeave() }
+                }
                 val spot = remember { Spot() }
                 IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot)) { acts.menu(spot.rect) { acts.song(now.song, player = true) } }
             } }

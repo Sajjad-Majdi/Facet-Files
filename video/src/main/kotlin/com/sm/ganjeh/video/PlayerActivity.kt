@@ -1,6 +1,9 @@
 package com.sm.ganjeh.video
 
 import com.sm.ganjeh.design.FILM_AT
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -21,6 +24,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Rational
@@ -61,6 +65,8 @@ import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
@@ -211,17 +217,19 @@ class PlayerActivity : ComponentActivity() {
         out.putStringArrayList(NEXT, ArrayList(cinema.after.take(200)))
     }
 
-    override fun onStart() { super.onStart(); cinema.hearVolume(); cinema.wake() }
+    override fun onStart() { super.onStart(); cinema.hearVolume(); bright(); cinema.wake() }
 
     override fun onPause() {
         super.onPause()
+        // now, not in onStop: the system starts nothing for an app that is no longer seen
+        if (!isFinishing && !getSystemService(PowerManager::class.java).isInteractive) dark()
         // "resumed at … / start over" means nothing any more in the window behind
         if (isFinishing) Toaster.clear(Toaster.now)
     }
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) cinema.rest()
+        if (!isChangingConfigurations && !cinema.dark) cinema.rest()
     }
 
     override fun onDestroy() {
@@ -229,9 +237,51 @@ class PlayerActivity : ComponentActivity() {
         if (live?.get() === this) live = null
         // not registered when there was no film to open
         runCatching { unregisterReceiver(commands) }
+        lone?.cancel()
+        FilmSound.stop(this)
         session?.release()
         cinema.close()
     }
+
+    // ---- a dark screen ----
+
+    private var lone: Job? = null
+
+    /** The screen was turned off: a short video that plays goes on with its sound. */
+    private fun dark() {
+        if (cinema.fault != null || !Frame.soundGoesOn(cinema.dur, cinema.wanted, cinema.ended)) return
+        val s = session ?: return
+        getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(FilmSound.CHANNEL, tr("صدای ویدیو", "Sound of a video"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
+        if (FilmSound.start(this, card(s))) cinema.dark(true)
+    }
+
+    private fun bright() {
+        lone?.cancel()
+        if (!cinema.dark) return
+        cinema.dark(false)
+        FilmSound.stop(this)
+    }
+
+    private fun card(s: MediaSession): Notification = Notification.Builder(this, FilmSound.CHANNEL)
+        .setSmallIcon(Icon.createWithBitmap(bitmap(Ic.play, true))).setContentTitle(title())
+        .setContentIntent(PendingIntent.getActivity(this, 90, Intent(this, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE))
+        .addAction(button(Ic.rewind, tr("۱۰ ثانیه عقب", "Back 10 seconds"), -10, false))
+        .addAction(if (cinema.wanted) button(Ic.pause, tr("مکث", "Pause"), 0, true) else button(Ic.play, tr("پخش", "Play"), 0, true))
+        .addAction(button(Ic.forward, tr("۱۰ ثانیه جلو", "Forward 10 seconds"), 10, false))
+        .setStyle(Notification.MediaStyle().setMediaSession(s.platformToken).setShowActionsInCompactView(0, 1, 2))
+        .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(true).build()
+
+    /** What plays behind the dark screen has changed: the end, a pause, the next video. */
+    private fun inDark() {
+        lone?.cancel()
+        if (cinema.ended || cinema.fault != null) { rest(); return }
+        // the next video of the row may be a whole film: that one waits for its viewer
+        if (cinema.wanted && cinema.dur > 0 && !Frame.soundGoesOn(cinema.dur, true, false)) { rest(); return }
+        session?.let { getSystemService(NotificationManager::class.java).notify(FilmSound.ID, card(it)) }
+        if (!cinema.wanted) lone = lifecycleScope.launch { delay(10 * 60_000L); rest() }
+    }
+
+    private fun rest() { bright(); cinema.rest() }
 
     override fun onConfigurationChanged(c: Configuration) {
         super.onConfigurationChanged(c)
@@ -252,6 +302,7 @@ class PlayerActivity : ComponentActivity() {
     // ---- the window ----
 
     private fun state() {
+        if (cinema.dark) { inDark(); return }
         stage.keepScreenOn = cinema.playing || cinema.waiting && cinema.wanted
         pictureInPicture()
     }
@@ -290,14 +341,19 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun action(icon: LineIcon, title: String, what: Int, filled: Boolean): RemoteAction {
-        val i = PendingIntent.getBroadcast(this, 100 + what, Intent(COMMAND).setPackage(packageName).putExtra("do", what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    private fun order(what: Int) = PendingIntent.getBroadcast(this, 100 + what, Intent(COMMAND).setPackage(packageName).putExtra("do", what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    private fun action(icon: LineIcon, title: String, what: Int, filled: Boolean) = RemoteAction(Icon.createWithBitmap(bitmap(icon, filled)), title, title, order(what))
+
+    private fun button(icon: LineIcon, title: String, what: Int, filled: Boolean) = Notification.Action.Builder(Icon.createWithBitmap(bitmap(icon, filled)), title, order(what)).build()
+
+    private fun bitmap(icon: LineIcon, filled: Boolean): Bitmap {
         val b = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = -1; style = if (filled) Paint.Style.FILL_AND_STROKE else Paint.Style.STROKE; strokeWidth = 1.8f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
         }
         Canvas(b).run { scale(4f, 4f); drawPath(icon.path.asAndroidPath(), paint) }
-        return RemoteAction(Icon.createWithBitmap(b), title, title, i)
+        return b
     }
 
     private fun smallWindow(): PictureInPictureParams {
@@ -341,17 +397,28 @@ class PlayerActivity : ComponentActivity() {
 
     // ---- actions ----
 
-    /** The sound goes on in the music disc, the window closes. */
-    fun listen() {
+    /** The film follows the finger down; null = back to its place. */
+    fun sink(y: Float?) {
+        val k = 1f - .22f * ((y ?: 0f) / stage.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (y != null) { stage.animate().cancel(); stage.translationY = y; stage.scaleX = k; stage.scaleY = k }
+        else stage.animate().translationY(0f).scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator(1.6f)).start()
+    }
+
+    /** The sound goes on in the music disc, the window goes down to it. False = there is no sound. */
+    fun listen(): Boolean {
+        if (cinema.fault != null || cinema.audios.isEmpty()) return false
         val at = cinema.pos
         val src = cinema.path ?: cinema.key
         // another app lends its link to this window only: the music service reads it after the window has closed
         if (src.startsWith("content:")) runCatching { grantUriPermission(packageName, Uri.parse(src), Intent.FLAG_GRANT_READ_URI_PERMISSION) }.onFailure { warn("sound only", it) }
-        val s = looseSong(src, title(), dur = cinema.dur.toInt())
+        val s = looseSong(src, title(), tr("صدای ویدیو", "Sound of a video"), dur = cinema.dur.toInt())
         cinema.player.pause()
         cinema.save()
-        Music.play(listOf(s), 0, at)
+        Music.playFilm(s, at, cinema.audios.indexOfFirst { it.on })
+        if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, R.anim.film_down)
         finish()
+        if (Build.VERSION.SDK_INT < 34) @Suppress("DEPRECATION") overridePendingTransition(0, R.anim.film_down)
+        return true
     }
 
     fun title() = cinema.name.let { if (it.isEpisode) it.title + tr("، ", ", ") + partName(it) else it.title }

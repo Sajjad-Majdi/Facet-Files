@@ -15,6 +15,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.BitmapLoader
 import androidx.media3.common.util.UnstableApi
@@ -510,7 +512,23 @@ object Music {
 
     // ---- called by the service ----
 
+    /** The sound of a film goes on in the track that was chosen there: the [track]th one, from [startMs]. */
+    fun playFilm(s: Song, startMs: Long, track: Int) {
+        filmSound = if (track > 0) s.path to track else null
+        play(listOf(s), 0, startMs)
+    }
+
+    private var filmSound: Pair<String, Int>? = null
+
     internal val listener = object : Player.Listener {
+        override fun onTracksChanged(t: Tracks) {
+            val (path, n) = filmSound ?: return
+            if (t.isEmpty || _now.value?.song?.path != path) return
+            filmSound = null
+            val g = t.groups.filter { it.type == C.TRACK_TYPE_AUDIO }.getOrNull(n) ?: return
+            player?.let { it.trackSelectionParameters = it.trackSelectionParameters.buildUpon().setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, 0)).build() }
+        }
+
         private var tick: Job? = null
         override fun onEvents(p: Player, e: Player.Events) {
             val n = _now.value ?: return
