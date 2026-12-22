@@ -34,6 +34,7 @@ import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.C
+import com.sm.ganjeh.design.Clashes
 import com.sm.ganjeh.design.Empty
 import com.sm.ganjeh.design.Go
 import com.sm.ganjeh.design.Ic
@@ -79,7 +80,7 @@ class ViewActivity : ComponentActivity() {
         val edit = intent.action == Intent.ACTION_EDIT
         setContent {
             Look(Pane.GALLERY) {
-                OverlayHost { CompositionLocalProvider(LocalGo provides go) { asked?.let { Viewer(it.list, it.index, null, edit) { finish(); overridePendingTransition(0, 0) } } } }
+                OverlayHost { CompositionLocalProvider(LocalGo provides go) { asked?.let { Viewer(it.list, it.index, null, edit) { finish(); overridePendingTransition(0, 0) } }; Clashes() } }
             }
         }
     }

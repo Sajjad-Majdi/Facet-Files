@@ -113,19 +113,23 @@ fun NoDock() {
 @Stable
 class Selection<K : Any> {
     private val m = SnapshotStateMap<K, Unit>()
+
+    /** Goes up with every change: the same count can be other things. */
+    var rev by mutableIntStateOf(0)
+        private set
     val count get() = m.size
     val active get() = m.size > 0
     operator fun contains(k: K) = m.containsKey(k)
-    fun toggle(k: K) { if (m.remove(k) == null) m[k] = Unit }
-    fun set(k: K, on: Boolean) { if (on) m[k] = Unit else m.remove(k) }
-    fun setAll(l: Collection<K>) { m.clear(); m.putAll(l.map { it to Unit }) }
-    fun addAll(l: Collection<K>) = m.putAll(l.map { it to Unit })
-    fun removeAll(l: Collection<K>) = l.forEach { m.remove(it) }
-    fun clear() = m.clear()
+    fun toggle(k: K) { rev++; if (m.remove(k) == null) m[k] = Unit }
+    fun set(k: K, on: Boolean) { rev++; if (on) m[k] = Unit else m.remove(k) }
+    fun setAll(l: Collection<K>) { rev++; m.clear(); m.putAll(l.map { it to Unit }) }
+    fun addAll(l: Collection<K>) { rev++; m.putAll(l.map { it to Unit }) }
+    fun removeAll(l: Collection<K>) { rev++; l.forEach { m.remove(it) } }
+    fun clear() { rev++; m.clear() }
     fun toSet(): Set<K> = m.keys.toSet()
 
     /** Drops what no longer exists. */
-    fun keep(alive: Collection<K>) { if (m.size > 0) { val s = alive as? Set<K> ?: alive.toHashSet(); m.keys.toList().forEach { if (it !in s) m.remove(it) } } }
+    fun keep(alive: Collection<K>) { if (m.size > 0) { val s = alive as? Set<K> ?: alive.toHashSet(); m.keys.toList().forEach { if (it !in s) { rev++; m.remove(it) } } } }
 }
 
 /** Turns the dock into the selection bar while [sel] holds something. Back clears it. */

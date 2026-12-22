@@ -54,6 +54,14 @@ class LibraryTest {
         assertTrue(artistsOf("").isEmpty())
     }
 
+    @Test fun oneArtistInTwoSpellings() {
+        val lib = build(listOf(song("x", "علی; علي"), song("y", "Artist feat. artist"), song("z", "\u200c")), true)
+        // the list of a page must not hold a song twice: its rows are known by the song
+        for (a in lib.artists) assertEquals(a.songs.size, a.songs.distinctBy { it.id }.size)
+        assertEquals(3, lib.artists.size)
+        assertEquals("علی", lib.artists.first { x -> x.songs.any { it.title == "x" } }.name)
+    }
+
     @Test fun whatIsMusic() {
         assertTrue(isMusic(song("a")))
         assertTrue(isMusic(song("a", dur = 0)))

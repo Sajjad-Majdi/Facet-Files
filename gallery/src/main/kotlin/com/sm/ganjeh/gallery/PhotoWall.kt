@@ -33,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -118,8 +117,6 @@ fun PhotoWall(
     }
     val moving = state.moving
     LaunchedEffect(moving) { if (!moving) state.rested() }
-    // a number for every change of the selection: the same count can be other pictures
-    if (sel != null) LaunchedEffect(sel, painter) { snapshotFlow { sel.toSet() }.collect { painter.picks++ } }
     DisposableEffect(state) {
         Walls.list.add(state)
         onDispose { Walls.list.remove(state); state.shots.clear() }

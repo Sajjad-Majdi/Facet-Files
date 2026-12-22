@@ -748,7 +748,7 @@ private fun LazyGridItemScope.ClipStrip(c: Clips, room: Room) = LazyRow(
 @Composable
 private fun DetailsSheet(p: Pic, w: Watch?, go: Go, onClose: () -> Unit) = Sheet(onClose, label(p)) {
     val close = LocalClose.current
-    Line(p.name, icon = Ic.file, lines = 4, ltr = true)
+    Line(p.name, icon = Ic.file, lines = 4)
     Line(pathText(p.dir.removePrefix("/storage/emulated/0/")), icon = Ic.folder, lines = 3, ltr = true, onward = true) { close(); go.folder(p.dir, p.path) }
     if (p.dur > 0) Line(Fmt.time(p.dur.toLong()), icon = Ic.clock, sub = if (Shelves.begun(w)) Fmt.time(w!!.pos).let { tr("دیده‌شده تا $it", "Watched up to $it") } else null)
     Line(Fmt.size(p.size), icon = Ic.storage, sub = if (p.w > 0) Fmt.digits("${p.w} × ${p.h}") else null)

@@ -211,7 +211,7 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onClose: (
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (t.isDir) FolderArt(rememberPeek(t.path, t.trashed), Modifier.size(72.dp), 72.dp) else Thumb(x.thumb, Modifier.size(72.dp), 72.dp, S.shapeSmall, x.kind)
         Column(Modifier.weight(1f)) {
-            Txt(t.name, style = T.head, lines = 3, ltr = true)
+            Txt(t.name, style = T.head, lines = 3)
             Txt(parts(Fmt.size(t.size), left(t, keep)), style = T.small, color = C.dim)
         }
     }

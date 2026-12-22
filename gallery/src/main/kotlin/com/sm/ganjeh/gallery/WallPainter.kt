@@ -7,9 +7,6 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.view.animation.AnimationUtils
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -40,9 +37,6 @@ internal fun ink(ctx: Context, d: Density, style: TextStyle): Paint = Paint(Pain
 /** Draws the wall: only what is on screen, and nothing is allocated while the cells stay the same. */
 internal class WallPainter(private val s: WallState, ctx: Context, density: Density) {
     var sel: Selection<Long>? = null
-
-    /** Goes up with every change of [sel]. */
-    var picks by mutableIntStateOf(0)
     lateinit var p: Palette
 
     private val dp = density.density
@@ -448,7 +442,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val se = sel ?: return 0f
         val m = marks[g and 31]
         val n = se.count
-        val rev = picks
+        val rev = se.rev
         if (m.g != g || m.level != level) { m.g = g; m.level = level; m.rev = -1; m.v = -1f }
         if (m.rev != rev || m.plan !== plan) {
             m.rev = rev

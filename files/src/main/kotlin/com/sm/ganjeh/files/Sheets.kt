@@ -360,7 +360,7 @@ fun DetailsSheet(paths: List<String>, onClose: () -> Unit) = Sheet(onClose, if (
                 else Thumb(e?.let { Kinds.thumb(one, it.modified) }, Modifier.fillMaxSize(), 64.dp, S.shapeSmall, k)
             }
             Column(Modifier.weight(1f)) {
-                Txt(title, style = T.head, lines = 3, ltr = one != rootOf(one))
+                Txt(title, style = T.head, lines = 3)
                 val ext = Kinds.ext(nameOf(one))
                 SwapText(if (e == null) " " else parts(kindName(kind), if (kind != Kind.FOLDER && kind != Kind.PDF) ext.uppercase() else null), style = T.small, color = C.dim)
             }
