@@ -417,12 +417,15 @@ internal fun Scrub(cin: Cinema, desk: Desk) {
         val from = remember { cin.pos }
         val b = cin.frames?.shown
         val shape = (if (cin.aspect > 0f) cin.aspect else 1.78f).coerceIn(.5f, 2.4f)
-        val h = if (shape < 1f) 190.dp else 128.dp
+        val h = if (shape < 1f) 104.dp else 72.dp
         Column(
             Modifier.above(2.dp) { desk.bar.let { r -> val pad = PAD.toPx(); Offset(r.left + pad + (r.width - 2 * pad) * (if (cin.dur > 0) last.toFloat() / cin.dur else 0f), r.top) } },
             Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally,
         ) {
-            if (cin.frames != null) Spacer(Modifier.size(h * shape, h).clip(S.shapeCard).background(C.card).drawBehind { if (b != null) cover(b) }.border(1.5.dp, C.text.copy(alpha = .85f), S.shapeCard))
+            // small, and only once there is a picture: some films give none, then the time alone is enough
+            AnimatedVisibility(b != null, enter = M.popIn, exit = M.popOut) {
+                Spacer(Modifier.size(h * shape, h).clip(S.shapeSmall).drawBehind { if (b != null) cover(b) }.border(1.dp, C.text.copy(alpha = .6f), S.shapeSmall))
+            }
             Row(Modifier.halo(.5f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Txt(Fmt.time(last), style = T.head.lit())
                 val d = last - from

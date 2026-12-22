@@ -285,12 +285,14 @@ class PlayerActivity : ComponentActivity() {
 
     private fun smallWindow(): PictureInPictureParams {
         val r = (if (cinema.aspect > 0f) cinema.aspect else 16 / 9f).coerceIn(.42f, 2.38f)
+        // the system lays these out in the direction of ITS language: turned round there, back stays left and forward right
+        val turned = android.content.res.Resources.getSystem().configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).roundToInt(), 1000)).setActions(
             listOf(
                 action(Ic.rewind, tr("۱۰ ثانیه عقب", "Back 10 seconds"), -10, false),
                 if (cinema.wanted) action(Ic.pause, tr("مکث", "Pause"), 0, true) else action(Ic.play, tr("پخش", "Play"), 0, true),
                 action(Ic.forward, tr("۱۰ ثانیه جلو", "Forward 10 seconds"), 10, false),
-            ),
+            ).let { if (turned) it.reversed() else it },
         )
         val v = Rect()
         if (stage.surface.getGlobalVisibleRect(v) && !v.isEmpty) b.setSourceRectHint(v)
