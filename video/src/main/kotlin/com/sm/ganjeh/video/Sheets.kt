@@ -255,7 +255,7 @@ private fun ColumnScope.Lines(cin: Cinema, t: SubTrack) {
     }
     var now by remember { mutableIntStateOf(-1) }
     LaunchedEffect(t, cin.playing, cin.jumps) { while (true) { now = lineAt(t, cin.subPos); if (!cin.playing) break; delay(300) } }
-    val state = rememberLazyListState((lineAt(t, cin.subPos) - 2).coerceAtLeast(0))
+    val state = rememberLazyListState((lineAt(t, cin.subPos) - 1).coerceAtLeast(0))
     Tabs(listOf(tr("پرش به خط", "Jump to a line"), tr("هم‌زمان با این خط", "Sync to this line")), if (sync) 1 else 0) { sync = it == 1 }
     Box(Modifier.weight(1f, false).heightIn(min = 120.dp)) {
         LazyColumn(Modifier.fillMaxWidth(), state) {

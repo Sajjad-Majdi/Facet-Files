@@ -113,7 +113,7 @@ fun langName(l: String): String =
 fun partName(n: CleanName, season: Boolean = true): String {
     val e = Fmt.num(n.episode)
     val s = Fmt.num(n.season)
-    return if (season && n.season > 0) tr("فصل $s، قسمت $e", "Season $s, episode $e") else tr("قسمت $e", "Episode $e")
+    return if (season && n.season > 0) tr("فصل\u00A0$s، قسمت\u00A0$e", "Season $s, episode $e") else tr("قسمت\u00A0$e", "Episode $e")
 }
 
 /** One film being played and everything the window shows of it. All calls on the main thread. */
@@ -343,7 +343,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         val w = Store.watched.value[u]
         setup = if (w != null && w.setup.isNotEmpty()) Setup.parse(w.setup) else carry ?: Setup()
         val sound = Music.now.value?.song?.path == u
-        val start = if (sound) Music.position() else if (w == null) 0 else Frame.startAt(w.pos, w.dur)
+        val start = if (sound) Music.position().let { if (dur > 0 && it >= dur * 95 / 100) 0 else it } else if (w == null) 0 else Frame.startAt(w.pos, w.dur)
         if (sound) Music.stop()
         use()
         player.repeatMode = Player.REPEAT_MODE_OFF
@@ -435,10 +435,10 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     fun retry() { fault = null; player.prepare(); player.play() }
 
-    /** Keeps place and settings. Very short clips leave no trace unless something was set. */
+    /** Keeps place and settings. Very short clips leave no trace unless they were seen to the end or something was set. */
     fun save() {
         val d = player.duration
-        if (key.isEmpty() || d <= 0 || d < 45_000 && setup == Setup()) return
+        if (key.isEmpty() || d <= 0 || d < 45_000 && !ended && setup == Setup()) return
         Store.setWatch(Watch(key, if (ended) d else pos, d, System.currentTimeMillis(), setup.text()))
     }
 

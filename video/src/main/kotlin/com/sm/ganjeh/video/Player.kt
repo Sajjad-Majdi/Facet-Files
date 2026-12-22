@@ -210,7 +210,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         val (ax, ay) = Frame.scale(cin.setup.mode, cin.setup.zoom, win.width, win.height, cin.aspect)
         val picture = Rect(Offset(((win.width - fw * ax) / 2).coerceAtLeast(0f), ((win.height - fh * ay) / 2).coerceAtLeast(0f)), Size(minOf(fw * ax, win.width), minOf(fh * ay, win.height)))
 
-        if (win.width > 0f) SubLayer(cin, picture, { up * panel }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it }
+        // the text steps aside for the small picture of a seek
+        val words by animateFloatAsState(if (cin.scrub == null) 1f else 0f, M.fade, label = "")
+        if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words }) { SubLayer(cin, picture, { up * panel }, { if (act.small) .04f else desk.subAt }) { desk.subRect = it } }
         if (!act.small) {
             Fingers(act, cin, desk, zoom, win, picture)
             Shade(up)
@@ -218,7 +220,11 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
             Scrub(cin, desk)
             var broken by remember { mutableStateOf(Fault.BAD) }
             cin.fault?.let { broken = it }
-            AnimatedVisibility(cin.fault != null, Modifier.align(Alignment.Center), M.popIn, M.popOut) { Broken(act, cin, broken) }
+            // the last picture of the film before must not look like this one
+            val veil by animateFloatAsState(if (cin.fault != null) 1f else 0f, M.slowFade, label = "")
+            val ground = C.bg
+            Spacer(Modifier.fillMaxSize().drawBehind { if (veil > 0f) drawRect(ground, alpha = veil) })
+            AnimatedVisibility(cin.fault != null && !desk.locked, Modifier.align(Alignment.Center), M.popIn, M.popOut) { Broken(act, cin, broken) }
 
             Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(safe).padding(top = 64.dp, start = 12.dp, end = 12.dp).widthIn(max = 440.dp)) { ToastStrip() }
             AnimatedVisibility(
@@ -235,7 +241,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
                     Panel(act, cin, desk, Modifier.onGloballyPositioned { panel = win.height - it.positionInRoot().y + with(density) { 4.dp.toPx() } })
                 }
             }
-            AnimatedVisibility(desk.locked && desk.key, Modifier.align(Alignment.BottomStart).windowInsetsPadding(safe).padding(14.dp), M.popIn, M.popOut) {
+            AnimatedVisibility(desk.locked && (desk.key || cin.fault != null), Modifier.align(Alignment.BottomStart).windowInsetsPadding(safe).padding(14.dp), M.popIn, M.popOut) {
                 IconBtn(Ic.lockOpen, tr("باز کردن قفل", "Unlock"), Modifier.pane(), color = C.text) { desk.locked = false; desk.key = false; desk.shown = true }
             }
         }
@@ -614,9 +620,10 @@ private fun Panel(act: PlayerActivity, cin: Cinema, desk: Desk, modifier: Modifi
     var left by remember { mutableStateOf(false) }
     LaunchedEffect(cin.playing, cin.jumps, cin.key) {
         while (true) {
-            at = cin.pos
+            // some files run on a little after the length they tell
+            at = if (cin.dur > 0) cin.pos.coerceAtMost(cin.dur) else cin.pos
             loaded = cin.player.bufferedPosition
-            if (!cin.playing) { delay(400); at = cin.pos; loaded = cin.player.bufferedPosition; if (!cin.waiting) break }
+            if (!cin.playing) { delay(400); at = if (cin.dur > 0) cin.pos.coerceAtMost(cin.dur) else cin.pos; loaded = cin.player.bufferedPosition; if (!cin.waiting) break }
             delay(if (cin.dur < 120_000) 50 else 250)
         }
     }
@@ -793,11 +800,13 @@ private fun Broken(act: PlayerActivity, cin: Cinema, f: Fault) {
             },
             style = T.strong, lines = 2, align = androidx.compose.ui.text.style.TextAlign.Center,
         )
+        SwapText(cin.name.title, style = T.small, color = p.dim)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (f == Fault.GONE) Btn(tr("بستن", "Close"), { act.finish() }) else {
                 Btn(tr("باز کردن با برنامه دیگر", "Open with another app"), { act.elsewhere() }, kind = BtnKind.SOFT)
                 if (f == Fault.LINK) Btn(tr("دوباره", "Try again"), { cin.retry() }, icon = Ic.refresh)
             }
+            if (cin.next != null) Btn(tr("ویدیوی بعدی", "Next video"), { cin.next() }, icon = Ic.next)
         }
     }
 }

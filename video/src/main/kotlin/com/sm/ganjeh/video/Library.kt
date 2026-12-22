@@ -1,5 +1,7 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.Toaster
+import androidx.compose.ui.text.style.TextAlign
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
 import androidx.compose.animation.AnimatedContent
@@ -587,7 +589,11 @@ private fun resumeMenu(r: Resume, room: Room): List<Entry> {
     val paths = r.show?.parts?.map { it.path } ?: listOf(r.film.path)
     return listOfNotNull(
         // without a time it is not "going on" any more; what was seen stays marked
-        Entry(tr("برداشتن از این فهرست", "Remove from this list"), Ic.close) { for (p in paths) room.watched[p]?.let { Store.setWatch(it.copy(at = 0, pos = if (it.finished) it.pos else 0)) } },
+        Entry(tr("برداشتن از این فهرست", "Remove from this list"), Ic.close) {
+            val old = paths.mapNotNull { room.watched[it] }
+            for (w in old) Store.setWatch(w.copy(at = 0, pos = if (w.finished) w.pos else 0))
+            Toaster.undo(tr("از ادامه تماشا برداشته شد", "Removed from this list")) { old.forEach(Store::setWatch) }
+        },
         watchEntry(listOf(r.film.path), room.watched),
         r.show?.let { s -> Entry(tr("همه قسمت‌ها", "All episodes"), Ic.list) { room.open(SHOW + s.key) } },
         Entry(tr("جزئیات", "Details"), Ic.info) { room.details(r.film.pic) },
@@ -645,8 +651,13 @@ private fun Fresh(w: Watch?) {
 
 /** The picture of a film with everything it says. */
 @Composable
-private fun Still(p: Pic, w: Watch?, on: Boolean, active: Boolean, side: Dp, modifier: Modifier, length: Boolean = true) = Box(modifier.chosen(on)) {
+private fun Still(p: Pic, w: Watch?, on: Boolean, active: Boolean, side: Dp, modifier: Modifier, length: Boolean = true, name: String = "") = Box(modifier.chosen(on)) {
+    val c = C
     Thumb(p.thumb(), Modifier.fillMaxSize().clip(S.shapeSmall).seen(w), side, S.shapeSmall, Kind.VIDEO)
+    if (name.isNotEmpty()) Txt(
+        name, Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(6.dp).padding(bottom = if (w != null && w.pos > 0) 8.dp else 0.dp)
+            .drawBehind { drawRoundRect(c.scrim, alpha = .9f, cornerRadius = CornerRadius(S.tile.toPx())) }.padding(horizontal = 6.dp, vertical = 1.dp), T.tiny, onPicture,
+    )
     if (length) Length(p.dur, Modifier.align(Alignment.TopStart))
     Picked(on, active)
 }
@@ -659,7 +670,7 @@ private fun FilmTile(f: Film, next: List<String>, room: Room, large: Boolean, mo
         Still(f.pic, w, f.path in room.sel, room.sel.active, if (large) 110.dp else 72.dp, Modifier.origin(o).fillMaxWidth().aspectRatio(1.6f))
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(start = 2.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Fresh(w)
-            Txt(remember(f, Fmt.fa) { name(f) }, Modifier.weight(1f), if (large) T.body else T.small, lines = 2)
+            Txt(remember(f, Fmt.fa) { name(f) }, Modifier.weight(1f), if (large) T.body else T.small, lines = 2, align = TextAlign.Left)
             if (large) AnimatedVisibility(!room.sel.active, enter = M.popIn, exit = M.popOut) { MenuButton(Ic.more, tr("بیشتر", "More"), Modifier.width(34.dp)) { menu(f.pic, room) } }
         }
     }
@@ -675,7 +686,7 @@ private fun FilmRow(f: Film, next: List<String>, room: Room, modifier: Modifier)
     ) {
         Still(f.pic, w, f.path in room.sel, room.sel.active, 62.dp, Modifier.origin(o).size(104.dp, 62.dp), false)
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(remember(f, Fmt.fa) { name(f) }, lines = 2) }
+            Row(verticalAlignment = Alignment.CenterVertically) { Fresh(w); Txt(remember(f, Fmt.fa) { name(f) }, lines = 2, align = TextAlign.Left) }
             Txt(remember(f, Fmt.fa) { parts(length(f.pic), Fmt.size(f.pic.size), Fmt.digits(f.name.quality)) }, style = T.small, color = C.dim)
         }
         MenuButton(Ic.more, tr("بیشتر", "More")) { menu(f.pic, room) }
@@ -707,8 +718,12 @@ private fun ClipTile(p: Pic, all: List<Pic>, i: Int, room: Room, modifier: Modif
     Still(
         p, room.watched[p.path], p.path in room.sel, room.sel.active, 112.dp,
         modifier.padding(2.dp).aspectRatio(1f).origin(o).tap(S.small, .03f, label = remember(p, Fmt.fa) { label(p) }) { if (room.sel.active) room.sel.toggle(p.path) else room.go.film(p.path, after(all, i), o.rect) },
+        name = remember(p) { called(p) },
     )
 }
+
+/** The name of a clip that has a real one; the number of a camera says nothing. */
+private fun called(p: Pic): String = Shelves.name(p).title.let { if (Shelves.isNumber(it)) "" else it }
 
 private fun after(all: List<Pic>, i: Int) = all.subList(minOf(i + 1, all.size), minOf(i + 101, all.size)).map { it.path }
 
@@ -721,6 +736,7 @@ private fun LazyGridItemScope.ClipStrip(c: Clips, room: Room) = LazyRow(
         Still(
             p, room.watched[p.path], false, false, 100.dp,
             Modifier.animateItem().size(100.dp).origin(o).tap(S.small, .03f, label = remember(p, Fmt.fa) { label(p) }) { room.go.film(p.path, after(c.list, c.list.indexOf(p)), o.rect) },
+            name = remember(p) { called(p) },
         )
     }
 }
