@@ -1,6 +1,13 @@
 package com.sm.ganjeh.files
 
 import androidx.compose.animation.AnimatedVisibility
+import com.sm.ganjeh.design.glyph
+import com.sm.ganjeh.design.Rolling
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,6 +59,7 @@ import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Line
+import com.sm.ganjeh.design.Lang
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
 import com.sm.ganjeh.design.M
@@ -120,9 +127,9 @@ fun HomePage() {
         val own = volumes?.let { l -> l.find { it.kind == VolumeKind.Internal } ?: l.firstOrNull() }
         AnimatedVisibility(own != null, enter = M.popIn, exit = M.popOut) {
             // the last number stays while the button goes
-            val free = remember { longArrayOf(0) }
-            if (own != null) free[0] = own.free
-            FreeButton(free[0]) { r -> desk.from = r.translate(-page.rect.left, -page.rect.top); desk.stack.push(Place.Space) }
+            val last = remember { longArrayOf(0, 1) }
+            if (own != null) { last[0] = own.free; last[1] = own.total }
+            FreeButton(last[0], last[1]) { r -> desk.from = r.translate(-page.rect.left, -page.rect.top); desk.stack.push(Place.Space) }
         }
         MenuButton(Ic.more, tr("بیشتر", "More")) {
             listOf(
@@ -160,16 +167,29 @@ fun HomePage() {
 
 /** What is free, and the way to what takes the rest. */
 @Composable
-private fun FreeButton(free: Long, onClick: (Rect) -> Unit) {
+private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
     val p = C
     val at = remember { Origin() }
+    val full by animateFloatAsState(if (total > 0) 1f - (free.toFloat() / total).coerceIn(0f, 1f) else 0f, M.settle(), label = "")
     // the gap is towards the title
-    Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .04f) { onClick(at.rect) }, Alignment.Center) {
-        Row(Modifier.origin(at).drawBehind { drawRoundRect(p.soft, cornerRadius = CornerRadius(size.height)) }.heightIn(min = 36.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
-            Glyph(Ic.storage, size = 18.dp, color = p.onSoft)
-            Free(free, T.strong, p.onSoft)
+    Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .06f, label = Fmt.size(free).let { tr("$it آزاد", "$it free") }) { onClick(at.rect) }.padding(horizontal = 6.dp), Alignment.Center) {
+        // no words: a drive as full as the storage, and the gigabytes still free
+        Row(Modifier.origin(at), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+            Spacer(
+                Modifier.size(22.dp).drawBehind {
+                    clipRect(top = size.height * (20f - 16f * full) / 24f) { scale(size.width / 24f, Offset.Zero) { drawPath(Ic.storage.path, p.accent, alpha = .38f) } }
+                    glyph(Ic.storage, p.text)
+                },
+            )
+            Rolling(gigabytes(free), style = T.strong, color = p.text)
         }
     }
+}
+
+/** 8.4, 120: always gigabytes. */
+private fun gigabytes(bytes: Long): String {
+    val tenths = (bytes + 50_000_000) / 100_000_000
+    return if (tenths >= 1000 || tenths % 10 == 0L) Fmt.num(tenths / 10) else Fmt.digits("${tenths / 10}${if (Lang.fa) '\u066B' else '.'}${tenths % 10}")
 }
 
 @Composable
