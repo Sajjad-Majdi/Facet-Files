@@ -279,9 +279,10 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
         }
         // a lying phone: the photo gets the height, the tools stand beside it
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+            val side = minOf(maxWidth * .48f, 380.dp)
             if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
                 photo(Modifier.weight(1f).fillMaxHeight())
-                Column(Modifier.width(minOf(maxWidth * .48f, 380.dp)).fillMaxHeight()) { head(); tools(Modifier.fillMaxWidth().weight(1f)); foot() }
+                Column(Modifier.width(side).fillMaxHeight()) { head(); tools(Modifier.fillMaxWidth().weight(1f)); foot() }
             } else Column(Modifier.fillMaxSize()) {
                 head()
                 photo(Modifier.weight(1f).fillMaxWidth())
