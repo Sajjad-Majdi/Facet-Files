@@ -299,8 +299,8 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 stage.replace(pic, pic.with(fav = !pic.fav))
             }
             AnimatedVisibility(!pic.isVideo, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
-            if (pic.isLink) BigBtn(Ic.share, tr("هم‌رسانی", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
-                IconBtn(Ic.share, tr("هم‌رسانی", "Share")) { go.share(listOf(pic.path)) }
+            if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
+                IconBtn(Ic.share, tr("فرستادن", "Share")) { go.share(listOf(pic.path)) }
                 BigBtn(Ic.trash, tr("حذف", "Delete"), size = 46.dp, filled = false) {
                     val at = stage.index
                     stage.remove(pic)
@@ -323,7 +323,7 @@ private fun more(pic: Pic, ctx: Context, go: Go, onDetails: () -> Unit, onName: 
     Entry(tr("تصویر زمینه", "Set as wallpaper"), Ic.wallpaper) { wallpaper(ctx, pic) },
 ) else listOfNotNull(
     Entry(tr("افزودن به آلبوم", "Add to album"), Ic.folderPlus, onClick = onAlbum),
-    Entry(tr("گذاشتن در سینی", "Put on the tray"), Ic.tray) { go.carry(listOf(pic.path)); Toaster.show(tr("در سینی گذاشته شد", "Put on the tray")) },
+    Entry(tr("به سینی", "Put on the tray"), Ic.tray) { go.carry(listOf(pic.path)); Toaster.show(tr("در سینی گذاشته شد", "Put on the tray")) },
     Entry(tr("نمایش در فایل‌ها", "Show in Files"), Ic.folder) { go.folder(pic.dir, pic.path) },
     Entry(tr("تغییر نام", "Rename"), Ic.type, onClick = onName),
     if (pic.isVideo) null else Entry(tr("تصویر زمینه", "Set as wallpaper"), Ic.wallpaper) { wallpaper(ctx, pic) },

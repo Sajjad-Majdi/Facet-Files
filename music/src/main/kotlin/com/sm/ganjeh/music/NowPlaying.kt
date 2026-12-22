@@ -111,10 +111,11 @@ fun NowPlaying(from: Rect?, onClose: () -> Unit) = Over {
     val live by Music.now.collectAsStateWithLifecycle()
     var last by remember { mutableStateOf(live) }
     if (live != null) last = live
-    val now = last ?: return@Over
+    val now = last
+    if (now == null) { LaunchedEffect(Unit) { onClose() }; return@Over }
     val base = C
     val palette = coverPalette(now.song, base)
-    Tint(palette) { Player(now, from, onClose) }
+    Tint(palette) { Player(now, live == null, from, onClose) }
 }
 
 /** The colours of a cover; the one before stays until the new one is known. */
@@ -129,7 +130,7 @@ private fun coverPalette(s: Song, base: Palette): Palette {
 }
 
 @Composable
-private fun Player(now: Now, from: Rect?, onClose: () -> Unit) {
+private fun Player(now: Now, over: Boolean, from: Rect?, onClose: () -> Unit) {
     val open = remember { Animatable(0f) }
     val pull = remember { Animatable(0f) }
     val words = rememberSaveable { mutableStateOf(false) }
@@ -138,6 +139,8 @@ private fun Player(now: Now, from: Rect?, onClose: () -> Unit) {
     val done by rememberUpdatedState(onClose)
     var leaving by remember { mutableStateOf(false) }
     fun leave(then: () -> Unit = {}) { if (!leaving) { leaving = true; scope.launch { open.animateTo(0f, M.settle()); done(); then() } } }
+    // the last song left the queue: the player goes the way it came
+    LaunchedEffect(over) { if (over) leave() }
     LaunchedEffect(Unit) { launch { Eq.look() }; open.animateTo(1f, M.settle()) }
     PredictiveBackHandler { flow ->
         try {
@@ -178,6 +181,8 @@ private fun Player(now: Now, from: Rect?, onClose: () -> Unit) {
                     },
                     Orientation.Vertical,
                     onDragStopped = { v ->
+                        // a second fling must not stop the way out
+                        if (leaving) return@draggable
                         if (v > 1100 || pull.value > .22f && v > -500) {
                             open.snapTo(part())
                             pull.snapTo(0f)
@@ -340,7 +345,7 @@ private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 val far = kotlin.math.abs(pager.currentPage - i + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
-                scaleX = 1f - .08f * far; scaleY = scaleX; alpha = 1f - .45f * far
+                scaleX = 1f - .08f * far; scaleY = scaleX; alpha = 1f - far * far
             },
             Alignment.Center,
         ) {
@@ -420,6 +425,6 @@ private fun Tools(now: Now, words: Boolean, onWords: (Boolean) -> Unit, onPanel:
     IconBtn(Ic.moon, tr("زمان خواب", "Sleep timer"), active = sleep != null) { onPanel(Panel.SLEEP) }
     IconBtn(Ic.gauge, tr("سرعت پخش", "Speed"), active = now.speed != 1f) { onPanel(Panel.SPEED) }
     IconBtn(Ic.eq, tr("اکولایزر", "Equalizer"), active = eq.on) { onPanel(Panel.EQ) }
-    IconBtn(Ic.lyrics, tr("متن آهنگ", "Lyrics"), active = words) { onWords(!words) }
+    IconBtn(Ic.letterText, tr("متن آهنگ", "Lyrics"), active = words) { onWords(!words) }
     IconBtn(Ic.queue, tr("صف پخش", "Queue")) { onPanel(Panel.QUEUE) }
 }

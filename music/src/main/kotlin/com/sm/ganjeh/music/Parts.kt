@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.MenuButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -83,22 +84,23 @@ private fun Pop(visible: Boolean, modifier: Modifier = Modifier, content: @Compo
 @Composable
 fun SongRow(
     s: Song, modifier: Modifier = Modifier, selecting: Boolean = false, selected: Boolean = false, current: Boolean = false, playing: Boolean = false, number: Int = -1,
-    sub: String = artistText(s), length: Boolean = true, onMenu: ((Rect) -> Unit)? = null, grip: (@Composable () -> Unit)? = null, onClick: () -> Unit,
+    sub: String = artistText(s), length: Boolean = true, onMenu: ((Rect) -> Unit)? = null, onLong: ((Rect) -> Unit)? = null, grip: (@Composable () -> Unit)? = null, onClick: () -> Unit,
 ) {
     val p = C
     val on by animateFloatAsState(if (selected) 1f else 0f, M.slowFade, label = "")
     val title by animateColorAsState(if (current) p.accent else p.text, M.color, label = "")
     val spot = remember { Spot() }
     val menu by rememberUpdatedState(onMenu)
+    val long by rememberUpdatedState(onLong)
     Row(
         modifier.fillMaxWidth().semantics { this.selected = selected }.drawBehind { if (on > 0f) drawRect(p.soft, alpha = on * .6f) }
-            .tap(S.small, .012f, onClick = onClick).heightIn(min = 60.dp).padding(start = S.margin, end = 4.dp),
+            .then(if (onLong != null) Modifier.spot(spot) else Modifier).tap(S.small, .012f, onLong = onLong?.let { { long?.invoke(spot.rect) } }, onClick = onClick).heightIn(min = 60.dp).padding(start = S.margin, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (number < 0) Box(contentAlignment = Alignment.Center) {
             Thumb(s.thumb(), Modifier.size(46.dp), 46.dp, S.shapeSmall, Kind.AUDIO)
             Pop(current) {
-                Box(Modifier.size(46.dp).clip(S.shapeSmall).background(p.raised.copy(alpha = .8f)), Alignment.Center) { Dancing(playing) }
+                Box(Modifier.size(30.dp).background(p.accent, S.shapePill), Alignment.Center) { Dancing(playing, color = p.onAccent) }
             }
         } else Box(Modifier.width(30.dp), Alignment.Center) {
             AnimatedContent(current, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.Center, label = "") {
@@ -109,7 +111,7 @@ fun SongRow(
             Txt(s.title, style = if (current) T.strong else T.body, color = title)
             if (sub.isNotEmpty()) Txt(sub, style = T.small, color = p.dim)
         }
-        if (length && s.dur > 0) Txt(Fmt.time(s.dur.toLong()), Modifier.padding(end = if (onMenu == null && !selecting) 12.dp else 0.dp), T.small, p.faint)
+        if (length && s.dur > 0) Txt(Fmt.time(s.dur.toLong()), Modifier.padding(end = if (onMenu == null && !selecting) 12.dp else 0.dp), T.small, p.dim)
         if (onMenu != null || selecting) AnimatedContent(selecting, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.Center, label = "") {
             if (it) Box(Modifier.size(44.dp), Alignment.Center) { Check(selected) }
             else IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot), 20.dp, color = p.faint) { menu?.invoke(spot.rect) }
@@ -167,24 +169,15 @@ fun Mosaic(songs: List<Song>, side: Dp, modifier: Modifier = Modifier, icon: Ico
     }
 }
 
-/** The first row of a list: how it is sorted on the left, the main action on the right. */
+/** The sort button of a page: the chosen order carries an arrow (up = from small to big), a tap on it turns it. */
 @Composable
-fun TopRow(sort: SortPref?, by: By, turned: Boolean, acts: Acts, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    val spot = remember { Spot() }
-    val p = C
-    Row(modifier.fillMaxWidth().heightIn(min = 54.dp).padding(start = 8.dp, end = S.margin), verticalAlignment = Alignment.CenterVertically) {
-        if (sort != null) Row(
-            Modifier.spot(spot).tap(S.pill, .04f, label = tr("چینش", "Sort")) {
-                acts.menu(spot.rect) { sort.choices.map { b -> Entry(sortText(b), when (b) { By.NAME -> Ic.type; By.ARTIST -> Ic.person; By.ADDED -> Ic.clock; By.LENGTH -> Ic.timer; By.YEAR -> Ic.calendar; By.COUNT -> Ic.hash }, b == by) { sort.pick(b) } } }
-            }.height(44.dp).padding(horizontal = 10.dp),
-            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-        ) {
-            val turn by animateFloatAsState(if (turned) 180f else 0f, M.move(), label = "")
-            Glyph(Ic.arrowDown, Modifier.graphicsLayer { rotationZ = turn }, 18.dp, p.dim)
-            SwapText(sortText(by), style = T.strong, color = p.dim)
-        }
-        Spacer(Modifier.weight(1f))
-        action?.invoke()
+fun SortButton(sort: SortPref) = MenuButton(Ic.sort, tr("چینش", "Sort")) {
+    val v = sort.pref.value
+    val by = sort.by(v)
+    val up = (by == By.NAME || by == By.ARTIST) != sort.turned(v)
+    sort.choices.map { b ->
+        val icon = if (b == by) (if (up) Ic.arrowUp else Ic.arrowDown) else when (b) { By.NAME -> Ic.type; By.ARTIST -> Ic.person; By.ADDED -> Ic.clock; By.LENGTH -> Ic.timer; By.YEAR -> Ic.calendar; By.COUNT -> Ic.hash }
+        Entry(sortText(b), icon, b == by) { sort.pick(b) }
     }
 }
 

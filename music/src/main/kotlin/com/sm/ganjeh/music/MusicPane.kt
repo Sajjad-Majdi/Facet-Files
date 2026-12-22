@@ -1,5 +1,14 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.SwapText
+import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.C
+import com.sm.ganjeh.design.M
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -135,6 +144,8 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
     Page(
         paneName(2),
         actions = {
+            val sort = when (pager.targetPage) { 0 -> Library.songSort; 1 -> Library.albumSort; 2 -> Library.artistSort; 3 -> Library.folderSort; else -> null }
+            AnimatedVisibility(sort != null, enter = M.popIn, exit = M.popOut) { SortButton(sort ?: return@AnimatedVisibility) }
             MenuButton(Ic.more, tr("بیشتر", "More")) {
                 listOf(
                     Entry(tr("اکولایزر", "Equalizer"), Ic.eq) { tuning = true },
@@ -180,7 +191,10 @@ private fun SongsTab(active: Boolean, acts: Acts, pad: PaddingValues) {
     SongList(
         songs, active, acts, pad, label = { songLabel(it, by, now) },
         head = if (songs?.isEmpty() == true) null else { m ->
-            TopRow(Library.songSort, by, Library.songSort.turned(sort), acts, m) { Btn(tr("پخش درهم", "Shuffle all"), { songs?.let(Music::shuffleAll) }, icon = Ic.shuffle, enabled = songs != null) }
+            Row(m.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = S.margin), verticalAlignment = Alignment.CenterVertically) {
+                SwapText(songsText(songs?.size ?: 0), Modifier.weight(1f), T.small, C.dim)
+                Btn(tr("پخش درهم", "Shuffle all"), { songs?.let(Music::shuffleAll) }, icon = Ic.shuffle, enabled = songs != null)
+            }
         },
         empty = { NoSongs() },
     )
@@ -199,7 +213,6 @@ private fun AlbumsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Pl
         LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.fillMaxSize().padding(horizontal = 10.dp), gs, pad, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (list != null && list.isNotEmpty()) item("top", { GridItemSpan(maxLineSpan) }, "top") { TopRow(Library.albumSort, by, Library.albumSort.turned(sort), acts, Modifier.animateItem()) }
             if (list != null && list.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) { Empty(Ic.album, tr("آلبومی نیست", "No albums")) }
             items(list ?: emptyList(), { it.key }, contentType = { 0 }) { a ->
                 AlbumTile(
@@ -209,7 +222,7 @@ private fun AlbumsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Pl
             }
         }
         if (list != null) FastScroll(sc, pad.calculateTopPadding(), pad.calculateBottomPadding()) { i ->
-            val a = list.getOrNull((i - 1).coerceAtLeast(0))
+            val a = list.getOrNull(i)
             if (a == null) "" else when (by) { By.ARTIST -> letterOf(a.artist); By.YEAR -> if (a.year > 0) Fmt.digits(a.year.toString()) else "•"; By.ADDED -> Fmt.monthTitle(a.added, System.currentTimeMillis()); else -> letterOf(a.title) }
         }
     }
@@ -227,7 +240,6 @@ private fun ArtistsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (P
         LazyColumn(Modifier.fillMaxSize(), ls, pad) {
             if (list == null) waiting()
             else if (list.isEmpty()) item("none") { NoSongs() }
-            else item("top", "top") { TopRow(Library.artistSort, by, Library.artistSort.turned(sort), acts, Modifier.animateItem()) }
             items(list ?: emptyList(), { it.key }, { 0 }) { a ->
                 GroupRow(
                     a.name.ifEmpty { tr("هنرمند ناشناس", "Unknown artist") }, if (a.albums > 0) albumsText(a.albums) + tr("، ", ", ") + songsText(a.songs.size) else songsText(a.songs.size), Modifier.animateItem(),
@@ -236,7 +248,7 @@ private fun ArtistsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (P
             }
         }
         if (list != null) FastScroll(sc, pad.calculateTopPadding(), pad.calculateBottomPadding()) { i ->
-            list.getOrNull((i - 1).coerceAtLeast(0))?.let { if (by == By.COUNT) Fmt.num(it.songs.size) else letterOf(it.name) } ?: ""
+            list.getOrNull(i)?.let { if (by == By.COUNT) Fmt.num(it.songs.size) else letterOf(it.name) } ?: ""
         }
     }
 }
@@ -253,7 +265,6 @@ private fun FoldersTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (P
         LazyColumn(Modifier.fillMaxSize(), ls, pad) {
             if (list == null) waiting()
             else if (list.isEmpty()) item("none") { NoSongs() }
-            else item("top", "top") { TopRow(Library.folderSort, by, Library.folderSort.turned(sort), acts, Modifier.animateItem()) }
             items(list ?: emptyList(), { it.dir }, { 0 }) { f ->
                 GroupRow(
                     f.name, songsText(f.songs.size), Modifier.animateItem(),
@@ -263,7 +274,7 @@ private fun FoldersTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (P
             }
         }
         if (list != null) FastScroll(sc, pad.calculateTopPadding(), pad.calculateBottomPadding()) { i ->
-            list.getOrNull((i - 1).coerceAtLeast(0))?.let { when (by) { By.COUNT -> Fmt.num(it.songs.size); By.ADDED -> Fmt.monthTitle(it.added, System.currentTimeMillis()); else -> letterOf(it.name) } } ?: ""
+            list.getOrNull(i)?.let { when (by) { By.COUNT -> Fmt.num(it.songs.size); By.ADDED -> Fmt.monthTitle(it.added, System.currentTimeMillis()); else -> letterOf(it.name) } } ?: ""
         }
     }
 }

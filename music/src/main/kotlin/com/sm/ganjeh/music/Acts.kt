@@ -1,5 +1,7 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.pathText
+import androidx.compose.ui.text.style.TextAlign
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -114,7 +116,7 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
     fun heart(l: List<Song>) {
         val have = Store.hearts.value
         val on = l.any { it.path !in have }
-        for (s in l.asReversed()) if ((s.path in have) != on) Store.setHeart(s.path, on)
+        Store.setHearts(l.map { it.path }.filter { (it in have) != on }, on)
     }
 
     fun song(s: Song, extra: List<Entry> = emptyList(), player: Boolean = false): List<Entry> = buildList {
@@ -131,11 +133,12 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
         artistsOf(s.artist).firstOrNull()?.let { lib?.byArtist?.get(SearchText.norm(it)) }?.let { a -> add(Entry(tr("هنرمند", "Artist"), Ic.person) { open(Place.OfArtist(a.key), s.dir) }) }
         if (s.isFile) {
             add(Entry(tr("نمایش در فایل‌ها", "Show in files"), Ic.folder) { files(s) })
-            add(Entry(tr("زنگ گوشی", "Set as ringtone"), Ic.bell) { ringtone(s) })
-            add(Entry(tr("هم‌رسانی", "Share"), Ic.share) { go.share(listOf(s.path)) })
+            // the system takes only sounds of its own library
+            if (s.id > 0) add(Entry(tr("زنگ گوشی", "Set as ringtone"), Ic.bell) { ringtone(s) })
+            add(Entry(tr("فرستادن", "Share"), Ic.share) { go.share(listOf(s.path)) })
         }
         add(Entry(tr("جزئیات", "Details"), Ic.info) { details(s) })
-        if (s.isFile) add(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(listOf(s.path)) })
+        if (s.isFile) add(Entry(tr("حذف فایل", "Delete file"), Ic.trash, danger = true) { go.trash(listOf(s.path)) })
     }
 
     /** The same for an album, an artist, a folder or a list. */
@@ -145,7 +148,7 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
         Entry(tr("پخش بعد از این", "Play next"), Ic.playNext) { playNext(l) },
         Entry(tr("افزودن به صف", "Add to queue"), Ic.enqueue) { enqueue(l) },
         Entry(tr("افزودن به فهرست", "Add to playlist"), Ic.listPlus) { toPlaylist(l) },
-        Entry(tr("گذاشتن در سینی", "Put on the tray"), Ic.tray) { go.carry(l.map { it.path }) },
+        Entry(tr("به سینی", "To the tray"), Ic.tray) { go.carry(l.map { it.path }) },
     ) + more
 
     private fun ringtone(s: Song) {
@@ -169,14 +172,15 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
             val file = withContext(Io.disk) {
                 runCatching {
                     val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Playlists").apply { mkdirs() }
-                    val f = File(dir, Names.free(Names.cut(name.replace(Regex("[/\\\\:*?\"<>|]"), "_"), 180) + ".m3u8", false) { File(dir, it).exists() })
+                    val want = Names.cut(name.replace(Regex("[/\\\\:*?\"<>|]"), "_"), 180) + ".m3u8"
+                    val f = File(dir, if (File(dir, want).exists()) Names.free(want, false) { File(dir, it).exists() } else want)
                     TextFiles.save(f.path, M3u.write(name, songs, dir.path), Charsets.UTF_8)
                     MediaScannerConnection.scanFile(Core.app, arrayOf(f.path), null, null)
                     f
                 }.onFailure { warn("playlist export", it) }.getOrNull()
             }
             if (file == null) Toaster.show(tr("انجام نشد", "It did not work"), danger = true)
-            else Toaster.show(tr("«${file.name}» ساخته شد", "“${file.name}” saved"), tr("نمایش", "Show")) { leave { go.folder(file.parent!!, file.path) } }
+            else Toaster.show(tr("فهرست ذخیره شد", "Playlist saved"), tr("نمایش", "Show")) { leave { go.folder(file.parent!!, file.path) } }
         }
     }
 }
@@ -293,8 +297,8 @@ private fun InfoSheet(a: Acts, s: Song, onClose: () -> Unit) = Sheet(onClose) {
     Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         Thumb(s.thumb(), Modifier.size(84.dp), 84.dp, S.shapeCard, Kind.AUDIO)
         Column(Modifier.weight(1f)) {
-            Txt(s.title, style = T.head, lines = 2)
-            Txt(artistText(s), color = C.dim, lines = 2)
+            Txt(s.title, style = T.head, lines = 2, align = TextAlign.Left)
+            Txt(artistText(s), color = C.dim, lines = 2, align = TextAlign.Left)
         }
     }
     val comma = tr("، ", ", ")
@@ -310,7 +314,7 @@ private fun InfoSheet(a: Acts, s: Song, onClose: () -> Unit) = Sheet(onClose) {
             listOfNotNull(
                 x.format.ifEmpty { null }, if (x.rate > 0) tr("${Fmt.num(x.rate / 1000)} کیلوبیت", "${x.rate / 1000} kbps") else null,
                 if (x.hertz > 0) tr("${Fmt.digits(khz(x.hertz))} کیلوهرتز", "${khz(x.hertz)} kHz") else null,
-            ).joinToString(comma)
+            ).joinToString(comma).let { t -> if (Fmt.fa) "\u2067$t\u2069" else t }
         } ?: "",
     )
     Fact(tr("متن آهنگ", "Lyrics"), if (f?.lyrics == true) tr("دارد", "Yes") else "")
@@ -318,27 +322,27 @@ private fun InfoSheet(a: Acts, s: Song, onClose: () -> Unit) = Sheet(onClose) {
     Fact(tr("اندازه", "Size"), if (s.size > 0) Fmt.size(s.size) else "")
     Fact(tr("افزوده شده", "Added"), if (s.added > 0) Fmt.dateTime(s.added) else "")
     if (s.isFile) {
-        Fact(tr("نشانی", "Path"), s.path)
+        Fact(tr("نشانی", "Path"), s.path, true)
         Buttons { Btn(tr("نمایش در فایل‌ها", "Show in files"), { close(); a.files(s) }, Modifier.weight(1f), Ic.folder, BtnKind.SOFT) }
     }
 }
 
-private fun khz(hz: Int) = (hz / 100).let { if (it % 10 == 0) "${it / 10}" else "${it / 10}.${it % 10}" }
+private fun khz(hz: Int) = (hz / 100).let { if (it % 10 == 0) "${it / 10}" else "${it / 10}" + (if (Fmt.fa) "٫" else ".") + "${it % 10}" }
 
 /** One line of the details; a tap copies it. Lines without a value are left out. */
 @Composable
-private fun Fact(name: String, value: String) {
+private fun Fact(name: String, value: String, path: Boolean = false) {
     val ctx = LocalContext.current
     AnimatedVisibility(value.isNotEmpty(), enter = M.growIn, exit = M.growOut) {
         Row(
             Modifier.fillMaxWidth().tap(S.small, .012f) {
-                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, value))
+                ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(name, value.trim('\u2067', '\u2069')))
                 if (Build.VERSION.SDK_INT < 33) Toaster.show(tr("کپی شد", "Copied"))
             }.heightIn(min = 38.dp).padding(horizontal = 20.dp, vertical = 5.dp),
             Arrangement.spacedBy(16.dp),
         ) {
             Txt(name, Modifier.weight(.36f), T.body, C.dim)
-            Txt(value, Modifier.weight(.64f), T.body, lines = 4)
+            Txt(if (path) pathText(value) else value, Modifier.weight(.64f), T.body, lines = 4, align = TextAlign.Left, ltr = path)
         }
     }
 }

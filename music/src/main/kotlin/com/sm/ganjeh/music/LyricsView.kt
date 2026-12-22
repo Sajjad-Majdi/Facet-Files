@@ -72,7 +72,7 @@ fun readLyrics(s: Song): Lyrics = if (!s.isFile) Lyrics.EMPTY else try {
 @Composable
 fun LyricsView(lyrics: Lyrics?, now: Now, modifier: Modifier = Modifier) {
     val l = lyrics ?: return
-    if (l.isEmpty) { Box(modifier, Alignment.Center) { Empty(Ic.lyrics, tr("بدون متن", "No lyrics")) }; return }
+    if (l.isEmpty) { Box(modifier, Alignment.Center) { Empty(Ic.letterText, tr("بدون متن", "No lyrics")) }; return }
     val p = C
     val view = LocalView.current
     // reading needs a screen that stays on

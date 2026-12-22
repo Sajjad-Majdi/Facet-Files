@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.Entry
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -108,17 +109,22 @@ fun QueueSheet(acts: Acts, onClose: () -> Unit) = Sheet(
     LazyColumn(Modifier.weight(1f, false), ls) {
         itemsIndexed(list, { i, _ -> keys[i] }, { _, _ -> 0 }) { i, s ->
             val on = i == here
-            Row(
-                sortable(sorter, keys[i]).swipeOff {
-                    val at = Music.queue.value.indexOf(s)
-                    if (at < 0) return@swipeOff
+            val off = {
+                // the same song can stand in the queue more than once: this very place counts
+                val q = Music.queue.value
+                val at = if (q.getOrNull(i) == s) i else q.indexOf(s)
+                if (at >= 0) {
                     Music.removeAt(at)
-                    Toaster.undo(tr("«${s.title}» از صف رفت", "“${s.title}” left the queue")) { Music.insert(listOf(s), at) }
-                }.background(if (sorter.key == keys[i]) C.card else C.raised),
+                    Toaster.undo(tr("«${name(s.title)}» از صف رفت", "“${s.title}” left the queue")) { Music.insert(listOf(s), at) }
+                }
+            }
+            Row(
+                sortable(sorter, keys[i]).swipeOff(onOff = off).background(if (sorter.key == keys[i]) C.card else C.raised),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SongRow(
-                    s, Modifier.weight(1f).graphicsLayer { alpha = if (i < here) .55f else 1f }, current = on, playing = on && now?.playing == true, onMenu = { r -> acts.menu(r) { acts.song(s) } },
+                    s, Modifier.weight(1f).graphicsLayer { alpha = if (i < here) .65f else 1f }, current = on, playing = on && now?.playing == true,
+                    onLong = { r -> acts.menu(r) { listOf(Entry(tr("برداشتن از صف", "Remove from queue"), Ic.minus) { off() }) + acts.song(s) } },
                     grip = { Grip(sorter, keys[i], Modifier.size(40.dp, 56.dp)) },
                 ) { if (on) Music.toggle() else Music.jump(i) }
             }
@@ -150,7 +156,7 @@ fun SleepSheet(onClose: () -> Unit) = Sheet(onClose, tr("زمان خواب", "Sl
     }
     Buttons {
         Btn(tr("پایان آهنگ", "End of song"), { Music.sleep(if (at == 0L) null else 0) }, Modifier.weight(1f), if (at == 0L) Ic.check else Ic.music, BtnKind.SOFT)
-        if (left != null) Btn(tr("خاموش", "Turn off"), { Music.sleep(null) }, Modifier.weight(1f), Ic.close)
+        if (at != null) Btn(tr("لغو زمان خواب", "Cancel timer"), { Music.sleep(null) }, Modifier.weight(1f), Ic.close)
         else Btn(tr("شروع", "Start"), { Music.sleep(pick.roundToInt()) }, Modifier.weight(1f), Ic.moon)
     }
 }
@@ -201,7 +207,7 @@ fun EqSheet(onClose: () -> Unit) {
         actions = {
             Row(Modifier.padding(start = 16.dp, end = 12.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                 SwapIcon(when (out) { "wire" -> Ic.headphones; "bluetooth" -> Ic.radio; else -> Ic.volume }, 18.dp)
-                SwapText(when (out) { "wire" -> tr("هدفون", "Headphones"); "bluetooth" -> tr("بلوتوث", "Bluetooth"); else -> tr("بلندگو", "Speaker") }, style = T.small, color = C.dim)
+                SwapText(when (out) { "wire" -> tr("برای هدفون", "For headphones"); "bluetooth" -> tr("برای بلوتوث", "For bluetooth"); else -> tr("برای بلندگو", "For the speaker") }, style = T.small, color = C.dim)
                 Switch(st.on, Modifier.padding(start = 10.dp).padding(end = 4.dp), tr("اکولایزر", "Equalizer")) { Eq.set(st.copy(on = it)) }
             }
         },
@@ -313,7 +319,7 @@ private fun Curve(st: EqState) {
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        for (hz in Eq.bands) Txt(Fmt.digits(if (hz >= 1000) "${hz / 1000}k" else "$hz"), Modifier.weight(1f), T.tiny, p.dim, align = TextAlign.Center)
+        for (hz in Eq.bands) Txt(if (hz < 1000) Fmt.num(hz) else Fmt.num(hz / 1000) + tr("ک", "k"), Modifier.weight(1f), T.tiny, p.dim, align = TextAlign.Center)
     }
 }
 

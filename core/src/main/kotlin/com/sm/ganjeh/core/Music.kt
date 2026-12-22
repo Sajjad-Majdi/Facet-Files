@@ -236,6 +236,7 @@ object Music {
 
     private fun load(p: ExoPlayer, pos: Long) {
         val n = _now.value ?: return
+        resuming = false
         p.repeatMode = mode(n.repeat)
         p.pauseAtEndOfMediaItems = _sleep.value == 0L
         p.playbackParameters = PlaybackParameters(savedSpeed.value)
@@ -483,7 +484,7 @@ object Music {
         }
     }
 
-    internal fun savePos() { loaded()?.let { savedPos.value = it.currentPosition } }
+    internal fun savePos() { loaded()?.let { savedPos.value = if (it.playbackState == Player.STATE_ENDED) 0 else it.currentPosition } }
 
     /** The library changed: songs of the queue get their new names, songs that are gone leave it. */
     private suspend fun follow(songs: List<Song>) {
@@ -578,7 +579,8 @@ object Music {
             delay(need - heard)
             heard = -1
             hearing = null
-            Store.played(s.path)
+            // the song of this moment: item numbers can be old when the queue has just changed
+            _now.value?.song?.let { Store.played(it.path) }
         }
     }
 

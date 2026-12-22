@@ -1,5 +1,7 @@
 package com.sm.ganjeh.music
 
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineStart
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.Orientation
@@ -8,7 +10,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyItemScope
@@ -181,8 +182,9 @@ class Sorter(val list: LazyListState) {
     var held by mutableStateOf(false)
         private set
     private var at = -1
+    private var turn = 0
 
-    fun start(k: Any) { key = k; dy = 0f; held = true; at = list.layoutInfo.visibleItemsInfo.find { it.key == k }?.index ?: -1 }
+    fun start(k: Any) { turn++; key = k; dy = 0f; held = true; at = list.layoutInfo.visibleItemsInfo.find { it.key == k }?.index ?: -1 }
 
     /** True when the row took a new place. */
     fun drag(d: Float): Boolean {
@@ -211,11 +213,11 @@ class Sorter(val list: LazyListState) {
     }
 
     suspend fun drop() {
+        val me = turn
         held = false
         onDrop()
-        val a = Animatable(dy)
-        a.animateTo(0f, M.move()) { dy = value }
-        if (!held) key = null
+        // another row may be taken while this one still settles: then it has the word
+        try { Animatable(dy).animateTo(0f, M.move()) { if (turn == me) dy = value } } finally { if (turn == me) key = null }
     }
 }
 
@@ -242,9 +244,12 @@ fun Grip(s: Sorter, key: Any, modifier: Modifier = Modifier) {
                 var job: Job? = null
                 fun moved(y: Float) { if (s.drag(y)) buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
                 try {
-                    verticalDrag(d.id) { c ->
+                    // every move is taken, so that neither the row (swipe) nor the list gets one
+                    while (true) {
+                        val c = awaitPointerEvent().changes.find { it.id == d.id } ?: break
                         val y = c.positionChange().y
                         c.consume()
+                        if (!c.pressed) break
                         moved(y)
                         if (s.over(28.dp.toPx()) == 0f) { job?.cancel(); job = null } else if (job?.isActive != true) job = scope.launch {
                             while (isActive) {
@@ -259,7 +264,8 @@ fun Grip(s: Sorter, key: Any, modifier: Modifier = Modifier) {
                     }
                 } finally {
                     job?.cancel()
-                    scope.launch { s.drop() }
+                    // also when the row has just gone with its scope
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) { s.drop() }
                 }
             }
         },
@@ -288,7 +294,7 @@ fun Modifier.swipeOff(enabled: Boolean = true, onOff: () -> Unit): Modifier = co
             rememberDraggableState { d -> scope.launch { x.snapTo(x.value + d) } }, Orientation.Horizontal, enabled,
             onDragStopped = { v ->
                 scope.launch {
-                    if (abs(x.value) > w * .38f || abs(v) > 1800 && v * x.value > 0) { x.animateTo(if (x.value > 0) w * 1.1f else -w * 1.1f, M.settle(1f), v); off() } else x.animateTo(0f, M.move(), v)
+                    if (abs(x.value) > w * .38f || abs(v) > 1800 && v * x.value > 0) { x.animateTo(if (x.value > 0) w * 1.1f else -w * 1.1f, M.settle(1f), v); off(); delay(500); x.animateTo(0f, M.move()) } else x.animateTo(0f, M.move(), v)
                 }
             },
         )

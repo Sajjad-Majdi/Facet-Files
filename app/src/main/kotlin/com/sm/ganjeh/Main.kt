@@ -178,7 +178,7 @@ fun Main(activity: MainActivity, first: Int) {
         search?.let { s -> Tint(panePalette(pane)) { SearchPage(s) { search = null } } }
         if (settings) Tint(panePalette(pane)) { SettingsPage(::show) { settings = false } }
         viewing?.let { v -> Tint(panePalette(Pane.GALLERY)) { PhotoViewer(v.list, v.index, v.from) { if (viewing === v) viewing = null } } }
-        playing?.let { r -> if (now != null) Tint(panePalette(Pane.MUSIC)) { NowPlaying(r.takeIf { it != Rect.Zero }) { playing = null } } else playing = null }
+        playing?.let { r -> Tint(panePalette(Pane.MUSIC)) { NowPlaying(r.takeIf { it != Rect.Zero }) { playing = null } } }
         Clashes()
     }
 }

@@ -17,13 +17,16 @@ import kotlin.math.sqrt
 object Waves {
     const val N = 200
 
+    /** places of a long song that are listened to: more than the bars a phone shows, half of the values kept */
+    private const val PLACES = 100
+
     /** packets that are decoded for one bar of a long song */
     private const val PIECES = 5
 
     /** sound values that make one step of the loudness */
     private const val BLOCK = 1152
     private val one = Executors.newSingleThreadExecutor { r ->
-        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "wave")
+        Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 5); r.run() }, "wave")
     }.asCoroutineDispatcher()
 
     private fun file(s: Song) = File(File(Core.app.cacheDir, "waves").apply { mkdirs() }, "${s.path.hashCode()}-${s.modified}-${s.size}")
@@ -72,8 +75,8 @@ object Waves {
                 coroutineContext.ensureActive()
                 val i = if (end) -1 else codec.dequeueInputBuffer(1000)
                 if (i >= 0) {
-                    if (hop && left == 0 && ++bin < N) { ex.seekTo(bin * (durUs / N) + durUs / N / 2, MediaExtractor.SEEK_TO_CLOSEST_SYNC); left = PIECES }
-                    val n = if (hop && bin >= N) -1 else ex.readSampleData(codec.getInputBuffer(i)!!, 0)
+                    if (hop && left == 0 && ++bin < PLACES) { ex.seekTo(bin * (durUs / PLACES) + durUs / PLACES / 2, MediaExtractor.SEEK_TO_CLOSEST_SYNC); left = PIECES }
+                    val n = if (hop && bin >= PLACES) -1 else ex.readSampleData(codec.getInputBuffer(i)!!, 0)
                     if (n < 0) { codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM); end = true }
                     else { codec.queueInputBuffer(i, 0, n, ex.sampleTime.coerceAtLeast(0), 0); ex.advance(); left-- }
                 }

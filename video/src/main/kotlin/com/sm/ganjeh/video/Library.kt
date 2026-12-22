@@ -197,7 +197,7 @@ private fun watchEntry(paths: List<String>, watched: Map<String, Watch>, then: (
 
 private fun menu(p: Pic, room: Room): List<Entry> = listOf(
     watchEntry(listOf(p.path), room.watched),
-    Entry(tr("برداشتن در سینی", "Put on the tray"), Ic.tray) { room.go.carry(listOf(p.path)) },
+    Entry(tr("به سینی", "Put on the tray"), Ic.tray) { room.go.carry(listOf(p.path)) },
     Entry(tr("فرستادن", "Share"), Ic.share) { room.go.share(listOf(p.path)) },
     Entry(tr("نمایش در فایل‌ها", "Show in files"), Ic.folder) { room.go.folder(p.dir, p.path) },
     Entry(tr("جزئیات", "Details"), Ic.info) { room.details(p) },
@@ -469,7 +469,7 @@ private fun ShowPage(room: Room?, key: String, back: () -> Unit) {
             if (s != null && room != null) MenuButton(Ic.more, tr("بیشتر", "More")) {
                 val all = s.parts.map { it.path }
                 listOf(
-                    watchEntry(all, room.watched), Entry(tr("برداشتن همه در سینی", "Put all on the tray"), Ic.tray) { room.go.carry(all) },
+                    watchEntry(all, room.watched), Entry(tr("همه به سینی", "Put all on the tray"), Ic.tray) { room.go.carry(all) },
                     Entry(tr("نمایش در فایل‌ها", "Show in files"), Ic.folder) { room.go.folder(s.parts[0].pic.dir, s.parts[0].path) },
                 )
             }

@@ -31,8 +31,9 @@ class SongFolder(val dir: String, val songs: List<Song>) {
 }
 
 /** The library as the pane shows it. [songs] newest first; [hidden] = short sounds that are kept out. */
-class Lib(val songs: List<Song>, val albums: List<Album>, val artists: List<Artist>, val folders: List<SongFolder>, val hidden: Int) {
-    val byPath: Map<String, Song> by lazy { HashMap<String, Song>(songs.size * 2).also { m -> for (s in songs) m[s.path] = s } }
+class Lib(val songs: List<Song>, val albums: List<Album>, val artists: List<Artist>, val folders: List<SongFolder>, val hidden: Int, all: List<Song> = songs) {
+    /** the short sounds too: a playlist can hold them */
+    val byPath: Map<String, Song> by lazy { HashMap<String, Song>(all.size * 2).also { m -> for (s in all) m[s.path] = s } }
     val byAlbum: Map<String, Album> by lazy { albums.associateBy { it.key } }
     val byArtist: Map<String, Artist> by lazy { artists.associateBy { it.key } }
 }
@@ -116,6 +117,7 @@ fun build(all: List<Song>, short: Boolean): Lib {
         },
         songs.groupBy { it.dir }.map { (d, l) -> SongFolder(d, l.sortedWith { a, b -> NameOrder.compare(a.name, b.name) }) },
         if (short) 0 else all.size - songs.size,
+        all,
     )
 }
 
@@ -183,6 +185,9 @@ fun songLabel(s: Song, by: By, now: Long): String = when (by) {
 
 // ---- words ----
 
+/** A name inside of a sentence keeps its own direction. */
+fun name(s: String) = "\u2068$s\u2069"
+
 fun songsText(n: Int) = tr("${Fmt.num(n)} آهنگ", if (n == 1) "1 song" else "${Fmt.num(n)} songs")
 fun albumsText(n: Int) = tr("${Fmt.num(n)} آلبوم", if (n == 1) "1 album" else "${Fmt.num(n)} albums")
 
@@ -204,8 +209,8 @@ fun artistText(s: Song) = s.artist.ifEmpty { tr("هنرمند ناشناس", "Un
 fun sortText(b: By) = when (b) {
     By.NAME -> tr("نام", "Name")
     By.ARTIST -> tr("هنرمند", "Artist")
-    By.ADDED -> tr("تازه‌ترین", "Newest")
-    By.LENGTH -> tr("بلندترین", "Longest")
+    By.ADDED -> tr("تاریخ", "Date")
+    By.LENGTH -> tr("مدت", "Length")
     By.YEAR -> tr("سال", "Year")
-    By.COUNT -> tr("بیشترین آهنگ", "Most songs")
+    By.COUNT -> tr("تعداد آهنگ", "Songs")
 }

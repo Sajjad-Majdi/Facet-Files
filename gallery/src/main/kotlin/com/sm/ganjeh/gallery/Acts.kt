@@ -104,7 +104,7 @@ internal fun PickBar(sel: Selection<Long>, items: List<Pic>, go: Go) {
         {
             listOf(
                 Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(chosen().map { it.path }); sel.clear() },
-                Entry(tr("هم‌رسانی", "Share"), Ic.share) { go.share(chosen().map { it.path }) },
+                Entry(tr("فرستادن", "Share"), Ic.share) { go.share(chosen().map { it.path }) },
                 Entry(tr("حذف", "Delete"), Ic.trash) { val l = chosen(); sel.clear(); Acts.trash(l) },
             )
         },
@@ -113,7 +113,7 @@ internal fun PickBar(sel: Selection<Long>, items: List<Pic>, go: Go) {
             val fav = l.isNotEmpty() && l.all { it.fav }
             listOfNotNull(
                 Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(items.map { it.id }) },
-                Entry(tr("وارونه کردن انتخاب", "Invert"), Ic.invert) { val old = sel.toSet(); sel.setAll(items.mapNotNull { p -> p.id.takeIf { it !in old } }) },
+                Entry(tr("برعکس کردن انتخاب", "Invert"), Ic.invert) { val old = sel.toSet(); sel.setAll(items.mapNotNull { p -> p.id.takeIf { it !in old } }) },
                 Entry(tr("افزودن به آلبوم", "Add to album"), Ic.folderPlus) { album = l.map { it.path } },
                 Entry(if (fav) tr("برداشتن از پسندیده‌ها", "Remove from favourites") else tr("افزودن به پسندیده‌ها", "Add to favourites"), Ic.heart) { Acts.favourite(l, !fav); sel.clear() },
                 if (l.size == 1) Entry(tr("نمایش در فایل‌ها", "Show in Files"), Ic.folder) { sel.clear(); go.folder(l[0].dir, l[0].path) } else null,

@@ -81,7 +81,7 @@ object Store {
 
     private fun loadLists() {
         val e = rows("SELECT list, path FROM entry ORDER BY list, ord") { it.getLong(0) to it.getString(1) }.groupBy({ it.first }, { it.second })
-        _lists.value = rows("SELECT id, name FROM list ORDER BY ord") { Playlist(it.getLong(0), it.getString(1), e[it.getLong(0)] ?: emptyList()) }
+        _lists.value = rows("SELECT id, name FROM list ORDER BY ord") { Playlist(it.getLong(0), it.getString(1), e[it.getLong(0)]?.distinct() ?: emptyList()) }
     }
 
     private fun loadHearts() { _hearts.value = rows("SELECT path FROM heart ORDER BY at DESC") { it.getString(0) }.toCollection(LinkedHashSet()) }
@@ -127,11 +127,19 @@ object Store {
 
     fun orderLists(ids: List<Long>) {
         val m = _lists.value.associateBy { it.id }
-        _lists.value = ids.mapNotNull { m[it] }
+        _lists.value = ids.mapNotNull { m[it] } + _lists.value.filter { it.id !in ids }
         bg { tx { ids.forEachIndexed { i, id -> db.update("list", values("ord" to i), "id=$id", null) } } }
     }
 
     // ---- marks ----
+
+    /** Many at once; the first of [paths] ends up first. */
+    fun setHearts(paths: List<String>, on: Boolean) {
+        if (paths.isEmpty()) return
+        val now = System.currentTimeMillis()
+        _hearts.value = if (on) LinkedHashSet(paths).apply { addAll(_hearts.value) } else _hearts.value - paths.toSet()
+        bg { tx { paths.forEachIndexed { i, p -> if (on) put("heart", values("path" to p, "at" to now - i)) else db.delete("heart", "path=?", arrayOf(p)) } } }
+    }
 
     fun setHeart(path: String, on: Boolean) {
         _hearts.value = if (on) linkedSetOf(path).apply { addAll(_hearts.value) } else _hearts.value - path

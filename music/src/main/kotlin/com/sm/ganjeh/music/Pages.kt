@@ -1,5 +1,9 @@
 package com.sm.ganjeh.music
 
+import androidx.compose.ui.geometry.Offset
+import com.sm.ganjeh.design.placeName
+import com.sm.ganjeh.design.parts
+import com.sm.ganjeh.design.Scroller
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -103,9 +107,11 @@ fun SongList(
         sorter.onMove = { a, b -> shown = shown?.toMutableList()?.apply { add(b, removeAt(a)) } }
         sorter.onDrop = { shown?.let { if (it !== songs) edit.onOrder.invoke(it) } }
     }
+    // a finger that rests on a handle never starts a selection
+    val picker = remember(sc, sorter) { object : Scroller by sc { override fun keyAt(o: Offset) = if (sorter.held) null else sc.keyAt(o) } }
     Top(sc, active)
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize().dragSelect(sc, sel, ids), ls, pad) {
+        LazyColumn(Modifier.fillMaxSize().dragSelect(picker, sel, ids), ls, pad) {
             if (head != null) item("head", "head") { head(Modifier.animateItem()) }
             if (list == null) waiting()
             else if (list.isEmpty()) item("none") { empty() }
@@ -133,18 +139,18 @@ fun SongList(
             {
                 listOf(
                     Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { acts.go.trash(picked().map { it.path }); sel.clear() },
-                    Entry(tr("گذاشتن در سینی", "Put on the tray"), Ic.tray) { acts.go.carry(picked().map { it.path }); sel.clear() },
-                    Entry(tr("افزودن به فهرست", "Add to playlist"), Ic.listPlus) { acts.toPlaylist(picked()); sel.clear() },
-                    Entry(tr("پخش بعد از این", "Play next"), Ic.playNext) { acts.playNext(picked()); sel.clear() },
+                    Entry(tr("سینی", "Tray"), Ic.tray) { acts.go.carry(picked().map { it.path }); sel.clear() },
+                    Entry(tr("فهرست", "Playlist"), Ic.listPlus) { acts.toPlaylist(picked()); sel.clear() },
+                    Entry(tr("پخش بعدی", "Play next"), Ic.playNext) { acts.playNext(picked()); sel.clear() },
                 )
             },
             {
                 listOfNotNull(
                     Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(ids) },
-                    Entry(tr("وارونه کردن انتخاب", "Invert selection"), Ic.invert) { sel.setAll(ids.filter { it !in sel }) },
+                    Entry(tr("برعکس کردن انتخاب", "Invert selection"), Ic.invert) { sel.setAll(ids.filter { it !in sel }) },
                     Entry(tr("افزودن به صف", "Add to queue"), Ic.enqueue) { acts.enqueue(picked()); sel.clear() },
                     Entry(tr("محبوب", "Favourite"), Ic.heart) { acts.heart(picked()); sel.clear() },
-                    Entry(tr("هم‌رسانی", "Share"), Ic.share) { acts.go.share(picked().map { it.path }) },
+                    Entry(tr("فرستادن", "Share"), Ic.share) { acts.go.share(picked().map { it.path }) },
                     edit?.let { e -> Entry(e.word, Ic.minus) { e.onRemove(picked()); sel.clear() } },
                 )
             },
@@ -244,7 +250,7 @@ fun listName(id: Long) = when (id) {
     else -> tr("پرشنیده‌ها", "Most played")
 }
 
-fun listIcon(id: Long): Icon = when (id) { Place.HEARTS -> Ic.heart; Place.RECENT -> Ic.sparkles; else -> Ic.repeat }
+fun listIcon(id: Long): Icon = when (id) { Place.HEARTS -> Ic.heart; Place.RECENT -> Ic.sparkles; else -> Ic.audioTrack }
 
 /** The songs of a list that makes itself, null = not read yet. */
 @Composable
@@ -254,7 +260,7 @@ private fun ownSongs(id: Long): List<Song>? {
     return when (id) {
         Place.HEARTS -> { val h by Store.hearts.collectAsStateWithLifecycle(); remember(l, h) { h.mapNotNull { l.byPath[it] } } }
         Place.RECENT -> remember(l) { l.songs.take(100) }
-        else -> { val p by Store.plays.collectAsStateWithLifecycle(); remember(l, p) { p.entries.sortedWith(compareByDescending<Map.Entry<String, com.sm.ganjeh.core.Plays>> { it.value.count }.thenByDescending { it.value.last }).asSequence().mapNotNull { l.byPath[it.key] }.take(100).toList() } }
+        else -> { val p by Store.plays.collectAsStateWithLifecycle(); remember(l, p) { p.entries.sortedWith(compareByDescending<Map.Entry<String, com.sm.ganjeh.core.Plays>> { it.value.count }.thenByDescending { it.value.last }).asSequence().mapNotNull { e -> l.byPath[e.key]?.takeIf { l.hidden == 0 || isMusic(it) } }.take(100).toList() } }
     }
 }
 
@@ -289,7 +295,7 @@ fun ListsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Place, Rect
         }
         item("new") {
             Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
-                Btn(tr("آوردن m3u", "Import m3u"), onImport, Modifier.weight(1f), Ic.download, BtnKind.SOFT)
+                Btn(tr("وارد کردن فهرست", "Import"), onImport, Modifier.weight(1f), Ic.download, BtnKind.SOFT)
                 Btn(tr("فهرست تازه", "New playlist"), { acts.newList { open(Place.OfList(it), null) } }, Modifier.weight(1f), Ic.plus)
             }
         }
@@ -307,7 +313,7 @@ private fun listMenu(acts: Acts, l: Playlist, songs: List<Song>, after: () -> Un
     songs,
     listOf(
         Entry(tr("تغییر نام", "Rename"), Ic.edit) { acts.rename(l) },
-        Entry(tr("ساختن فایل m3u8", "Save as m3u8"), Ic.save) { acts.export(l.name, songs) },
+        Entry(tr("خروجی گرفتن", "Export"), Ic.save) { acts.export(l.name, songs) },
         Entry(tr("حذف فهرست", "Delete the playlist"), Ic.trash, danger = true) { after(); drop(l) },
     ),
 )
@@ -353,7 +359,7 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
 
             id == Place.HEARTS -> Edit(
                 null,
-                { gone -> gone.forEach { Store.setHeart(it.path, false) }; Toaster.undo(tr("از محبوب‌ها برداشته شد", "Removed from favourites")) { gone.asReversed().forEach { Store.setHeart(it.path, true) } } },
+                { gone -> Store.setHearts(gone.map { it.path }, false); Toaster.undo(tr("از محبوب‌ها برداشته شد", "Removed from favourites")) { Store.setHearts(gone.map { it.path }, true) } },
                 tr("برداشتن از محبوب‌ها", "Remove from favourites"),
             )
 
@@ -364,7 +370,7 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
         if (mine) l?.name ?: "" else listName(id), onBack = onBack,
         actions = {
             if (l != null) IconBtn(Ic.plus, tr("افزودن آهنگ", "Add songs")) { picking = true }
-            MenuButton(Ic.more, tr("بیشتر", "More")) { if (l != null) listMenu(acts, l, songs.orEmpty()) else acts.group(songs.orEmpty(), listOf(Entry(tr("ساختن فایل m3u8", "Save as m3u8"), Ic.save) { acts.export(listName(id), songs.orEmpty()) })) }
+            MenuButton(Ic.more, tr("بیشتر", "More")) { if (l != null) listMenu(acts, l, songs.orEmpty()) else acts.group(songs.orEmpty(), listOf(Entry(tr("خروجی گرفتن", "Export"), Ic.save) { acts.export(listName(id), songs.orEmpty()) })) }
         },
     ) { pad ->
         SongList(
@@ -389,16 +395,16 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
 
 /** The m3u files of the phone; a tap brings one in. */
 @Composable
-fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("آوردن فهرست پخش", "Import a playlist"), scroll = false) {
+fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("وارد کردن فهرست", "Import a playlist"), scroll = false) {
     val close = LocalClose.current
     val scope = rememberCoroutineScope()
     val files by produceState<List<com.sm.ganjeh.core.Found>?>(null) {
         value = runCatching { Finder.files("m3u") { it.endsWith(".m3u", true) || it.endsWith(".m3u8", true) }.filter { !it.isDir } }.onFailure { warn("find playlists", it) }.getOrDefault(emptyList())
     }
     val l = files
-    if (l == null) Loading() else if (l.isEmpty()) Empty(Ic.queue, tr("فایل m3u در گوشی نیست", "No m3u files on this phone")) else LazyColumn(Modifier.weight(1f, false)) {
+    if (l == null) Loading() else if (l.isEmpty()) Empty(Ic.queue, tr("فایل فهرست پخش در گوشی نیست", "No playlist files on this phone")) else LazyColumn(Modifier.weight(1f, false)) {
         items(l, { it.path }) { f ->
-            Line(f.name, Modifier.animateItem(), Ic.queue, f.path.substringBeforeLast('/').substringAfterLast('/') + "  " + Fmt.date(f.modified)) {
+            Line(f.name, Modifier.animateItem(), Ic.queue, parts(placeName(f.path.substringBeforeLast('/')), Fmt.date(f.modified))) {
                 scope.launch {
                     val r = withContext(Io.disk) { runCatching { M3u.read(File(f.path).readBytes(), f.path, Index.songs.value ?: emptyList()) }.onFailure { warn("import", it) }.getOrNull() }
                     when {
@@ -411,7 +417,7 @@ fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("آوردن فهرست 
                             while (name in have) name = "${r.name} ${Fmt.num(n++)}"
                             Store.newList(name, r.songs.map { it.path })
                             Toaster.show(
-                                if (r.missing == 0) tr("«$name» با ${songsText(r.songs.size)} آمد", "“$name” with ${songsText(r.songs.size)}")
+                                if (r.missing == 0) tr("«${name(name)}» با ${songsText(r.songs.size)} آمد", "“$name” with ${songsText(r.songs.size)}")
                                 else tr("${songsText(r.songs.size)} آمد، ${Fmt.num(r.missing)} پیدا نشد", "${songsText(r.songs.size)}, ${r.missing} not found"),
                             )
                         }
