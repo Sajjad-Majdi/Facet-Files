@@ -151,7 +151,7 @@ fun Rolling(text: String, modifier: Modifier = Modifier, style: TextStyle = T.bo
         AnimatedContent(
             text[i], transitionSpec = {
                 val up = targetState > initialState
-                (slideInVertically(M.place) { if (up) it else -it } + fadeIn(M.fade)).togetherWith(slideOutVertically(M.place) { if (up) -it else it } + fadeOut(M.fade)).using(SizeTransform(false, { _, _ -> M.size }))
+                (slideInVertically(M.place) { if (up) it else -it } + fadeIn(M.fade)).togetherWith(slideOutVertically(M.place) { if (up) -it else it } + fadeOut(M.fade)).using(SizeTransform(true, { _, _ -> M.size }))
             }, label = "",
         ) { Txt(it.toString(), style = style, color = color) }
     }

@@ -39,6 +39,7 @@ import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.Buttons
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.ClashSheet
+import com.sm.ganjeh.design.Glass
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Line
@@ -57,6 +58,7 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.Txt
+import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.say
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tell
@@ -87,25 +89,35 @@ fun TrayStrip(pane: Int) {
     if (items.isNotEmpty()) last = items
     var open by remember { mutableStateOf(false) }
     val folder = LocalShell.current.folder.takeIf { pane == Pane.FILES || pane == Pane.GALLERY }
-    Strip(items.isNotEmpty(), Modifier.tap(S.card, .015f) { open = true }) {
-        Row(Modifier.padding(end = 4.dp)) {
-            last.take(3).forEachIndexed { i, c ->
-                Thumb(c.thumb(), Modifier.offset((-14 * i).dp).rotate((i - 1) * 7f).size(34.dp), 34.dp, S.shapeSmall, c.kind)
+    // in a folder the full strip with its two actions; elsewhere only a small pill, so that the bottom stays calm
+    AnimatedVisibility(items.isNotEmpty() && folder == null && Toaster.now == null, enter = M.growIn, exit = M.growOut) {
+        Glass {
+            Row(Modifier.tap(S.pill, .05f) { open = true }.padding(start = 8.dp, end = 14.dp).height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                Fan(last, 26)
+                Rolling(Fmt.num(last.size), style = T.strong, color = C.accent)
+                Txt(tr("در سینی", "on the tray"), style = T.small, color = C.dim)
             }
         }
-        Row(Modifier.weight(1f).offset((-14 * (last.size.coerceAtMost(3) - 1)).dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+    }
+    Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }) {
+        Fan(last, 34)
+        Row(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Rolling(Fmt.num(last.size), style = T.strong, color = C.accent)
             Txt(tr("در سینی", "on the tray"), style = T.body, color = C.dim)
         }
-        AnimatedVisibility(folder != null, enter = M.popIn, exit = M.popOut) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
-                Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
-            }
-        }
-        AnimatedVisibility(folder == null, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.close, tr("خالی کردن سینی", "Empty the tray")) { emptyTray() } }
+        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
+        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
     }
     if (open) TraySheet { open = false }
+}
+
+/** The things on the tray as a small fan of pictures. */
+@Composable
+private fun Fan(l: List<Carried>, side: Int) {
+    val n = l.size.coerceAtMost(3)
+    Box(Modifier.size((side + (n - 1) * side * 6 / 10).dp, side.dp)) {
+        for (i in 0 until n) Thumb(l[i].thumb(), Modifier.offset((i * side * 6 / 10).dp).rotate((i - 1) * 6f).size(side.dp), side.dp, S.shapeSmall, l[i].kind)
+    }
 }
 
 private fun emptyTray() {
@@ -134,7 +146,7 @@ private fun TraySheet(onClose: () -> Unit) {
                     Thumb(c.thumb(), Modifier.size(42.dp), 42.dp, S.shapeSmall, c.kind)
                     Column(Modifier.weight(1f)) {
                         Txt(c.name, middle = true)
-                        Txt(c.path.substringBeforeLast('/').substringAfterLast('/'), style = T.small, color = C.dim)
+                        Txt(placeName(c.path.substringBeforeLast('/')), style = T.small, color = C.dim)
                     }
                     IconBtn(Ic.close, tr("برداشتن از سینی", "Take off the tray"), size = 18.dp) { Tray.remove(c.path) }
                 }

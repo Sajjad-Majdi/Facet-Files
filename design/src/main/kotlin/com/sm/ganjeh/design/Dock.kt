@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Now
@@ -107,16 +108,17 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
     Column(
         modifier.fillMaxWidth()
             // content goes dark behind the bars, so glass edges stay calm
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .8f), p.bg.copy(alpha = .96f))), alpha = 1f - away) }
+            .drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .86f), p.bg.copy(alpha = .94f), p.bg)), alpha = 1f - away) }
             .graphicsLayer { translationY = away * (size.height + 40) }
-            .onSizeChanged { shell.bottom = with(density) { it.height.toDp() } }
+            .onSizeChanged { shell.bottom = with(density) { it.height.toDp() - 16.dp } }
             .navigationBarsPadding()
-            .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
         strips()
         val sel = shell.selection
-        AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
+        // a message takes the place of the strip for its few seconds: never more than two bars
+        AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null && Toaster.now == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
             var last by remember { mutableStateOf(now) }
             if (now != null) last = now
             last?.let { MusicStrip(it, onDisc) }
@@ -249,13 +251,19 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
     val part = rememberProgress(now)
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
         Row(
-            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.drawBehind {
-                drawRect(p.accent.copy(alpha = .16f), size = Size(size.width * part(), size.height))
-            }.padding(start = 7.dp, end = 4.dp).height(56.dp),
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).height(56.dp),
             Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
         ) {
             val turn = spin(now.playing)
-            Thumb(now.song.thumb(), Modifier.size(42.dp).graphicsLayer { rotationZ = turn() }, 42.dp, S.shapePill, Kind.AUDIO)
+            Box(
+                Modifier.size(46.dp).drawWithContent {
+                    drawContent()
+                    val w = 2.6.dp.toPx()
+                    val z = Size(size.width - w, size.height - w)
+                    drawArc(p.line, 0f, 360f, false, Offset(w / 2, w / 2), z, style = Stroke(w))
+                    drawArc(p.accent, -90f, 360f * part(), false, Offset(w / 2, w / 2), z, style = Stroke(w, cap = StrokeCap.Round))
+                }, Alignment.Center,
+            ) { Thumb(now.song.thumb(), Modifier.size(37.dp).graphicsLayer { rotationZ = turn() }, 37.dp, S.shapePill, Kind.AUDIO) }
             Column(Modifier.weight(1f)) {
                 SwapText(now.song.title, style = T.strong)
                 if (now.song.artist.isNotEmpty()) SwapText(now.song.artist, style = T.small, color = p.dim)
@@ -295,8 +303,16 @@ private fun SelectBar(ui: SelectionUi) {
             val more = ui.more()
             if (more.isNotEmpty()) MenuButton(Ic.more, tr("بیشتر", "More"), entries = ui.more)
             ui.main.forEachIndexed { i, e ->
-                if (i == ui.main.lastIndex) BigBtn(e.icon!!, e.text, Modifier.padding(start = 6.dp, end = 2.dp), 44.dp, false, onClick = e.onClick)
-                else IconBtn(e.icon!!, e.text, color = if (e.danger) p.danger else null, onClick = e.onClick)
+                val main = i == ui.main.lastIndex && !e.danger
+                val c = if (main) p.onAccent else if (e.danger) p.danger else p.text
+                Column(
+                    Modifier.padding(start = if (main) 4.dp else 0.dp).tap(S.pill, .08f, label = e.text, onClick = e.onClick).width(if (main) 66.dp else 56.dp).height(46.dp)
+                        .drawBehind { if (main) drawRoundRect(p.accent, cornerRadius = CornerRadius(size.height / 2)) }.padding(horizontal = 5.dp),
+                    Arrangement.spacedBy(1.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+                ) {
+                    Glyph(e.icon!!, size = 21.dp, color = c)
+                    FitTxt(e.text, style = T.tiny, color = c, min = 7.sp)
+                }
             }
         }
     }

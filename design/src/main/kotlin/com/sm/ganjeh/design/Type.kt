@@ -95,14 +95,30 @@ fun Txt(
     color: Color = C.text,
     lines: Int = 1,
     align: TextAlign = TextAlign.Unspecified,
-    /** cut long file names in the middle, so that the ending stays readable */
+    /** a file name: cut in the middle, and read left to right so that its ending always stands at the right end */
     middle: Boolean = false,
+    /** paths, addresses: left to right whatever letters they begin with */
+    ltr: Boolean = middle,
 ) = BasicText(
     text, modifier,
     // one line starts at its icon in both languages; longer Persian text is right aligned
-    style.merge(color = color, textAlign = if (align == TextAlign.Unspecified && lines == 1) TextAlign.Left else align),
+    style.merge(color = color, textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content, textAlign = if (align == TextAlign.Unspecified && lines == 1) TextAlign.Left else align),
     overflow = if (middle && lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, maxLines = lines,
 )
+
+/** A path whose pieces keep their order also when some of them are Persian. Show it with `ltr = true`. */
+fun pathText(path: String) = path.replace("/", "/\u200E")
+
+/** The short name of a folder for second lines; the root of a storage has a real name instead of "0". */
+fun placeName(path: String): String {
+    val p = path.trimEnd('/')
+    if (p == "/storage/emulated/0" || p == "/sdcard") return tr("حافظه داخلی", "Internal storage")
+    if (p.startsWith("/storage/") && p.indexOf('/', 9) < 0) return tr("کارت حافظه", "Memory card")
+    return p.substringAfterLast('/')
+}
+
+/** Joins the pieces of a second line, the same way everywhere. Empty ones are left out. */
+fun parts(vararg p: String?): String = p.filter { !it.isNullOrEmpty() }.joinToString(if (Lang.fa) "، " else " · ")
 
 /** One line that shrinks down to [min] before it is cut. For buttons and labels in tight places. */
 @Composable

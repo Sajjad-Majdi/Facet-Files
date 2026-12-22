@@ -82,6 +82,8 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.origin
+import com.sm.ganjeh.design.parts
+import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
@@ -156,7 +158,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
     Box(Modifier.fillMaxSize()) {
         Page(tr("جستجو", "Search"), onBack = LocalClose.current) { pad ->
             val h = hits
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 170.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = 150.dp), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
                     val old = recent.value.split('\n').filter { it.isNotEmpty() }
                     items(old, { "r$it" }) { r ->
@@ -177,7 +179,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
                     }
                     if (h.songs.isNotEmpty()) {
                         item("hs") { Group(Pane.MUSIC, tr("آهنگ‌ها", "Songs"), h.songs.size, Modifier.animateItem()) }
-                        itemsIndexed(h.songs, { _, x -> "s${x.id}" }) { i, x -> Hit(q, x.title, listOf(x.artist, x.album).filter { it.isNotEmpty() }.joinToString("  "), Modifier.animateItem(), { Thumb(x.thumb(), it, 44.dp, S.shapeSmall, Kind.AUDIO) }, { go.folder(x.dir, x.path) }) { keep(); go.play(h.songs, i) } }
+                        itemsIndexed(h.songs, { _, x -> "s${x.id}" }) { i, x -> Hit(q, x.title, parts(x.artist, x.album), Modifier.animateItem(), { Thumb(x.thumb(), it, 44.dp, S.shapeSmall, Kind.AUDIO) }, { go.folder(x.dir, x.path) }) { keep(); go.play(h.songs, i) } }
                     }
                     files(Pane.VIDEO, tr("ویدیوها", "Videos"), h.films, q, go) { keep(); go.film(it.path) }
                     files(Pane.FILES, tr("پوشه‌ها", "Folders"), h.folders, q, go) { keep(); go.folder(it.path) }
@@ -205,7 +207,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.files(pane: Int, titl
     item("h$title") { Group(pane, title, l.size, Modifier.animateItem()) }
     items(l, { "f${it.path}" }) { x ->
         Hit(
-            q, x.name, x.path.substringBeforeLast('/').substringAfterLast('/') + (if (x.isDir) "" else "  " + Fmt.size(x.size)), Modifier.animateItem(),
+            q, x.name, parts(placeName(x.path.substringBeforeLast('/')), if (x.isDir) null else Fmt.size(x.size)), Modifier.animateItem(),
             { Thumb(if (x.isDir) null else Kinds.thumb(x.path, x.modified, x.id), it, 44.dp, S.shapeSmall, x.kind) }, if (x.isDir) null else { { go.folder(x.path.substringBeforeLast('/'), x.path) } },
         ) { open(x) }
     }
