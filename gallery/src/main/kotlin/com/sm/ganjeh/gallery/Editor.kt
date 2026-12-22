@@ -349,7 +349,9 @@ private suspend fun store(pic: Pic, e: Edits, replace: Boolean): Pic? = withCont
         val since = System.currentTimeMillis() / 1000 * 1000 - 1000
         val inPlace = replace && Facts.writable(pic.name)
         val dir = if (pic.isLink) Acts.HOME else pic.dir
-        val file = Render.run(pic, e, if (inPlace) pic.name else Render.freeName(Render.name(pic), dir))
+        // the tail of a link is no file name: the other app is asked what it calls the picture
+        val from = if (pic.isLink) pic.with(name = Render.safe(pic.shownName())) else pic
+        val file = Render.run(pic, e, if (inPlace) pic.name else Render.freeName(Render.name(from), dir))
         val end = (if (inPlace) FileOps.replace(pic.path, file.path) else FileOps.copy(listOf(file.path), dir)).tell(quiet = true).await()
         if (end !is OpState.Done || end.summary.failedCount > 0) return@withContext null
         val path = if (inPlace) pic.path else end.summary.results.firstOrNull() ?: "$dir/${file.name}"

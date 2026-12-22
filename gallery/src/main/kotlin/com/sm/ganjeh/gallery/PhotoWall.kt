@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -117,6 +118,8 @@ fun PhotoWall(
     }
     val moving = state.moving
     LaunchedEffect(moving) { if (!moving) state.rested() }
+    // a number for every change of the selection: the same count can be other pictures
+    if (sel != null) LaunchedEffect(sel, painter) { snapshotFlow { sel.toSet() }.collect { painter.picks++ } }
     DisposableEffect(state) {
         Walls.list.add(state)
         onDispose { Walls.list.remove(state); state.shots.clear() }
@@ -221,25 +224,28 @@ private suspend fun PointerInputScope.touch(
         return@awaitEachGesture
     }
     // scrolling belongs to the scroller; a second finger turns it into a pinch at any time
-    var pinching = false
+    // holding = two fingers have the wall now; pinched = this gesture was a pinch at some time
+    var holding = false
+    var pinched = false
     while (true) {
         if (!two) {
             val e = awaitPointerEvent()
             if (e.changes.none { it.pressed }) break
-            if (e.changes.count { it.pressed } < 2) { if (pinching) e.changes.forEach { it.consume() }; continue }
+            if (e.changes.count { it.pressed } < 2) { if (pinched) e.changes.forEach { it.consume() }; continue }
             two = true
         }
         val e = awaitPointerEvent()
         e.changes.forEach { it.consume() }
         if (e.changes.count { it.pressed } < 2) {
-            if (pinching) s.release()
+            if (holding) { s.release(); holding = false }
             two = false
             if (e.changes.none { it.pressed }) break
             continue
         }
         val c = e.calculateCentroid()
         if (c == Offset.Unspecified) continue
-        if (!pinching || !s.grabbed) { s.grab(c.x, c.y); pinching = true }
+        // a finger that comes back takes the wall out of its settling move again
+        if (!holding || !s.grabbed) { s.grab(c.x, c.y); holding = true; pinched = true }
         if (s.pinch(e.calculateZoom(), c.x, c.y)) buzz.performHapticFeedback(HapticFeedbackType.SegmentTick)
     }
 }

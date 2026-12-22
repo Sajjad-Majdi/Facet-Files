@@ -216,6 +216,11 @@ internal object Render {
 
     fun freeName(name: String, dir: String) = Names.free(name, false) { File(dir, it).exists() }
 
+    private val REFUSED = Regex("[\u0000-\u001F\"*/:<>?\\|]")
+
+    /** A name from outside without the signs that storage refuses. */
+    fun safe(name: String) = name.replace(REFUSED, "_").trim().ifEmpty { "photo.jpg" }
+
     private fun draw(pic: Pic, e: Edits): Bitmap {
         val p = Pieces.open(pic)
         val soft: Bitmap?

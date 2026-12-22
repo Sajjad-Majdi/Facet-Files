@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.warn
@@ -95,6 +97,9 @@ private class Doc(path: String) {
     private val r = try { PdfRenderer(fd) } catch (e: Exception) { fd.close(); throw e }
     private var shut = false
     val count = r.pageCount
+
+    // nothing to show: every place that asks for "the page" would break
+    init { if (count <= 0) { close(); throw java.io.IOException("empty pdf") } }
 
     @Synchronized
     fun aspect(i: Int): Float = if (shut) 1.4142f else r.openPage(i).use { it.height.toFloat() / it.width.coerceAtLeast(1) }
@@ -143,6 +148,9 @@ private class PdfState(val doc: Doc, private val scope: CoroutineScope, density:
     var hot by mutableIntStateOf(0)
     var ink by mutableIntStateOf(0)
     var sharp by mutableStateOf<Sharp?>(null)
+    /** goes up when pictures were drawn with a wrong page size: they are drawn again */
+    var redo by mutableIntStateOf(0)
+        private set
     private val cache = LruCache<Int, Bitmap>(7)
     private var run: Work? = null
 
@@ -162,7 +170,16 @@ private class PdfState(val doc: Doc, private val scope: CoroutineScope, density:
     }
 
     /** Takes the true page sizes; what is on screen stays where it is. */
-    fun ratios(r: FloatArray) { val p = at(); ratio = r; lay(); if (y > -head) go(p.first, p.second); fix() }
+    fun ratios(r: FloatArray) {
+        val p = at()
+        for (i in r.indices) if (r[i] != ratio[i]) cache.remove(i)
+        ratio = r
+        lay()
+        if (y > -head) go(p.first, p.second)
+        fix()
+        sharp = null
+        redo++
+    }
 
     /** The page at the top and the part of it that is above the window. */
     fun at(): Pair<Int, Float> { val i = first; return i to ((y + head) / zoom - tops[i]) / (ratio[i] * w).coerceAtLeast(1f) }
@@ -214,11 +231,15 @@ private class PdfState(val doc: Doc, private val scope: CoroutineScope, density:
         val side = w.coerceAtMost(1600f)
         for (i in sequenceOf(*(a..b).toList().toTypedArray(), b + 1, a - 1)) {
             if (i !in 0 until doc.count || cache.get(i) != null || w <= 0) continue
+            var of = 0f
             val bmp = withContext(Doc.one) {
+                of = ratio[i]
                 // an endless page (a web page in one piece) must not take all the memory
-                val k = kotlin.math.sqrt(12e6f / (side * side * ratio[i])).coerceAtMost(1f)
-                runCatching { Bitmap.createBitmap((side * k).toInt().coerceAtLeast(1), (side * k * ratio[i]).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { doc.draw(i, it, it.width.toFloat(), 0f, 0f) } }.onFailure { warn("pdf page $i", it) }.getOrNull()
+                val k = kotlin.math.sqrt(12e6f / (side * side * of)).coerceAtMost(1f)
+                runCatching { Bitmap.createBitmap((side * k).toInt().coerceAtLeast(1), (side * k * of).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { doc.draw(i, it, it.width.toFloat(), 0f, 0f) } }.onFailure { warn("pdf page $i", it) }.getOrNull()
             } ?: continue
+            // its true size came in while it was drawn: not to be kept
+            if (ratio[i] != of) continue
             cache.put(i, bmp)
             ink++
         }
@@ -299,17 +320,27 @@ fun PdfPage(path: String, onClose: () -> Unit) = FullPage(onClose) {
     var bad by remember { mutableStateOf<Reason?>(null) }
     val key = "files.pdf:$path"
     LaunchedEffect(Unit) {
-        val d = withContext(Doc.one) {
-            try { Doc(path) } catch (e: SecurityException) { bad = Reason.Encrypted; null } catch (e: Exception) { warn("pdf", e); bad = Reason.ReadError; null }
-        } ?: return@LaunchedEffect
-        s = PdfState(d, scope, density)
+        var d: Doc? = null
+        try {
+            withContext(Doc.one) {
+                try { d = Doc(path) } catch (e: SecurityException) { bad = Reason.Encrypted } catch (e: Exception) { warn("pdf", e); bad = Reason.ReadError }
+            }
+            s = PdfState(d ?: return@LaunchedEffect, scope, density)
+        } finally {
+            // left while it was still opening: nobody else will close it
+            if (s == null) d?.let { Core.scope.launch(Doc.one) { it.close() } }
+        }
     }
+    fun keep() {
+        val st = s ?: return
+        if (st.w > 0) st.at().let { (i, f) -> Core.sp.edit().apply { if (i == 0 && f < .1f) remove(key) else putString(key, "$i $f") }.apply() }
+    }
+    // a process that dies in the background never disposes
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { keep() }
     DisposableEffect(Unit) {
         onDispose {
-            s?.let { st ->
-                if (st.w > 0) st.at().let { (i, f) -> Core.sp.edit().apply { if (i == 0 && f < .1f) remove(key) else putString(key, "$i $f") }.apply() }
-                Core.scope.launch(Doc.one) { st.doc.close() }
-            }
+            keep()
+            s?.let { st -> Core.scope.launch(Doc.one) { st.doc.close() } }
         }
     }
     val nav = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
@@ -358,8 +389,8 @@ private fun Pages(s: PdfState, pad: androidx.compose.foundation.layout.PaddingVa
                 i = end
             }
         }
-        launch { snapshotFlow { Triple(s.first, s.last, s.w) }.collectLatest { (a, b) -> s.paint(a, b) } }
-        snapshotFlow { floatArrayOf(s.zoom, s.x, s.y, s.hot.toFloat(), s.w, s.h).toList() }.collectLatest { if (s.hot == 0) { delay(120); s.clear() } }
+        launch { snapshotFlow { listOf(s.first, s.last, s.w.toInt(), s.redo) }.collectLatest { (a, b) -> s.paint(a, b) } }
+        snapshotFlow { floatArrayOf(s.zoom, s.x, s.y, s.hot.toFloat(), s.w, s.h, s.redo.toFloat()).toList() }.collectLatest { if (s.hot == 0) { delay(120); s.clear() } }
     }
     val edge = C.line
     val label = tr("صفحه‌ها", "Pages")

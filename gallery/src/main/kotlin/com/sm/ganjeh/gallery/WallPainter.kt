@@ -7,6 +7,9 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.view.animation.AnimationUtils
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -37,6 +40,9 @@ internal fun ink(ctx: Context, d: Density, style: TextStyle): Paint = Paint(Pain
 /** Draws the wall: only what is on screen, and nothing is allocated while the cells stay the same. */
 internal class WallPainter(private val s: WallState, ctx: Context, density: Density) {
     var sel: Selection<Long>? = null
+
+    /** Goes up with every change of [sel]. */
+    var picks by mutableIntStateOf(0)
     lateinit var p: Palette
 
     private val dp = density.density
@@ -66,7 +72,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     private var pinRight = 0f
 
     /** Marks of the date lines while selecting, a few at a time. */
-    private class GroupMark { var g = -1; var level = -1; var count = -1; var on = false; var v = 0f }
+    private class GroupMark { var g = -1; var level = -1; var rev = -1; var plan: Plan? = null; var on = false; var v = 0f }
 
     private val marks = Array(32) { GroupMark() }
 
@@ -442,9 +448,11 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val se = sel ?: return 0f
         val m = marks[g and 31]
         val n = se.count
-        if (m.g != g || m.level != level) { m.g = g; m.level = level; m.count = -1; m.v = -1f }
-        if (m.count != n) {
-            m.count = n
+        val rev = picks
+        if (m.g != g || m.level != level) { m.g = g; m.level = level; m.rev = -1; m.v = -1f }
+        if (m.rev != rev || m.plan !== plan) {
+            m.rev = rev
+            m.plan = plan
             m.on = n > 0
             if (n < l.groups[g + 1] - l.groups[g]) m.on = false
             var i = l.groups[g]

@@ -113,6 +113,7 @@ fun TypePage(root: String, group: Group) {
     val desk = LocalDesk.current
     val sel = rememberSelection()
     val seen = LocalOnScreen.current
+    val fixed = Volumes.flow.collectAsStateWithLifecycle().value?.find { it.path == rootOf(root) }?.readOnly == true
     var items by remember { mutableStateOf<List<Item>?>(null) }
     suspend fun read() = withContext(Io.disk) {
         try {
@@ -133,7 +134,7 @@ fun TypePage(root: String, group: Group) {
         Home.changes().collect { read() }
     }
     val chosen = { items.orEmpty().filter { it.path in sel }.map { it.e } }
-    if (seen) SelectionBar(sel, { desk.main(sel, chosen) }, { desk.more(sel, chosen, { items.orEmpty().map { it.path } }, null) })
+    if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { items.orEmpty().map { it.path } }, null, fixed) })
     Page(
         group.title, onBack = { desk.stack.pop() },
         under = { SwapText(items?.let { l -> parts(Fmt.count(l.size, "فایل", "file", "files"), Fmt.size(l.sumOf { it.e.size })) } ?: " ", Modifier.padding(start = 20.dp), T.small, C.dim) },
@@ -314,8 +315,8 @@ private class PlusPad(private val p: PaddingValues, private val more: Dp) : Padd
 private fun OutSheet(path: String, entries: List<String>?, onClose: () -> Unit) = Sheet(onClose, tr("کجا بیرون بیاید؟", "Extract to")) {
     val desk = LocalDesk.current
     val close = LocalClose.current
-    val near = path.startsWith("/storage/")
-    // an archive from another app lies in our cache: its content goes to the downloads
+    val near = path.startsWith("/storage/") && !Volumes.readOnly(path)
+    // an archive from another app (in our cache) or on a locked card: its content goes to the downloads
     val dir = remember { if (near) parentOf(path) else android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path }
     val own by produceState<String?>(null) {
         value = withContext(Io.disk) {

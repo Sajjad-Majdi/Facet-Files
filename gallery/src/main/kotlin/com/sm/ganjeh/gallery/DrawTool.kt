@@ -245,7 +245,9 @@ internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
     val note = if (pen == Pen.TEXT && pad.picked != 0) w.now.marks.find { it is Note && it.id == pad.picked } as Note? else null
     var held by remember { mutableStateOf<Edits?>(null) }
     val v = if (note != null) pen.value(note.size * w.scale(w.view) / density.density) else pad.sizes[i]
-    val col by animateColorAsState(Color(pad.colours[i]), M.color, label = "")
+    // a picked text shows its own colour
+    val dye = note?.color ?: pad.colours[i]
+    val col by animateColorAsState(Color(dye), M.color, label = "")
     val thick by animateFloatAsState(pen.dp(v), M.move(), label = "")
     val ring by animateFloatAsState(if (pen == Pen.ERASER) 1f else 0f, M.slowFade, label = "")
     val see by animateFloatAsState(if (pen == Pen.MARKER) .5f else 1f, M.slowFade, label = "")
@@ -276,7 +278,7 @@ internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
     } }
     Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).usable(pen != Pen.ERASER)) {
         for (x in COLOURS) {
-            val here = pad.colours[i] == x.argb && pen != Pen.ERASER
+            val here = dye == x.argb && pen != Pen.ERASER
             val on by animateFloatAsState(if (here) 1f else 0f, M.move(), label = "")
             Spacer(
                 Modifier.weight(1f).tap(S.pill, .1f, pen != Pen.ERASER, tr(x.fa, x.en)) {

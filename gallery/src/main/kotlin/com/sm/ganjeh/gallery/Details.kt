@@ -66,6 +66,7 @@ import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -124,6 +125,10 @@ internal fun Details(pic: Pic, onClose: () -> Unit, onChange: (Pic) -> Unit) {
     val ctx = LocalContext.current
     val facts by produceState<Facts?>(null, pic) { value = withContext(Io.disk) { Facts.read(pic) } }
     var dating by remember { mutableStateOf(false) }
+    // the sheet opens with all its rows, so that none is pushed in under a moment later; a slow file does not hold it back
+    var late by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(400); late = true }
+    if (facts == null && !late) return
     Sheet(onClose) {
         val f = facts
         val w = f?.w ?: pic.w

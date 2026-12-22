@@ -142,7 +142,12 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     var details by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf(if (editing) list.getOrNull(index) else null) }
     val first = remember { list }
-    LaunchedEffect(list) { if (list !== first) stage.among(list, index) }
+    LaunchedEffect(list) {
+        if (list === first) return@LaunchedEffect
+        stage.among(list, index)
+        // the editor was opened on a bare link: it saves to the file that the link turned out to be
+        if (edit?.isLink == true) edit = list.getOrNull(index)
+    }
     val pic = stage.list.getOrNull(stage.index)
     stage.palette = p
     stage.radius = with(density) { S.tile.toPx() }
@@ -195,8 +200,8 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                             if (film != null) last = film
                             last?.let { Reins(it) }
                         }
-                        // a phone that lies has no room for the strip beside a film
-                        AnimatedVisibility(stage.list.size > 1 && !(pic?.isVideo == true && lying), enter = M.growIn, exit = M.growOut) { Film(stage) }
+                        // a phone that lies has no room for the strip beside a film; it stays while the finger runs it past one
+                        AnimatedVisibility(stage.list.size > 1 && !(pic?.isVideo == true && lying && !stage.scrubbing), enter = M.growIn, exit = M.growOut) { Film(stage) }
                         if (pic != null) Actions(pic, stage, go, { edit = pic }) { details = true }
                     }
                 }
@@ -286,9 +291,24 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
         } }
     }
     name?.let { x ->
-        NameSheet(tr("تغییر نام", "Rename"), x.name, tr("ذخیره", "Save"), x.dir, { name = null }) { n -> FileOps.rename(x.path, n).tell { s -> if (s.files > 0) stage.replace(x, x.with(name = n)) } }
+        NameSheet(tr("تغییر نام", "Rename"), x.name, tr("ذخیره", "Save"), x.dir, { name = null }) { n ->
+            val op = FileOps.rename(x.path, n)
+            // its own message, so that undo takes the picture on screen back to the old name as well
+            op.tell(quiet = true) { s ->
+                if (s.files > 0) {
+                    val renamed = x.with(name = n)
+                    stage.replace(x, renamed)
+                    Toaster.undo(tr("نام تغییر کرد", "Renamed")) {
+                        op.undo()?.tell(quiet = true) { stage.list.find { it.path == renamed.path }?.let { stage.replace(it, it.with(name = x.name)) } }
+                    }
+                }
+            }
+        }
     }
-    album?.let { x -> AlbumSheet(listOf(x.path), { album = null }) { } }
+    val from = remember { intArrayOf(0) }
+    album?.let { x ->
+        AlbumSheet(listOf(x.path), { album = null }, back = { stage.insert(x, from[0]) }) { moved, _ -> if (moved) { from[0] = stage.list.indexOf(x); stage.remove(x) } }
+    }
     ask?.let { x ->
         Ask(tr("این مورد برای همیشه حذف شود؟", "Delete this forever?"), tr("حذف", "Delete"), { ask = null }) { FileOps.deleteFromTrash(listOf(x.dir.substringAfterLast('/'))).tell(); stage.remove(x) }
     }
@@ -316,7 +336,8 @@ private fun shareLink(ctx: Context, pic: Pic) {
 private fun wallpaper(ctx: Context, pic: Pic) {
     val u = if (pic.isLink) pic.link else Out.uri(pic.path)
     val i = runCatching { WallpaperManager.getInstance(ctx).getCropAndSetWallpaperIntent(u) }.getOrNull()
-        ?: Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).addCategory(Intent.CATEGORY_DEFAULT).setDataAndType(u, Kinds.mime(pic.name)).putExtra("mimeType", Kinds.mime(pic.name)), null)
+        // the chooser passes the inner intent on: that one carries the right to read
+        ?: Intent.createChooser(Intent(Intent.ACTION_ATTACH_DATA).addCategory(Intent.CATEGORY_DEFAULT).setDataAndType(u, Kinds.mime(pic.name)).putExtra("mimeType", Kinds.mime(pic.name)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), null)
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching { ctx.startActivity(i) }.onFailure { warn("wallpaper", it); Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
 }
@@ -352,14 +373,20 @@ private fun Film(stage: Stage) {
                         return@awaitEachGesture
                     }
                     val speed = VelocityTracker()
+                    var fling = 0f
                     stage.holdStrip()
-                    horizontalDrag(s.id) { c ->
-                        val dx = c.position.x - c.previousPosition.x
-                        c.consume()
-                        speed.addPosition(c.uptimeMillis, c.position)
-                        stage.page = (stage.page - dx * stage.way / step).coerceIn(-.4f, stage.list.lastIndex + .4f)
+                    try {
+                        horizontalDrag(s.id) { c ->
+                            val dx = c.position.x - c.previousPosition.x
+                            c.consume()
+                            speed.addPosition(c.uptimeMillis, c.position)
+                            stage.page = (stage.page - dx * stage.way / step).coerceIn(-.4f, stage.list.lastIndex + .4f)
+                        }
+                        fling = -speed.calculateVelocity().x * stage.way / step
+                    } finally {
+                        // also when the strip is taken away under the finger: the stage must not stay held
+                        stage.settleStrip(fling)
                     }
-                    stage.settleStrip(-speed.calculateVelocity().x * stage.way / step)
                 }
             }
             .drawBehind {

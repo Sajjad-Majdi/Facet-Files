@@ -63,6 +63,8 @@ internal class Library(
     val big: List<Album>,
     val rest: List<Album>,
     val hidden: List<Album>,
+    /** the screenshot folders: one card stands for all of them, but each can be opened and filled */
+    val screens: List<Album>,
     val favourites: Album,
     val videos: Album,
     val shots: Album,
@@ -72,11 +74,11 @@ internal class Library(
         Albums.FAV -> favourites
         Albums.VIDEOS -> videos
         Albums.SHOTS -> shots
-        else -> big.find { it.key == key } ?: rest.find { it.key == key } ?: hidden.find { it.key == key }
+        else -> places.find { it.key == key }
     }
 
     /** All folders a picture can be put into, the camera first. */
-    val places get() = big + rest + hidden
+    val places by lazy { big + rest + screens + hidden }
 }
 
 internal object Albums {
@@ -98,6 +100,10 @@ internal object Albums {
     internal fun isShots(dir: String) = dir.substringAfterLast('/').let { it.equals("Screenshots", true) || it.equals("Screenshot", true) }
 
     fun name(dir: String): String = when {
+        // a restored page asks before the library is read
+        dir == FAV -> tr("پسندیده‌ها", "Favourites")
+        dir == VIDEOS -> tr("ویدیوها", "Videos")
+        dir == SHOTS -> tr("اسکرین‌شات‌ها", "Screenshots")
         isCamera(dir) -> tr("دوربین", "Camera")
         isShots(dir) -> tr("اسکرین‌شات‌ها", "Screenshots")
         dir.endsWith("/Download") -> tr("دانلودها", "Downloads")
@@ -119,8 +125,9 @@ internal object Albums {
         val (off, on) = albums.partition { it.hidden }
         val big = on.filter { isCamera(it.key) } + pins.mapNotNull { p -> on.find { it.key == p && !isCamera(p) } }
         val shots = seen.filter { isShots(it.dir) && it.dir !in hid }
+        val (screens, rest) = on.filter { it !in big }.partition { isShots(it.key) }
         return Library(
-            all, big, on.filter { it !in big && !isShots(it.key) }, off,
+            all, big, rest, off, screens,
             Album(FAV, tr("پسندیده‌ها", "Favourites"), seen.filter { it.fav }), Album(VIDEOS, tr("ویدیوها", "Videos"), all.filter { it.isVideo }),
             Album(SHOTS, tr("اسکرین‌شات‌ها", "Screenshots"), shots), memories(all),
         )
