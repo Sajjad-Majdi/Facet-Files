@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -182,16 +183,32 @@ val LocalPalette = compositionLocalOf { Palette.of(Pane.hues[0], true) }
 val C: Palette
     @Composable @ReadOnlyComposable get() = LocalPalette.current
 
-/** Gives [content] the colours of [target]; a change (theme, cover) flows instead of jumping. */
+/** [target] as it looks at this moment: a change (theme, cover) flows instead of jumping. */
 @Composable
-fun Tint(target: Palette, place: Any? = null, content: @Composable () -> Unit) {
+fun flowing(target: Palette): Palette {
     var shown by remember { mutableStateOf(target) }
-    // at another [place] the new colours are there with the first frame, like those of the page
-    var at by remember { mutableStateOf(place) }
-    if (at != place) { at = place; shown = target }
     LaunchedEffect(target) {
         val from = shown
         if (from !== target) animate(0f, 1f, animationSpec = M.tone) { t, _ -> shown = Palette.mix(from, target, t) }
     }
-    CompositionLocalProvider(LocalPalette provides shown, content = content)
+    return shown
+}
+
+/** Gives [content] the colours of [target]; a change flows. */
+@Composable
+fun Tint(target: Palette, content: @Composable () -> Unit) = CompositionLocalProvider(LocalPalette provides flowing(target), content = content)
+
+/**
+ * The colour of a thing that changes by itself (chosen, pressed, on). While the whole palette moves (theme, cover, another pane) it goes along
+ * at once: a second motion after the first one would leave it behind in the old colours.
+ */
+@Composable
+fun flow(target: Color): State<Color> {
+    val p = C
+    val a = remember { androidx.compose.animation.Animatable(target) }
+    val world = remember { arrayOf(p) }
+    LaunchedEffect(target, p) {
+        if (world[0] !== p) { world[0] = p; a.snapTo(target) } else if (a.targetValue != target) a.animateTo(target, M.color)
+    }
+    return a.asState()
 }

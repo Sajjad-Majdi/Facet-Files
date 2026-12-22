@@ -201,14 +201,18 @@ fun BoxScope.FastScroll(s: Scroller, top: Dp, bottom: Dp, minItems: Int = 40, la
     val part = { if (held) at else (s.first.toFloat() / (s.total - s.visible).coerceAtLeast(1)).coerceIn(0f, 1f) }
     if (show == 0f) return
     val knob = 46.dp
+    // the way the handle can go; a very short window has none: then there is no handle
+    val span = with(androidx.compose.ui.platform.LocalDensity.current) { track - knob.toPx() }.let { if (it > 1f) it else 0f }
+    val way by rememberUpdatedState(span)
     val right = Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopRight)
     Hands { Box(right.padding(top = top, bottom = bottom).fillMaxHeight().onSizeChanged { track = it.height.toFloat() }) {
         Box(
-            Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (part() * (track - knob.toPx())).roundToInt()) }.graphicsLayer { alpha = show; translationX = (1 - show) * 20.dp.toPx() }
+            Modifier.align(Alignment.TopEnd).offset { IntOffset(0, (part() * span).roundToInt()) }.graphicsLayer { alpha = if (span > 0f) show else 0f; translationX = (1 - show) * 20.dp.toPx() }
                 .width(30.dp).padding(start = 8.dp)
                 .pointerInput(s) {
                     awaitEachGesture {
                         val d = awaitFirstDown()
+                        if (way <= 0f) return@awaitEachGesture
                         d.consume()
                         at = part()
                         held = true
@@ -216,7 +220,7 @@ fun BoxScope.FastScroll(s: Scroller, top: Dp, bottom: Dp, minItems: Int = 40, la
                         verticalDrag(d.id) { c ->
                             val dy = c.position.y - c.previousPosition.y
                             c.consume()
-                            at = (at + dy / (track - knob.toPx())).coerceIn(0f, 1f)
+                            if (way > 0f) at = (at + dy / way).coerceIn(0f, 1f)
                             job?.cancel()
                             job = scope.launch { s.to((at * (s.total - 1)).roundToInt().coerceAtLeast(0)) }
                         }
@@ -229,7 +233,7 @@ fun BoxScope.FastScroll(s: Scroller, top: Dp, bottom: Dp, minItems: Int = 40, la
                 },
         ) { Spacer(Modifier.width(22.dp).padding(top = knob)) }
         if (grow > .01f) Box(
-            Modifier.align(Alignment.TopEnd).offset { IntOffset(-44.dp.roundToPx(), (part() * (track - knob.toPx())).roundToInt()) }
+            Modifier.align(Alignment.TopEnd).offset { IntOffset(-44.dp.roundToPx(), (part() * span).roundToInt()) }
                 .graphicsLayer { alpha = grow.coerceIn(0f, 1f); scaleX = .6f + .4f * grow; scaleY = scaleX; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, .5f) }
                 .background(p.accent, S.shapePill).padding(horizontal = 16.dp, vertical = 9.dp),
         ) { SwapText(label(s.first), style = T.strong, color = p.onAccent) }
@@ -251,17 +255,20 @@ fun <K : Any> Modifier.dragSelect(s: Scroller, sel: Selection<K>, keys: List<K>)
         var before = emptySet<K>()
         var job: Job? = null
         var pos = Offset.Zero
+        // the list as it was at the long press: it may change under the finger
+        var had = emptyList<K>()
         var map = emptyMap<K, Int>()
         fun update() {
             val i = map[s.keyAt(pos) ?: return] ?: return
             if (i == last) return
             last = i
             val r = if (i < start) i..start else start..i
-            sel.setAll(before + r.map { all[it] })
+            sel.setAll(before + r.map { had[it] })
             buzz.performHapticFeedback(HapticFeedbackType.SegmentTick)
         }
         fun begin(o: Offset): Boolean {
-            map = HashMap<K, Int>(all.size * 2).apply { all.forEachIndexed { i, k -> put(k, i) } }
+            had = all
+            map = HashMap<K, Int>(had.size * 2).apply { had.forEachIndexed { i, k -> put(k, i) } }
             pos = o
             start = map[s.keyAt(o) as? K] ?: return false
             before = sel.toSet()

@@ -95,10 +95,10 @@ fun Txt(
     color: Color = C.text,
     lines: Int = 1,
     align: TextAlign = TextAlign.Unspecified,
-    /** a file name: cut in the middle, and read left to right so that its ending always stands at the right end */
+    /** a file name: cut in the middle. It reads in the direction of its own first letter, so the ending always comes last */
     middle: Boolean = false,
     /** paths, addresses: left to right whatever letters they begin with */
-    ltr: Boolean = middle,
+    ltr: Boolean = false,
 ) = BasicText(
     text, modifier,
     // names of every script start where the content starts
@@ -112,10 +112,8 @@ fun Txt(
 /** A path whose pieces keep their order also when some of them are Persian. Show it with `ltr = true`. */
 fun pathText(path: String) = path.replace("/", "/\u200E")
 
-/** A file name for places that take only a text: it reads left to right, its ending stays at the right end. */
-fun fileText(name: String) = "\u200E$name"
-
-private val ENDING = Regex("\\.[A-Za-z0-9]{1,6}$")
+/** A file name inside of a longer text: it keeps its own direction, whatever stands around it. */
+fun fileText(name: String) = "\u2068$name\u2069"
 
 /** The short name of a folder for second lines; the root of a storage has a real name instead of "0". */
 fun placeName(path: String): String {
@@ -144,7 +142,8 @@ fun FitTxt(text: String, modifier: Modifier = Modifier, style: TextStyle = T.bod
  */
 @Composable
 fun PaneTitle(title: String, modifier: Modifier = Modifier, size: Float = 27f, color: Color = C.text, pull: () -> Float = { 0f }) {
-    val text = remember(title) { if (ENDING.containsMatchIn(title)) fileText(title) else title }
+    val text = title
+    val fromRight = fromRight
     val res = LocalContext.current.resources
     val px = with(LocalDensity.current) { size.sp.toPx() }
     val paint = remember(px) {
@@ -177,7 +176,7 @@ fun PaneTitle(title: String, modifier: Modifier = Modifier, size: Float = 27f, c
                 paint.color = color.toArgb()
                 val shown = if (paint.measureText(text) > this.size.width + 1) TextUtils.ellipsize(text, paint, this.size.width, TextUtils.TruncateAt.END) else text
                 val f = paint.fontMetrics
-                drawIntoCanvas { it.nativeCanvas.drawText(shown, 0, shown.length, 0f, this.size.height / 2 - (f.ascent + f.descent) / 2, paint) }
+                drawIntoCanvas { it.nativeCanvas.drawText(shown, 0, shown.length, if (fromRight) this.size.width - paint.measureText(shown, 0, shown.length) else 0f, this.size.height / 2 - (f.ascent + f.descent) / 2, paint) }
             },
     )
 }

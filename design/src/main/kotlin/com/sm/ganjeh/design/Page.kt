@@ -47,6 +47,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,7 +86,7 @@ class Shell {
     /** While set, the dock is the selection bar. */
     var selection by mutableStateOf<SelectionUi?>(null)
 
-    /** The folder on screen in the Files pane, where the tray can be put down; null = none (set by the pane). */
+    /** The folder on screen, where the tray can be put down; null = none. Set by the pane while it is the active one, emptied when the pane changes. */
     var folder by mutableStateOf<String?>(null)
 
     /** The active pane icon was tapped again: the page scrolls to its top. */
@@ -308,13 +309,26 @@ fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, grows: (P) -> B
     val shift = with(density) { 36.dp.roundToPx() } * if (fromRight) -1 else 1
     val back = remember { Animatable(0f) }
     var edge by remember { mutableIntStateOf(0) }
+    // the page that was pulled away goes on from where the finger left it
+    var gone by remember { mutableIntStateOf(-1) }
+    var goneAt by remember { mutableFloatStateOf(0f) }
     PredictiveBackHandler(active && stack.depth > 1) { flow ->
         try {
             flow.collect { edge = it.swipeEdge; back.snapTo(it.progress) }
+            gone = stack.top.id
+            goneAt = back.value
             stack.pop()
             back.snapTo(0f)
         } catch (e: CancellationException) {
             back.animateTo(0f, M.move())
+        }
+    }
+    // what a closed page had saved goes with it
+    val had = remember { HashSet<Int>() }
+    LaunchedEffect(stack) {
+        snapshotFlow { stack.list.map { it.id } }.collect { l ->
+            had.filter { it !in l }.forEach { holder.removeState(it); had.remove(it) }
+            had.addAll(l)
         }
     }
     val shell = LocalShell.current
@@ -336,7 +350,7 @@ fun <P : Any> StackHost(stack: Stack<P>, active: Boolean = true, grows: (P) -> B
     ) { (at, _) ->
         Box(
             Modifier.fillMaxSize().graphicsLayer {
-                val b = if (at.id == stack.top.id) back.value else 0f
+                val b = if (at.id == stack.top.id) back.value else if (at.id == gone) goneAt else 0f
                 if (b > 0f) { translationX = (if (edge == BackEventCompat.EDGE_LEFT) 1 else -1) * 40.dp.toPx() * b; scaleX = 1f - .07f * b; scaleY = scaleX; alpha = 1f - .3f * b }
             },
         ) { holder.SaveableStateProvider(at.id) { content(at.page) } }

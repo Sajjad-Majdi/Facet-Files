@@ -66,7 +66,7 @@ fun FilesPane(active: Boolean) {
         stack.list.removeAll { gone(it.page.base) }
     }
     val here = (stack.top.page as? Place.Folder)?.path?.takeIf { p -> !isClosed(p, rootOf(p)) && volumes?.find { it.path == rootOf(p) }?.readOnly != true }
-    LaunchedEffect(here) { shell.folder = here }
+    LaunchedEffect(here, active) { if (active) shell.folder = here }
 
     CompositionLocalProvider(LocalDesk provides desk) {
         StackHost(stack, active, { it == Place.Space }) { p ->

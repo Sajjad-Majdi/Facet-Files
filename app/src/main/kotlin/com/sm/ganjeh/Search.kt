@@ -89,6 +89,7 @@ import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -124,12 +125,14 @@ private suspend fun look(q: String, sieve: Sieve): Hits = coroutineScope {
     val files = Finder.files(q, sieve) { query.ranges(it) != null }
     val g = files.groupBy { it.kind }
     val byPath = if (g[Kind.IMAGE] != null) Index.byDir() else emptyMap()
-    val pics = g[Kind.IMAGE].orEmpty().mapNotNull { f -> byPath[f.path.substringBeforeLast('/')]?.find { it.path == f.path } }
+    // what the photo library does not know (hidden folders, rare types) is shown all the same; drawings open in another app, so they stand with the files
+    fun drawing(f: Found) = f.name.endsWith(".svg", true)
+    val pics = g[Kind.IMAGE].orEmpty().filter { !drawing(it) }.map { f -> byPath[f.path.substringBeforeLast('/')]?.find { it.path == f.path } ?: loosePic(f.path) }
     val known = songs.await()
     val have = known.mapTo(HashSet()) { it.path }
     Hits(
         known, pics, g[Kind.VIDEO].orEmpty(), g[Kind.FOLDER].orEmpty(),
-        files.filter { it.kind != Kind.IMAGE && it.kind != Kind.VIDEO && it.kind != Kind.FOLDER && it.path !in have },
+        files.filter { (it.kind != Kind.IMAGE || drawing(it)) && it.kind != Kind.VIDEO && it.kind != Kind.FOLDER && it.path !in have },
     )
 }
 
@@ -145,6 +148,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
     var here by rememberSaveable { mutableStateOf(inside.isNotEmpty()) }
     var hits by remember { mutableStateOf<Hits?>(null) }
     var busy by remember { mutableStateOf(false) }
+    val recentRaw by recent.flow.collectAsStateWithLifecycle()
     val keys = LocalSoftwareKeyboardController.current
     val sieve = Sieve(chips.getOrNull(kind)?.kinds ?: emptySet(), if (big) 100_000_000 else 0, if (fresh) remember { System.currentTimeMillis() - 7 * 86_400_000L } else 0, if (here) inside else "")
     val q = state.text.toString()
@@ -168,7 +172,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
             val h = hits
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = with(density) { bar.toDp() }), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
-                    val old = recent.value.split('\n').filter { it.isNotEmpty() }
+                    val old = recentRaw.split('\n').filter { it.isNotEmpty() }
                     items(old, { "r$it" }) { r ->
                         Line(r, Modifier.animateItem(), Ic.clock, end = { IconBtn(Ic.close, tr("حذف", "Remove"), size = 17.dp) { recent.value = old.filter { it != r }.joinToString("\n") } }) { state.setTextAndPlaceCursorAtEnd(r) }
                     }
@@ -178,7 +182,7 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
                         item("hp") { Group(Pane.GALLERY, tr("عکس‌ها", "Photos"), h.pics.size, Modifier.animateItem()) }
                         item("p") {
                             LazyRow(Modifier.animateItem(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                itemsIndexed(h.pics, { _, x -> x.id }) { i, x ->
+                                itemsIndexed(h.pics, { _, x -> x.path }) { i, x ->
                                     val at = remember { Origin() }
                                     Thumb(x.thumb(), Modifier.animateItem().origin(at).tap(S.small, label = x.name) { keep(); go.photos(h.pics, i, at.rect) }.size(96.dp), 96.dp, S.shapeSmall, Kind.IMAGE)
                                 }
@@ -196,7 +200,11 @@ fun SearchPage(inside: String, onClose: () -> Unit) = FullPage(onClose) {
             }
         }
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bar = it.height }.drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg, p.bg))) }
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { bar = it.height }.drawBehind {
+                // the results fade out above the chips; behind the chips and the field nothing shines through
+                val fade = 18.dp.toPx().coerceAtMost(size.height)
+                drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg), 0f, fade))
+            }
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = if (tight) 0.dp else 18.dp, bottom = if (tight) 0.dp else 10.dp),
         ) {
             androidx.compose.animation.AnimatedVisibility(!tight, enter = M.growIn, exit = M.growOut) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp)) {

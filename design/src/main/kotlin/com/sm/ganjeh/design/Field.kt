@@ -76,8 +76,8 @@ fun Field(
     val has by remember(state) { derivedStateOf { state.text.isNotEmpty() } }
     val up by animateFloatAsState(if (focused || has) 1f else 0f, M.move(), label = "")
     val ring by animateFloatAsState(if (focused || error != null) 1f else 0f, M.move(), label = "")
-    val ringColor by animateColorAsState(if (error != null) p.danger else if (focused) p.accent else p.line, M.color, label = "")
-    val labelColor by animateColorAsState(if (error != null) p.danger else if (focused) p.accent else p.dim, M.color, label = "")
+    val ringColor by flow(if (error != null) p.danger else if (focused) p.accent else p.line)
+    val labelColor by flow(if (error != null) p.danger else if (focused) p.accent else p.dim)
     val shake = remember { Animatable(0f) }
     LaunchedEffect(error) { if (error != null) { shake.snapTo(1f); shake.animateTo(0f, androidx.compose.animation.core.spring(.18f, 900f)) } }
     val req = remember { FocusRequester() }

@@ -91,7 +91,7 @@ enum class BtnKind { MAIN, SOFT, PLAIN, DANGER }
 fun Btn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Icon? = null, kind: BtnKind = BtnKind.MAIN, enabled: Boolean = true, busy: Boolean = false) {
     val p = C
     Hands {
-    val bg by animateColorAsState(when (kind) { BtnKind.MAIN -> p.accent; BtnKind.SOFT -> p.soft; BtnKind.PLAIN -> p.soft.copy(alpha = 0f); BtnKind.DANGER -> p.danger }, M.color, label = "")
+    val bg by flow(when (kind) { BtnKind.MAIN -> p.accent; BtnKind.SOFT -> p.soft; BtnKind.PLAIN -> p.soft.copy(alpha = 0f); BtnKind.DANGER -> p.danger })
     val fg = when (kind) { BtnKind.MAIN -> p.onAccent; BtnKind.SOFT -> p.onSoft; BtnKind.PLAIN -> p.accent; BtnKind.DANGER -> p.onDanger }
     Row(
         modifier.usable(enabled || busy).tap(S.pill, .04f, enabled && !busy, onClick = onClick).drawBehind { drawRoundRect(bg, cornerRadius = CornerRadius(size.height)) }
@@ -165,8 +165,8 @@ fun Rolling(text: String, modifier: Modifier = Modifier, style: TextStyle = T.bo
 fun Switch(on: Boolean, modifier: Modifier = Modifier, label: String? = null, onChange: ((Boolean) -> Unit)?) {
     val p = C
     val t by animateFloatAsState(if (on) 1f else 0f, M.move(), label = "")
-    val track by animateColorAsState(if (on) p.accent else p.line, M.color, label = "")
-    val knob by animateColorAsState(if (on) p.onAccent else p.raised, M.color, label = "")
+    val track by flow(if (on) p.accent else p.line)
+    val knob by flow(if (on) p.onAccent else if (p.dark) p.dim else p.raised)
     val m = if (onChange != null) modifier.tap(S.pill, .05f, label = label, role = Role.Switch) { onChange(!on) } else modifier
     Spacer(
         m.semantics { toggleableState = ToggleableState(on) }.size(46.dp, 28.dp).drawBehind {
@@ -270,17 +270,18 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
     val x = remember { Animatable(0f) }
     // 0 = no place known yet
     val w = remember { Animatable(0f) }
+    // places are counted from where the reading starts, so a change of the language turns the light over together with the row
     val goal = at[selected]
     val rtl = fromRight
     LaunchedEffect(goal) {
         if (goal == null) return@LaunchedEffect
-        if (w.value == 0f) { x.snapTo(goal.first); w.snapTo(goal.second); return@LaunchedEffect }
+        val mid = goal.first + goal.second / 2
+        val to = (mid - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue.takeIf { it != Int.MAX_VALUE } ?: 0)
+        if (w.value == 0f) { x.snapTo(goal.first); w.snapTo(goal.second); sc.scrollTo(to); return@LaunchedEffect }
         kotlinx.coroutines.coroutineScope {
             launch { x.animateTo(goal.first, M.settle()) }
             launch { w.animateTo(goal.second, M.settle()) }
-            // the scroll counts from where the content starts
-            val mid = goal.first + goal.second / 2
-            launch { sc.animateScrollTo(((if (rtl) sc.maxValue + sc.viewportSize - mid else mid) - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue), M.settle()) }
+            launch { sc.animateScrollTo(to, M.settle()) }
         }
     }
     Row(
@@ -296,14 +297,14 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
             if (l > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
             if (r > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - r)), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = mode)
         }.horizontalScroll(sc).padding(pad).drawBehind {
-            if (w.value > 0f) drawRoundRect(p.soft, Offset(x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
+            if (w.value > 0f) drawRoundRect(p.soft, Offset(if (rtl) size.width - x.value - w.value else x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { i, s ->
-            val c by animateColorAsState(if (i == selected) p.onSoft else p.dim, M.color, label = "")
+            val c by flow(if (i == selected) p.onSoft else p.dim)
             Row(
-                Modifier.onGloballyPositioned { at[i] = it.positionInParent().x to it.size.width.toFloat() }.tap(17.dp, .06f, role = Role.Tab, lit = false) { onSelect(i) }
+                Modifier.onGloballyPositioned { val a = it.positionInParent().x; val z = it.size.width.toFloat(); at[i] = (if (rtl) (it.parentLayoutCoordinates?.size?.width ?: 0) - a - z else a) to z }.tap(17.dp, .06f, role = Role.Tab, lit = false) { onSelect(i) }
                     .semantics { this.selected = i == selected }.height(44.dp).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
             ) {
@@ -318,9 +319,9 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
 @Composable
 fun Chip(text: String, modifier: Modifier = Modifier, on: Boolean = false, icon: Icon? = null, onClose: (() -> Unit)? = null, onClick: () -> Unit) {
     val p = C
-    val bg by animateColorAsState(if (on) p.soft else p.card, M.color, label = "")
-    val ln by animateColorAsState(if (on) p.soft else p.line, M.color, label = "")
-    val fg by animateColorAsState(if (on) p.onSoft else p.dim, M.color, label = "")
+    val bg by flow(if (on) p.soft else p.card)
+    val ln by flow(if (on) p.soft else p.line)
+    val fg by flow(if (on) p.onSoft else p.dim)
     Row(
         modifier.tap(S.small, .05f, onClick = onClick).clip(S.shapeSmall).drawBehind { drawRect(bg) }.border(1.dp, ln, S.shapeSmall).height(34.dp).padding(horizontal = 11.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
@@ -423,9 +424,9 @@ fun Dancing(playing: Boolean, modifier: Modifier = Modifier, color: Color = C.ac
 @Composable
 fun Loading(modifier: Modifier = Modifier) {
     val p = C
-    val t = rememberInfiniteTransition(label = "").animateFloat(0f, 4f, infiniteRepeatable(tween(1300, easing = LinearEasing)), "")
+    val t = if (LocalOnScreen.current) rememberInfiniteTransition(label = "").animateFloat(0f, 4f, infiniteRepeatable(tween(1300, easing = LinearEasing)), "") else null
     Box(modifier.fillMaxWidth().padding(40.dp), Alignment.Center) {
-        Spacer(Modifier.size(44.dp).drawBehind { panes({ i -> val d = ((t.value - i + 4) % 4); (1f - d / 2.2f).coerceIn(.18f, 1f) }, p) })
+        Spacer(Modifier.size(44.dp).drawBehind { panes({ i -> val d = (((t?.value ?: 0f) - i + 4) % 4); (1f - d / 2.2f).coerceIn(.18f, 1f) }, p) })
     }
 }
 

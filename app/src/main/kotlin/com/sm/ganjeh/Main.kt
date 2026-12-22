@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -20,8 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Index
@@ -41,6 +46,10 @@ import com.sm.ganjeh.design.Go
 import com.sm.ganjeh.design.LocalBackdrop
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
+import com.sm.ganjeh.design.LocalPalette
+import com.sm.ganjeh.design.Clashes
+import com.sm.ganjeh.design.Palette
+import com.sm.ganjeh.design.flowing
 import com.sm.ganjeh.design.LocalShell
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Pane
@@ -86,7 +95,7 @@ fun Main(activity: MainActivity, first: Int) {
 
     fun show(i: Int) {
         if (i !in alive) alive.add(i)
-        if (i != pane) { shell.slim = 0f; shell.selection = null }
+        if (i != pane) { shell.slim = 0f; shell.selection = null; shell.folder = null }
         pane = i
         Prefs.lastPane.value = i
     }
@@ -96,21 +105,20 @@ fun Main(activity: MainActivity, first: Int) {
             private fun away() { viewing = null; playing = null; search = null; settings = false }
             override fun open(path: String, among: List<String>, from: Rect?) {
                 val name = path.substringAfterLast('/')
+                // a folder can be called "photos.zip"
+                if (File(path).isDirectory) { folder(path); return }
                 when (Kinds.of(name)) {
                     Kind.IMAGE -> if (name.endsWith(".svg", true)) openWith(path) else Core.scope.launch {
                         val dir = path.substringBeforeLast('/')
                         val known = Index.byDir()[dir]?.associateBy { it.path } ?: emptyMap()
-                        val want = among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.IMAGE }.ifEmpty { listOf(path) }
+                        val want = among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.IMAGE && !it.endsWith(".svg", true) }.ifEmpty { listOf(path) }
                         val list = want.map { known[it] ?: loosePic(it) }
                         val i = list.indexOfFirst { it.path == path }
                         withContext(Dispatchers.Main) { if (i < 0) photos(listOf(loosePic(path)), 0, from) else photos(list, i, from) }
                     }
 
                     Kind.AUDIO -> Core.scope.launch {
-                        val dir = path.substringBeforeLast('/')
-                        val known = Index.songs.value?.filter { it.dir == dir }?.associateBy { it.path } ?: emptyMap()
-                        val list = among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.AUDIO }.ifEmpty { listOf(path) }
-                            .map { known[it] ?: looseSong(it, it.substringAfterLast('/').substringBeforeLast('.')) }
+                        val list = songsOf(among.filter { Kinds.of(it.substringAfterLast('/')) == Kind.AUDIO }.ifEmpty { listOf(path) }, path.substringBeforeLast('/'))
                         withContext(Dispatchers.Main) { play(list, list.indexOfFirst { it.path == path }.coerceAtLeast(0)) }
                     }
 
@@ -119,7 +127,7 @@ fun Main(activity: MainActivity, first: Int) {
                     Kind.ZIP -> if (name.endsWith(".zip", true) || name.endsWith(".jar", true) || name.endsWith(".cbz", true)) ask(path, FilesDoor.Ask.Kind.ZIP) else openWith(path)
                     Kind.APK -> if (name.endsWith(".apk", true)) ask(path, FilesDoor.Ask.Kind.APK) else openWith(path)
                     Kind.PDF -> ask(path, FilesDoor.Ask.Kind.PDF)
-                    Kind.FOLDER, Kind.DOC, Kind.OTHER -> if (File(path).isDirectory) folder(path) else openWith(path)
+                    Kind.FOLDER, Kind.DOC, Kind.OTHER -> openWith(path)
                 }
             }
 
@@ -128,7 +136,7 @@ fun Main(activity: MainActivity, first: Int) {
             override fun album(dir: String) { away(); GalleryDoor.album = dir; show(Pane.GALLERY) }
             override fun songs(dir: String) { away(); MusicDoor.folder = dir; show(Pane.MUSIC) }
             override fun films(dir: String) { away(); VideoDoor.folder = dir; show(Pane.VIDEO) }
-            override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) viewing = Viewing(list, index, from) }
+            override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) { search = null; settings = false; viewing = Viewing(list, index, from) } }
             override fun play(songs: List<Song>, index: Int) = Music.play(songs, index)
             override fun nowPlaying(from: Rect?) { if (Music.now.value != null) playing = from ?: Rect.Zero }
             override fun film(uri: String, next: List<String>, from: Rect?, at: Long) {
@@ -164,10 +172,14 @@ fun Main(activity: MainActivity, first: Int) {
     LaunchedEffect(bad) { bad?.let { Toaster.show(tr("«${it.title}» پخش نشد", "“${it.title}” could not be played"), danger = true); Music.errorSeen() } }
 
     CompositionLocalProvider(LocalShell provides shell, LocalBackdrop provides back, LocalGo provides go) {
-        val covered = viewing != null || playing != null && now != null
+        val covered = viewing != null || playing != null && now != null || search != null || settings
+        val started = LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle().value.isAtLeast(Lifecycle.State.STARTED)
+        val turn = rememberTurn(pane)
+        val glass = List(4) { flowing(panePalette(it)) }
         Box(Modifier.fillMaxSize()) {
-            Panes(pane, alive, back, covered)
-            Tint(panePalette(pane), pane) {
+            Panes(turn, glass, pane, alive, back, covered, started)
+            // the dock takes its colours from the same motion as the pages
+            CompositionLocalProvider(LocalPalette provides Palette.mix(glass[turn.from], glass[turn.to], turn.part), LocalOnScreen provides (started && !covered)) {
                 Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter)) {
                     ToastStrip()
                     OpStrip()
@@ -183,17 +195,40 @@ fun Main(activity: MainActivity, first: Int) {
     }
 }
 
+/** The change from one pane to another: pages, page colour and dock all read [part], so they move as one. */
+@Stable
+private class Turn(first: Int) {
+    var from by mutableIntStateOf(first)
+    var to by mutableIntStateOf(first)
+
+    /** The change is decided but its motion has not begun: nothing may be drawn with the end of the last one. */
+    var fresh by mutableStateOf(false)
+    val t = Animatable(1f)
+    val part get() = if (fresh) 0f else t.value
+
+    /** The last change has as good as arrived. */
+    val still by derivedStateOf { !fresh && (from == to || t.value > .985f) }
+}
+
+/** A change that comes while one is running waits for its end (a finger along the dock): pages never jump, and those in between are left out. */
+@Composable
+private fun rememberTurn(pane: Int): Turn {
+    val s = remember { Turn(pane) }
+    if (s.to != pane && s.still) { s.from = s.to; s.to = pane; s.fresh = true }
+    LaunchedEffect(s.to) { if (s.from != s.to) { s.t.snapTo(0f); s.fresh = false; s.t.animateTo(1f, M.settle()); s.from = s.to } }
+    return s
+}
+
 /** The panes stay alive once seen, so that switching is instant and nothing loses its place. Only the visible one is laid out on screen. */
 @Composable
-private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdrop, covered: Boolean) {
-    var from by remember { mutableIntStateOf(pane) }
-    var to by remember { mutableIntStateOf(pane) }
-    val t = remember { Animatable(1f) }
-    if (to != pane) { from = to; to = pane }
-    LaunchedEffect(pane) { if (from != to) { t.snapTo(0f); t.animateTo(1f, M.settle()); from = to } }
-    val bg = panePalette(pane).bg
-    com.sm.ganjeh.design.Sides(bg)
-    Box(Modifier.fillMaxSize().backdrop(back, bg).drawBehind { drawRect(bg) }) {
+private fun Panes(turn: Turn, glass: List<Palette>, pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdrop, covered: Boolean, started: Boolean) {
+    val from = turn.from
+    val to = turn.to
+    val one = glass[from]
+    val two = glass[to]
+    fun ground() = lerp(one.bg, two.bg, turn.part.coerceIn(0f, 1f))
+    com.sm.ganjeh.design.Sides(two.bg)
+    Box(Modifier.fillMaxSize().backdrop(back, ::ground).drawBehind { drawRect(ground()) }) {
         for (i in alive) key(i) {
             val on = i == to || i == from
             Box(
@@ -202,7 +237,7 @@ private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdr
                     layout(p.width, p.height) {
                         if (on) p.placeWithLayer(0, 0, if (i == to) 1f else 0f) {
                             if (from != to) {
-                                val v = t.value
+                                val v = turn.part
                                 val dir = if (to > from) 1 else -1
                                 val w = 56.dp.toPx() * dir
                                 if (i == to) { alpha = (v * 1.4f - .2f).coerceIn(0f, 1f); translationX = w * (1f - v) } else { alpha = (1f - v * 1.8f).coerceIn(0f, 1f); translationX = -w * v }
@@ -213,15 +248,13 @@ private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdr
             ) {
                 val active = i == pane && !covered
                 // glass inside of the panes must not look at the layer it is part of (it would draw itself for ever)
-                CompositionLocalProvider(LocalOnScreen provides (on && !covered), LocalBackdrop provides null) {
-                    Tint(panePalette(i)) {
+                CompositionLocalProvider(LocalOnScreen provides (on && !covered && started), LocalBackdrop provides null, LocalPalette provides glass[i]) {
                         when (i) {
                             Pane.FILES -> FilesPane(active)
                             Pane.GALLERY -> GalleryPane(active)
                             Pane.MUSIC -> MusicPane(active)
                             else -> VideoPane(active)
                         }
-                    }
                 }
             }
         }
@@ -232,6 +265,12 @@ private fun Panes(pane: Int, alive: List<Int>, back: com.sm.ganjeh.design.Backdr
 fun loosePic(path: String): Pic {
     val f = File(path)
     return Pic(0, path.substringBeforeLast('/'), f.name, f.lastModified(), f.lastModified(), f.length(), 0, 0, if (Kinds.of(f.name) == Kind.VIDEO) 0 else -1, false)
+}
+
+/** The songs of these files; what the library does not know is played all the same. */
+private fun songsOf(paths: List<String>, dir: String): List<Song> {
+    val known = Index.songs.value?.filter { it.dir == dir }?.associateBy { it.path } ?: emptyMap()
+    return paths.map { known[it] ?: looseSong(it, it.substringAfterLast('/').substringBeforeLast('.')) }
 }
 
 /** What the launcher, a notification or another app wants. */
@@ -250,13 +289,15 @@ private fun answer(i: Intent, go: Go, show: (Int) -> Unit) {
             Core.scope.launch {
                 val path = realPath(u)
                 val mime = i.type ?: Core.app.contentResolver.getType(u) ?: ""
+                val sound = mime.startsWith("audio/") || mime == "application/ogg"
+                // the song is known before the player is asked for: it opens only for a song that is there
+                val song = if (!sound) emptyList() else if (path != null) songsOf(listOf(path), path.substringBeforeLast('/')) else listOf(looseSong(u.toString(), nameOf(u).substringBeforeLast('.')))
                 withContext(Dispatchers.Main) {
                     when {
+                        sound -> { go.play(song); show(Pane.MUSIC); go.nowPlaying(null) }
                         path != null -> go.open(path)
-                        mime.startsWith("audio/") || mime == "application/ogg" -> { go.play(listOf(looseSong(u.toString(), nameOf(u).substringBeforeLast('.')))); show(Pane.MUSIC); go.nowPlaying(null) }
                         else -> keep(u)?.let { go.open(it) } ?: Toaster.show(tr("باز نشد", "It could not be opened"), danger = true)
                     }
-                    if (path != null && mime.startsWith("audio/")) { show(Pane.MUSIC); go.nowPlaying(null) }
                 }
             }
         }

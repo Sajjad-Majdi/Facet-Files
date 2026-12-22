@@ -125,12 +125,14 @@ fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, ac
         leaving = true
         scope.launch { y.animateTo(1f, M.settle(), v / h); done() }
     }
-    fun settle(v: Float) { if (v > 1200 || y.value > .35f && v > -400) leave(v) else scope.launch { y.animateTo(0f, M.move(), v / h) } }
+    fun settle(v: Float) { if (leaving) return; if (v > 1200 || y.value > .35f && v > -400) leave(v) else scope.launch { y.animateTo(0f, M.move(), v / h) } }
     LaunchedEffect(Unit) { y.animateTo(0f, M.settle()) }
     BackHandler { leave() }
     val nested = remember {
         object : NestedScrollConnection {
             fun drag(d: Float): Float {
+                // on its way out nothing may stop it: it would stay for ever
+                if (leaving) return 0f
                 val n = (y.value + d / h).coerceAtLeast(0f)
                 val used = (n - y.value) * h
                 if (used != 0f) scope.launch(start = CoroutineStart.UNDISPATCHED) { y.snapTo(n) }
@@ -174,7 +176,7 @@ fun Sheet(onClose: () -> Unit, title: String? = null, scroll: Boolean = true, ac
                     .background(p.raised)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .nestedScroll(nested)
-                    .draggable(rememberDraggableState { nested.drag(it) }, Orientation.Vertical, onDragStopped = { settle(it) }),
+                    .draggable(rememberDraggableState { nested.drag(it) }, Orientation.Vertical, enabled = !leaving, onDragStopped = { settle(it) }),
             ) {
                 Spacer(
                     Modifier.align(Alignment.CenterHorizontally).padding(top = 9.dp, bottom = 5.dp).size(34.dp, 4.dp).drawBehind {
@@ -229,7 +231,8 @@ fun Menu(from: Rect, onClose: () -> Unit, entries: () -> List<Entry>) = Over {
     val scope = rememberCoroutineScope()
     val list = remember { entries() }
     val done by rememberUpdatedState(onClose)
-    fun leave(then: (() -> Unit)? = null) { then?.invoke(); scope.launch { t.animateTo(0f, M.fade); done() } }
+    var leaving by remember { mutableStateOf(false) }
+    fun leave(then: (() -> Unit)? = null) { if (leaving) return; leaving = true; then?.invoke(); scope.launch { t.animateTo(0f, M.fade); done() } }
     LaunchedEffect(Unit) { t.animateTo(1f, M.move()) }
     BackHandler { leave() }
     val p = C
@@ -266,8 +269,8 @@ fun Menu(from: Rect, onClose: () -> Unit, entries: () -> List<Entry>) = Over {
             ) {
                 val col = if (e.danger) p.danger else if (e.checked) p.accent else p.text
                 if (e.icon != null) Glyph(e.icon, size = 20.dp, color = if (e.danger || e.checked) col else p.dim)
-                Txt(e.text, Modifier.weight(1f, false), if (e.checked) T.strong else T.body, col)
-                if (e.checked) { Spacer(Modifier.weight(1f)); Glyph(Ic.check, size = 18.dp, color = p.accent) }
+                Txt(e.text, Modifier.weight(1f), if (e.checked) T.strong else T.body, col)
+                if (e.checked) Glyph(Ic.check, size = 18.dp, color = p.accent)
             }
         }
     }

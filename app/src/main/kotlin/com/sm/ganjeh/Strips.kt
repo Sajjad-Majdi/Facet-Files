@@ -31,6 +31,7 @@ import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.Tray
 import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.ops.Op
+import com.sm.ganjeh.core.ops.OpKind
 import com.sm.ganjeh.core.ops.OpState
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.HandRow
@@ -40,7 +41,6 @@ import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.BtnKind
 import com.sm.ganjeh.design.Buttons
 import com.sm.ganjeh.design.C
-import com.sm.ganjeh.design.ClashSheet
 import com.sm.ganjeh.design.Glass
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.IconBtn
@@ -58,6 +58,8 @@ import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.Strip
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.ensureActive
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.Txt
@@ -92,6 +94,9 @@ fun TrayStrip(pane: Int) {
     var last by remember { mutableStateOf(items) }
     if (items.isNotEmpty()) last = items
     var open by remember { mutableStateOf(false) }
+    // the same work must not start twice
+    val ops by FileOps.active.collectAsStateWithLifecycle()
+    val busy = ops.any { (it.kind == OpKind.Copy || it.kind == OpKind.Move) && it.items.any { p -> items.any { c -> c.path == p } } }
     val folder = LocalShell.current.folder.takeIf { pane == Pane.FILES || pane == Pane.GALLERY }
     // in a folder the full strip with its two actions; elsewhere only a small pill, so that the bottom stays calm
     AnimatedVisibility(items.isNotEmpty() && folder == null && Toaster.now == null, enter = M.growIn, exit = M.growOut) {
@@ -103,8 +108,8 @@ fun TrayStrip(pane: Int) {
         } }
     }
     Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }, hand = {
-        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
-        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
+        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT, enabled = !busy)
+        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp), enabled = !busy)
     }) {
         Fan(last, 34)
         Box(Modifier.weight(1f)) { Lying(last.size, T.body) }
@@ -139,7 +144,8 @@ private fun emptyTray() {
 private fun putDown(folder: String?, move: Boolean) {
     folder ?: return
     val paths = Tray.items.value.map { it.path }
-    if (move) FileOps.move(paths, folder).tell { Tray.clear() } else FileOps.copy(paths, folder).tell { Tray.clear() }
+    // what was stopped or failed stays on the tray
+    (if (move) FileOps.move(paths, folder) else FileOps.copy(paths, folder)).tell(whole = { Tray.clear() })
 }
 
 @Composable
@@ -147,7 +153,11 @@ private fun TraySheet(onClose: () -> Unit) {
     val items by Tray.items.collectAsStateWithLifecycle()
     val go = LocalGo.current
     val folder = LocalShell.current.folder
-    Sheet(onClose, tr("سینی", "Tray"), scroll = false, tail = { Txt(Fmt.size(items.sumOf { if (it.isDir) 0 else it.size }), style = T.small, color = C.dim) }) {
+    // folders are counted; until then there is no number
+    val size by produceState(if (items.none { it.isDir }) items.sumOf { it.size } else -1L, items) {
+        value = withContext(Dispatchers.IO) { items.sumOf { c -> if (c.isDir) File(c.path).walk().onEach { ensureActive() }.sumOf { if (it.isFile) it.length() else 0L } else c.size } }
+    }
+    Sheet(onClose, tr("سینی", "Tray"), scroll = false, tail = { AnimatedVisibility(size >= 0, enter = M.popIn, exit = M.popOut) { SwapText(Fmt.size(size.coerceAtLeast(0)), style = T.small, color = C.dim) } }) {
         val close = LocalClose.current
         LaunchedEffect(items.isEmpty()) { if (items.isEmpty()) close() }
         LazyColumn(Modifier.weight(1f, false).heightIn(min = 60.dp)) {
@@ -161,16 +171,18 @@ private fun TraySheet(onClose: () -> Unit) {
                 }
             }
         }
-        Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Arrangement.SpaceBetween) {
-            Btn(tr("خالی کردن", "Empty"), { emptyTray() }, kind = BtnKind.PLAIN, icon = Ic.close)
+        // three words side by side: only the main one has room for an icon too
+        Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+            Btn(tr("خالی کردن", "Empty"), { emptyTray() }, Modifier.weight(1f), kind = BtnKind.PLAIN)
             Btn(tr("فشرده‌سازی", "Zip"), {
                 val l = Tray.items.value.map { it.path }
+                if (l.isEmpty()) return@Btn
                 val dir = folder ?: l.first().substringBeforeLast('/')
-                val name = if (l.size == 1) l[0].substringAfterLast('/').substringBeforeLast('.') else dir.substringAfterLast('/')
+                val name = (if (l.size == 1) l[0].substringAfterLast('/').substringBeforeLast('.') else dir.substringAfterLast('/')).ifBlank { "archive" }
                 close()
-                FileOps.zip(l, "$dir/$name.zip").tell { s -> Tray.clear(); s.results.firstOrNull()?.let { go.folder(dir, it) } }
-            }, kind = BtnKind.PLAIN, icon = Ic.zip)
-            Btn(tr("فرستادن", "Share"), { go.share(items.map { it.path }) }, kind = BtnKind.SOFT, icon = Ic.share)
+                FileOps.zip(l, "$dir/$name.zip").tell(whole = { Tray.clear() }) { s -> s.results.firstOrNull()?.let { go.folder(dir, it) } }
+            }, Modifier.weight(1.12f), kind = BtnKind.PLAIN)
+            Btn(tr("فرستادن", "Share"), { go.share(items.map { it.path }) }, Modifier.weight(1.25f), kind = BtnKind.SOFT, icon = Ic.share)
         } }
     }
 }
@@ -220,15 +232,4 @@ private fun OpsSheet(onClose: () -> Unit) {
         }
         Buttons { Btn(tr("ادامه در پس‌زمینه", "Go on in the background"), close, Modifier.weight(1f), kind = BtnKind.SOFT) }
     }
-}
-
-/** Opens the question of the running operation, wherever the user is. */
-@Composable
-fun Clashes() {
-    val op by FileOps.current.collectAsStateWithLifecycle()
-    val o = op ?: return
-    val st by o.state.collectAsStateWithLifecycle()
-    var held by remember { mutableStateOf<Pair<Op, com.sm.ganjeh.core.ops.Clash>?>(null) }
-    (st as? OpState.Asking)?.let { if (held?.second !== it.clash) held = o to it.clash }
-    held?.let { h -> androidx.compose.runtime.key(h.second) { ClashSheet(h.first, h.second) { if (held === h) held = null } } }
 }

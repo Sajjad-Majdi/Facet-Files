@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
@@ -83,9 +86,10 @@ private fun done(k: OpKind, s: Summary): String? = when (k) {
 
 /**
  * Follows an operation to its end and tells the user in one short line, with undo where that works. Use it for every [FileOps] call of the UI:
- * `FileOps.trash(paths).tell()`. [then] gets the summary on the main thread when at least a part was done.
+ * `FileOps.trash(paths).tell()`. [then] gets the summary on the main thread when at least a part was done; [whole] is called
+ * only when it came to its end without a failure and did something.
  */
-fun Op.tell(quiet: Boolean = false, then: (Summary) -> Unit = {}): Op {
+fun Op.tell(quiet: Boolean = false, whole: () -> Unit = {}, then: (Summary) -> Unit = {}): Op {
     Core.scope.launch(Dispatchers.Main) {
         val end = await()
         val s = end.summary
@@ -100,9 +104,22 @@ fun Op.tell(quiet: Boolean = false, then: (Summary) -> Unit = {}): Op {
             )
             !quiet -> done(kind, s)?.takeIf { s.files > 0 }?.let { if (canUndo) Toaster.undo(it, undo) else Toaster.show(it) }
         }
+        if (end is OpState.Done && s.failedCount == 0 && (s.files > 0 || s.results.isNotEmpty())) whole()
         if (end is OpState.Done || s.files > 0) then(s)
     }
     return this
+}
+
+/** Opens the question of the running operation, wherever the user is. Every window that starts operations has it once. */
+@Composable
+fun Clashes() {
+    val op by FileOps.current.collectAsStateWithLifecycle()
+    var held by remember { mutableStateOf<Pair<Op, Clash>?>(null) }
+    op?.let { o ->
+        val st by o.state.collectAsStateWithLifecycle()
+        (st as? OpState.Asking)?.let { if (held?.second !== it.clash) held = o to it.clash }
+    }
+    held?.let { h -> key(h.second) { ClashSheet(h.first, h.second) { if (held === h) held = null } } }
 }
 
 /** The question when two things want the same name. */
@@ -112,6 +129,9 @@ fun ClashSheet(op: Op, clash: Clash, onClose: () -> Unit) {
     var answered by remember { mutableStateOf(false) }
     Sheet({ if (!answered) op.cancel(); onClose() }, tr("این نام تکراری است", "This name is taken")) {
         val close = LocalClose.current
+        // answered somewhere else, or stopped from the notification: the question is over
+        val st by op.state.collectAsStateWithLifecycle()
+        LaunchedEffect(st) { if ((st as? OpState.Asking)?.clash !== clash) { answered = true; close() } }
         fun give(c: Choice) { answered = op.answer(clash, c, all); close() }
         Side(tr("تازه", "New"), clash.new)
         Side(tr("موجود", "Existing"), clash.old)

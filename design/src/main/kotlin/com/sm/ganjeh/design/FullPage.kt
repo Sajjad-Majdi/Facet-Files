@@ -28,7 +28,7 @@ val LocalOnScreen = compositionLocalOf { true }
 
 /**
  * A page over the whole window (search, settings, text reader). Rises from below, follows the back gesture, leaves the same way.
- * Its own bars float over it: the page has a fresh [Shell] and [Backdrop]. Close it from inside with `LocalClose.current()`.
+ * Its own bars float over it: the page has a fresh [Shell]. Close it from inside with `LocalClose.current()`.
  */
 @Composable
 fun FullPage(onClose: () -> Unit, content: @Composable () -> Unit) = Over {
@@ -43,10 +43,9 @@ fun FullPage(onClose: () -> Unit, content: @Composable () -> Unit) = Over {
         try { flow.collect { drag.snapTo(it.progress) }; leave() } catch (e: CancellationException) { drag.animateTo(0f, M.move()) }
     }
     val shell = remember { Shell() }
-    val back = rememberBackdrop()
     val p = C
     Sides(p.bg)
-    CompositionLocalProvider(LocalClose provides ::leave, LocalShell provides shell, LocalBackdrop provides back) {
+    CompositionLocalProvider(LocalClose provides ::leave, LocalShell provides shell) {
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 val v = t.value
@@ -54,9 +53,9 @@ fun FullPage(onClose: () -> Unit, content: @Composable () -> Unit) = Over {
                 alpha = (v * 1.5f - .1f).coerceIn(0f, 1f)
                 scaleX = 1f - .06f * drag.value; scaleY = scaleX
                 if (drag.value > 0f) { clip = true; shape = S.shapeSheet }
-            }.pointerInput(Unit) { detectTapGestures { } }.backdrop(back, p.bg).drawBehind { drawRect(p.bg) },
+            }.pointerInput(Unit) { detectTapGestures { } }.drawBehind { drawRect(p.bg) },
         ) {
-            // glass inside of the page must not look at the layer it is part of: it would draw itself for ever
+            // glass inside of the page must not look at the panes below it
             CompositionLocalProvider(LocalBackdrop provides null, content = content)
         }
     }

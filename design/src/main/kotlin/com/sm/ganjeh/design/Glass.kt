@@ -49,10 +49,13 @@ fun rememberBackdrop(): Backdrop {
  * Marks what lies behind the glass. Glass INSIDE of this content must get `LocalBackdrop provides null`: a layer that shows itself
  * recurses for ever and kills the process.
  */
-fun Modifier.backdrop(b: Backdrop, bg: Color): Modifier = this
+fun Modifier.backdrop(b: Backdrop, bg: Color): Modifier = backdrop(b) { bg }
+
+/** The same with a ground that moves. */
+fun Modifier.backdrop(b: Backdrop, bg: () -> Color): Modifier = this
     .onGloballyPositioned { b.at = it.positionInRoot() }
     .drawWithContent {
-        b.bg = bg
+        b.bg = bg()
         b.layer.record { this@drawWithContent.drawContent() }
         drawLayer(b.layer)
     }

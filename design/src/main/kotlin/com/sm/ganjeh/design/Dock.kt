@@ -3,13 +3,12 @@ package com.sm.ganjeh.design
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -26,12 +25,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,12 +64,20 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.unit.Dp
+import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Music
 import com.sm.ganjeh.core.Now
+import com.sm.ganjeh.core.Song
+import com.sm.ganjeh.core.Thumbs
 import com.sm.ganjeh.core.thumb
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -120,7 +129,7 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
         AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null && Toaster.now == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
             var last by remember { mutableStateOf(now) }
             if (now != null) last = now
-            last?.let { MusicStrip(it, onDisc) }
+            last?.let { MusicStrip(it, now != null, onDisc) }
         }
         AnimatedContent(
             sel != null, Modifier.graphicsLayer {
@@ -135,12 +144,14 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
                 shell.selection?.let { ui = it }
                 ui?.let { SelectBar(it) }
             } else Row(verticalAlignment = Alignment.CenterVertically) {
-                AnimatedVisibility(
-                    now != null && pane != Pane.MUSIC, enter = expandHorizontally(M.size) + fadeIn(M.slowFade) + scaleIn(M.move(), .5f), exit = shrinkHorizontally(M.size) + fadeOut(M.fade) + scaleOut(M.move(), .5f),
-                ) {
-                    var last by remember { mutableStateOf(now) }
-                    if (now != null) last = now
-                    last?.let { Disc(it, onDisc) }
+                // the place of the disc stays free in the music pane: the icons must not move away under the finger
+                val room by animateDpAsState(if (now != null) 64.dp else 0.dp, M.move(), label = "")
+                Box(Modifier.width(room.coerceAtLeast(0.dp)).wrapContentWidth(Alignment.End, true)) {
+                    androidx.compose.animation.AnimatedVisibility(now != null && pane != Pane.MUSIC, enter = fadeIn(M.slowFade) + scaleIn(M.move(), .5f), exit = fadeOut(M.fade) + scaleOut(M.move(), .5f)) {
+                        var last by remember { mutableStateOf(now) }
+                        if (now != null) last = now
+                        last?.let { Disc(it, now != null, onDisc) }
+                    }
                 }
                 PanePill(shell, pane, onPane)
                 Spacer(Modifier.width(8.dp))
@@ -158,7 +169,7 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
     val cur by rememberUpdatedState(pane)
     var finger by remember { mutableFloatStateOf(-1f) }
     val x by animateFloatAsState(if (finger >= 0) finger else pane.toFloat(), M.move(), label = "")
-    // the colours of the page already move: the light takes them as they are, so both change in the same moment
+    // the colours of the dock move together with the page: the light and the icons take them as they are, so all change in the same moment
     val light = p.accent
     Glass {
         Row(
@@ -198,7 +209,8 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
                     Modifier.width(56.dp).height(56.dp).tap(S.pill, .1f, label = paneName(i), role = Role.Tab) { if (i == pane) shell.toTop++ else onPane(i) }.semantics { selected = i == pane },
                     Alignment.Center,
                 ) {
-                    Glyph(paneIcons[i], Modifier.graphicsLayer { translationY = -8.5.dp.toPx() * on; scaleX = 1f - .1f * on; scaleY = scaleX }, 23.dp, if (i == pane) p.accent else if (four) androidx.compose.ui.graphics.lerp(p.dim, p.tone(Pane.hues[i]), .6f) else p.dim, stroke = if (i == pane) 2.1f else 1.8f)
+                    val rest = if (four) androidx.compose.ui.graphics.lerp(p.dim, p.tone(Pane.hues[i]), .6f) else p.dim
+                    Spacer(Modifier.graphicsLayer { translationY = -8.5.dp.toPx() * on; scaleX = 1f - .1f * on; scaleY = scaleX }.size(23.dp).drawBehind { glyph(paneIcons[i], androidx.compose.ui.graphics.lerp(rest, p.accent, on.coerceIn(0f, 1f)), stroke = 1.8f + .3f * on) })
                     Txt(paneName(i), Modifier.graphicsLayer { alpha = on.coerceIn(0f, 1f); translationY = 9.dp.toPx(); scaleX = .52f + .28f * on; scaleY = scaleX }, T.tiny, p.accent)
                 }
             }
@@ -208,11 +220,11 @@ private fun PanePill(shell: Shell, pane: Int, onPane: (Int) -> Unit) {
 
 /** The cover of the playing song with its progress ring. Tap = big player; it can be thrown away to the left. */
 @Composable
-private fun Disc(now: Now, onDisc: (Origin) -> Unit) {
+private fun Disc(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val part = rememberProgress(now)
-    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway().origin(at)) {
+    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway(on).origin(at)) {
         Box(
             Modifier.size(56.dp).tap(S.pill, .08f, label = now.song.title) { onDisc(at) }.drawWithContent {
                 drawContent()
@@ -226,10 +238,21 @@ private fun Disc(now: Now, onDisc: (Origin) -> Unit) {
         ) {
             val turn = spin(now.playing)
             AnimatedContent(now.song, transitionSpec = { (fadeIn(M.slowFade) + scaleIn(M.move(), .6f)).togetherWith(fadeOut(M.fade)) }, label = "") {
-                Thumb(it.thumb(), Modifier.size(42.dp).graphicsLayer { rotationZ = turn() }, 42.dp, S.shapePill, Kind.AUDIO)
+                Cover(it, 42.dp, turn)
             }
         }
     }
+}
+
+/** The round cover of the playing song. One without a cover shows the window that the big player draws for it: a turning note would stand on its head. */
+@Composable
+private fun Cover(s: Song, side: Dp, turn: () -> Float) {
+    val px = with(LocalDensity.current) { side.roundToPx() }
+    val own by produceState<Bitmap?>(null, s.thumb()) {
+        value = withContext(Io.disk) { runCatching { if (Thumbs.load(s.thumb(), Thumbs.sizeFor(px)) != null) null else Music.picture?.invoke(s)?.let { Bitmap.createScaledBitmap(it, px, px, true) } }.getOrNull() }
+    }
+    val a by animateFloatAsState(if (own != null) 1f else 0f, M.slowFade, label = "")
+    Box(Modifier.size(side).graphicsLayer { rotationZ = turn(); clip = true; shape = S.shapePill }.drawWithContent { drawContent(); own?.let { cover(it, a) } }) { Thumb(s.thumb(), Modifier.fillMaxSize(), side, S.shapePill, Kind.AUDIO) }
 }
 
 /** An angle that turns slowly while [on] and keeps its place when it stops. */
@@ -246,13 +269,13 @@ fun spin(on: Boolean): () -> Float {
 }
 
 @Composable
-private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
+private fun MusicStrip(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val part = rememberProgress(now)
-    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
+    Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway(on).origin(at)) {
         HandRow(
-            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).height(56.dp), 10.dp, fixed = true,
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).heightIn(min = 56.dp).padding(vertical = 3.dp), 10.dp, fixed = true,
             hand = { Row {
                 IconBtn(Ic.prev, tr("قبلی", "Previous"), size = 22.dp, filled = true) { Music.prev() }
                 IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
@@ -268,7 +291,7 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
                     drawArc(p.line, 0f, 360f, false, Offset(w / 2, w / 2), z, style = Stroke(w))
                     drawArc(p.accent, -90f, 360f * part(), false, Offset(w / 2, w / 2), z, style = Stroke(w, cap = StrokeCap.Round))
                 }, Alignment.Center,
-            ) { Thumb(now.song.thumb(), Modifier.size(37.dp).graphicsLayer { rotationZ = turn() }, 37.dp, S.shapePill, Kind.AUDIO) }
+            ) { Cover(now.song, 37.dp, turn) }
             Column(Modifier.weight(1f)) {
                 SwapText(now.song.title, style = T.strong)
                 if (now.song.artist.isNotEmpty()) SwapText(now.song.artist, style = T.small, color = p.dim)
@@ -279,15 +302,18 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
 
 /** Throwing it sideways stops the music. */
 @Composable
-private fun Modifier.flingAway(): Modifier {
+private fun Modifier.flingAway(on: Boolean): Modifier {
     val x = remember { androidx.compose.animation.core.Animatable(0f) }
     val scope = rememberCoroutineScope()
+    // new music before it was gone: it is back in its place
+    LaunchedEffect(on) { if (on) x.snapTo(0f) }
     return this.offset { IntOffset(x.value.roundToInt(), 0) }.graphicsLayer { alpha = (1f - abs(x.value) / (size.width * 1.6f + 1)).coerceIn(0f, 1f) }.pointerInput(Unit) {
         val far = 90.dp.toPx()
         detectHorizontalDragGestures(
             onDragEnd = {
                 scope.launch {
-                    if (abs(x.value) > far) { x.animateTo(if (x.value > 0) 1600f else -1600f, M.settle()); Music.stop(); x.snapTo(0f) } else x.animateTo(0f, M.move())
+                    // it stays outside while its place closes
+                    if (abs(x.value) > far) { x.animateTo(if (x.value > 0) 1600f else -1600f, M.settle()); Music.stop() } else x.animateTo(0f, M.move())
                 }
             },
             onDragCancel = { scope.launch { x.animateTo(0f, M.move()) } },
@@ -339,7 +365,7 @@ fun ToastStrip() {
     if (m != null) last = m
     LaunchedEffect(m) { if (m != null) { delay(if (m.action != null) 6000 else 3200); Toaster.clear(m) } }
     val act = last?.action
-    Strip(m != null, hand = if (act == null) null else ({ Btn(act, { last?.let { it.onAction(); Toaster.clear(it) } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
+    Strip(m != null, hand = if (act == null) null else ({ Btn(act, { last?.let { if (Toaster.now === it) { it.onAction(); Toaster.clear(it) } } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
         val x = last ?: return@Strip
         Reads { SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text) }
     }

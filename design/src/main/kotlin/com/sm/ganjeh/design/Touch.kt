@@ -64,13 +64,13 @@ object S {
 
 /** A 24-grid line icon; parsed on first use. */
 class Icon(private val d: String) {
-    val path: Path by lazy(LazyThreadSafetyMode.NONE) { PathParser().parsePathString(d).toPath() }
+    val path: Path by lazy { PathParser().parsePathString(d).toPath() }
 }
 
 /** Draws an icon. [fill] 0..1 animates the inside (heart, play …). Colour changes flow. */
 @Composable
 fun Glyph(icon: Icon, modifier: Modifier = Modifier, size: Dp = S.rowIcon, color: Color = C.dim, filled: Boolean = false, stroke: Float = 1.8f) {
-    val c by animateColorAsState(color, M.color, label = "")
+    val c by flow(color)
     val f by animateFloatAsState(if (filled) 1f else 0f, M.slowFade, label = "")
     Spacer(modifier.size(size).drawBehind { glyph(icon, c, f, stroke) })
 }

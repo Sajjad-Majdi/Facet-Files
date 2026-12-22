@@ -52,7 +52,9 @@ import com.sm.ganjeh.design.lightPool
 import com.sm.ganjeh.design.panes
 import com.sm.ganjeh.design.tr
 import com.sm.ganjeh.design.wideWindow
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -90,7 +92,8 @@ class MainActivity : ComponentActivity() {
             delay(1200)
             askNotify()
         }
-        lifecycleScope.launch { FileOps.current.drop(1).filter { it != null }.first(); delay(2500); if (FileOps.current.value != null) askNotify() }
+        // short work does not count: it waits for one that is still running after a moment
+        lifecycleScope.launch { FileOps.current.drop(1).collectLatest { if (it != null) { delay(2500); askNotify(); cancel() } } }
     }
 
     private fun askNotify() {
@@ -102,6 +105,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // our own way back from the access page asks for nothing: what was asked before still waits
+        if (intent.action == null) return
         setIntent(intent)
         asked = intent
     }

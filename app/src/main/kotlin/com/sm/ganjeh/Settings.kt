@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -67,7 +68,7 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
         val start by Prefs.startPane.flow.collectAsStateWithLifecycle()
         val days by Prefs.trashDays.flow.collectAsStateWithLifecycle()
         val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad).navigationBarsPadding()) {
             Head(tr("زبان", "Language"))
             Tabs(listOf(tr("مثل گوشی", "Same as phone"), "فارسی", "English"), listOf("", "fa", "en").indexOf(lang).coerceAtLeast(0)) { Prefs.lang.value = listOf("", "fa", "en")[it]; GanjehApp.language() }
             Head(tr("پوسته", "Theme"))
