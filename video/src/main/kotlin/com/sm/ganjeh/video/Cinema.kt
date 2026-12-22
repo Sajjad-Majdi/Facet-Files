@@ -277,10 +277,13 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             override fun onPlaybackStateChanged(s: Int) {
                 waiting = s == Player.STATE_BUFFERING
                 ended = s == Player.STATE_ENDED
-                if (s == Player.STATE_READY) { fault = null; if (player.duration > 0 && (!known || dur != player.duration)) { known = true; dur = player.duration; ready() } }
+                if (s == Player.STATE_READY) { fault = null; length() }
                 if (s == Player.STATE_ENDED) finished()
                 onState()
             }
+
+            // some files (.ts) tell their length only while they play
+            override fun onTimelineChanged(t: androidx.media3.common.Timeline, reason: Int) = length()
 
             override fun onPositionDiscontinuity(o: Player.PositionInfo, n: Player.PositionInfo, reason: Int) {
                 jumps++
@@ -417,10 +420,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
             player.createMessage { _, _ -> offer = next != null }.setPosition(dur - OFFER).setDeleteAfterDelivery(false).setLooper(Looper.getMainLooper()).send()
     }
 
+    private fun length() { if (player.playbackState != Player.STATE_IDLE && player.duration > 0 && (!known || dur != player.duration)) { known = true; dur = player.duration; ready() } }
+
     private fun ready() {
         arm()
         val k = key
-        if (!k.startsWith("http")) frames = Frames(scope, dur) { r -> if (k.startsWith("/")) r.setDataSource(k) else r.setDataSource(c, Uri.parse(k)) }
+        if (!k.startsWith("http")) { frames?.close(); frames = Frames(scope, dur) { r -> if (k.startsWith("/")) r.setDataSource(k) else r.setDataSource(c, Uri.parse(k)) } }
     }
 
     fun next() { val u = next ?: return; save(); before = before + key; after = after.drop(1); load(u, setup.carried()) }
@@ -442,9 +447,11 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
      */
     private suspend fun watchEnd() {
         while (true) {
-            val left = if (known && dur > 0) dur - pos else 5000
+            val left = if (dur > 0) dur - pos else 2000
             delay((left / setup.speed).toLong().coerceIn(300, 5000))
-            if (!known || dur <= 0 || pos < dur + 1000 || player.bufferedPosition > pos) continue
+            val behind = known && dur > 0 && pos >= dur + 1000 && player.bufferedPosition <= pos
+            // without a length: everything was read and the clock has left it behind
+            if (!behind && (player.isLoading || player.bufferedPosition > pos - 1000)) continue
             if (b > 0) { player.seekTo(a); continue }
             if (repeat && sleepAt != 0L) { player.seekTo(0); continue }
             scope.launch { ended = true; player.pause(); finished(); onState() }
