@@ -77,6 +77,7 @@ fun FilesPane(active: Boolean) {
                 is Place.Type -> TypePage(p.root, p.group)
                 is Place.Map -> MapPage(p.root)
                 Place.Trash -> TrashPage()
+                Place.Space -> SpacePage()
             }
         }
         JobSheets(desk)
