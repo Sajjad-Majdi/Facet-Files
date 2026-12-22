@@ -70,8 +70,12 @@ object Thumbs {
         override fun sizeOf(key: Slot, value: Bitmap) = value.allocationByteCount
     }
 
-    /** Things without a picture (a song without cover, a broken file): never asked again in this process. */
-    private val none = ConcurrentHashMap.newKeySet<ThumbKey>()
+    /**
+     * Things without a picture (a song without cover, a broken file). A failure can also be a passing one (file still being written,
+     * media service busy), so it is tried again after a while, three times in all. Value: tries * 2^48 + time of the last one.
+     */
+    private val none = ConcurrentHashMap<ThumbKey, Long>()
+    private fun failed(key: ThumbKey) { none.merge(key, 1L shl 48 or System.currentTimeMillis()) { a, b -> (a ushr 48) + 1 shl 48 or (b and (1L shl 48) - 1) } }
 
     /** The size class for a cell whose short side is [sidePx]. */
     fun sizeFor(sidePx: Int) = when {
@@ -93,7 +97,10 @@ object Thumbs {
         return null
     }
 
-    fun hasNone(key: ThumbKey) = key in none
+    fun hasNone(key: ThumbKey): Boolean {
+        val f = none[key] ?: return false
+        return f ushr 48 >= 3 || System.currentTimeMillis() - (f and (1L shl 48) - 1) < 12_000
+    }
 
     // ---- wishes: the newest is served first, a cancelled one is never started ----
 
@@ -107,7 +114,7 @@ object Thumbs {
     fun want(key: ThumbKey, size: Int, done: (Bitmap?) -> Unit) {
         val s = Slot(key, size)
         cache(size).get(s)?.let { done(it); return }
-        if (key in none) { done(null); return }
+        if (hasNone(key)) { done(null); return }
         synchronized(lock) {
             val r = running[s]
             if (r != null) { r.add(done); return }
@@ -138,13 +145,14 @@ object Thumbs {
                 s = wishes.keys.last()
                 running[s] = wishes.remove(s)!!
             }
+            var tight = false
             val b = try {
                 load(s.key, s.size)
             } catch (e: Throwable) {
-                if (e is OutOfMemoryError) trim()
+                if (e is OutOfMemoryError) { tight = true; trim() }
                 null
             }
-            if (b != null) cache(s.size).put(s, b) else none.add(s.key)
+            if (b != null) { cache(s.size).put(s, b); none.remove(s.key) } else if (!tight) failed(s.key)
             val l = synchronized(lock) { running.remove(s) }
             l?.forEach { it(b) }
         }
