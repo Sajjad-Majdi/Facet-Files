@@ -278,15 +278,16 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         skin?.draw(c, iw, ih, r, alpha * fade)
         if (side > 48 * dp) {
             val e = 6 * dp
-            if (q.length != null) {
-                if (q.lengthW < 0) q.lengthW = tinyInk.measureText(q.length)
+            val long = q.length
+            if (long != null) {
+                if (q.lengthW < 0) q.lengthW = tinyInk.measureText(long)
                 val bh = 18 * dp
                 fill.color = p.scrim.toArgb()
                 fill.alpha = (150 * alpha).toInt()
                 c.drawRoundRect(e, ih - e - bh, e + q.lengthW + 12 * dp, ih - e, bh / 2, bh / 2, fill)
                 tinyInk.color = WHITE
                 tinyInk.alpha = (255 * alpha).toInt()
-                c.drawText(q.length, e + 6 * dp, ih - e - bh / 2 - (tinyInk.ascent() + tinyInk.descent()) / 2, tinyInk)
+                c.drawText(long, e + 6 * dp, ih - e - bh / 2 - (tinyInk.ascent() + tinyInk.descent()) / 2, tinyInk)
             }
             if (q.heart > 0f) {
                 val z = 15 * dp * (.5f + .5f * q.heart)

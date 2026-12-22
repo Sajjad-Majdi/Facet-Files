@@ -113,7 +113,7 @@ object Index {
      */
     private val tagged = HashSet<Long>()
 
-    private const val FORMAT = 4
+    private const val FORMAT = 5
     private var version = ""
     private var gen = 0L
     private var started = false

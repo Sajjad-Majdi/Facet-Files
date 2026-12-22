@@ -58,6 +58,7 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.Txt
+import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.say
 import com.sm.ganjeh.design.tap
@@ -199,9 +200,9 @@ private fun OpsSheet(onClose: () -> Unit) {
             val st by o.state.collectAsStateWithLifecycle()
             val run = st as? OpState.Running
             Line(
-                say(o.kind) + (o.dest?.let { "  " + it.substringAfterLast('/') } ?: ""),
+                parts(say(o.kind), o.dest?.let(::placeName)),
                 sub = when (val s = st) {
-                    is OpState.Running -> Fmt.size(s.bytes) + tr(" از ", " of ") + Fmt.size(s.total) + "  " + Fmt.speed(s.speed)
+                    is OpState.Running -> parts(Fmt.size(s.bytes) + tr(" از ", " of ") + Fmt.size(s.total), Fmt.speed(s.speed))
                     is OpState.Counting -> tr("شمردن", "Counting")
                     is OpState.Asking -> tr("منتظر پاسخ", "Waiting for an answer")
                     else -> tr("در نوبت", "In the queue")

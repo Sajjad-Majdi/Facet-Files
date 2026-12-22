@@ -135,6 +135,6 @@ private fun Side(label: String, e: DiskEntry) = Row(
     Thumb(if (e.isDir) null else Kinds.thumb(e.path, e.modified), Modifier.size(48.dp), 48.dp, kind = if (e.isDir) Kind.FOLDER else Kinds.of(e.name))
     Column(Modifier.weight(1f)) {
         Txt(e.name, middle = true)
-        Txt(label + "  " + (if (e.isDir) "" else Fmt.size(e.size) + "  ") + Fmt.dateTime(e.modified), style = T.small, color = C.dim)
+        Txt(parts(label, if (e.isDir) null else Fmt.size(e.size), Fmt.dateTime(e.modified)), style = T.small, color = C.dim)
     }
 }

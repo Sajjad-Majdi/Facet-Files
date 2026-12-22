@@ -68,7 +68,15 @@ internal class Shot(@JvmField val pic: Pic) {
     /** 0..1: selected, favourite */
     @JvmField var mark = 0f
     @JvmField var heart = if (pic.fav) 1f else 0f
-    @JvmField val length: String? = if (pic.dur > 0) Fmt.time(pic.dur.toLong()) else null
+    private var said: String? = null
+    private var saidFa = false
+
+    /** In the digits of the language of this moment: it can change while the wall lives. */
+    val length: String? get() {
+        if (pic.dur <= 0) return null
+        if (said == null || saidFa != Fmt.fa) { saidFa = Fmt.fa; said = Fmt.time(pic.dur.toLong()); lengthW = -1f }
+        return said
+    }
     @JvmField var lengthW = -1f
 
     init {

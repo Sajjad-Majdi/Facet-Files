@@ -214,7 +214,7 @@ fun FolderPage(path: String, mark: String?) {
     LaunchedEffect(keys) { if (items != null) sel.keep(keys) }
     // something new above the first row must come into sight instead of pushing the list down
     val last = remember { arrayOfNulls<Any>(1) }
-    SideEffect { if (last[0] !== items) { if (last[0] != null && grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0) grid.requestScrollToItem(0); last[0] = items } }
+    SideEffect { if (last[0] !== items) { if (last[0] != null && (grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 || (last[0] as? List<*>)?.isEmpty() == true)) grid.requestScrollToItem(0); last[0] = items } }
     val chosen = { st.items.orEmpty().filter { it.path in sel }.map { it.e } }
     if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { keys }, path, fixed) })
     TopTap(scroller, desk) { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 }
