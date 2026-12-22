@@ -36,13 +36,14 @@ sealed interface Place {
     class Type(val root: String, val group: Group) : Place
     class Map(val root: String) : Place
     data object Trash : Place
+    data object Space : Place
 
     /** What it stands on: when that storage goes, the page goes. */
-    val base get() = when (this) { is Folder -> path; is Zip -> path; is Type -> root; is Map -> root; Home, Trash -> null }
+    val base get() = when (this) { is Folder -> path; is Zip -> path; is Type -> root; is Map -> root; Home, Trash, Space -> null }
 
     companion object {
         fun save(p: Place) = when (p) {
-            Home -> "h"; Trash -> "t"
+            Home -> "h"; Trash -> "t"; Space -> "s"
             is Folder -> "f${p.path}"
             is Zip -> "z${p.path}\u0000${p.inner}"
             is Type -> "y${p.group.ordinal}${p.root}"
@@ -52,6 +53,7 @@ sealed interface Place {
         fun load(s: String): Place? = when (s.firstOrNull()) {
             'h' -> Home
             't' -> Trash
+            's' -> Space
             'f' -> Folder(s.substring(1))
             'z' -> Zip(s.substring(1).substringBefore('\u0000'), s.substringAfter('\u0000', ""))
             'y' -> Type(s.substring(2), Group.entries[s[1] - '0'])
@@ -75,6 +77,9 @@ sealed interface Job {
 @Stable
 class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boolean) -> Unit) {
     var job by mutableStateOf<Job?>(null)
+
+    /** Where the button of the free space lies on the first page: its page grows out of it. */
+    var from: Rect? = null
 
     /** Things that were just made or moved here by the user: the open folder scrolls to them. */
     var made by mutableStateOf<List<String>>(emptyList())

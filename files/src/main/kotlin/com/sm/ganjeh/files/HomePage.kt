@@ -1,20 +1,11 @@
 package com.sm.ganjeh.files
 
-import com.sm.ganjeh.design.HandRow
-import com.sm.ganjeh.design.fromRight
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,43 +28,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Found
 import com.sm.ganjeh.core.Io
-import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.Store
 import com.sm.ganjeh.core.ops.FileOps
-import com.sm.ganjeh.core.ops.Volume
+import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.ops.VolumeKind
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Entry
-import com.sm.ganjeh.design.FitTxt
 import com.sm.ganjeh.design.MenuButton
 import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
-import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Line
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
@@ -82,7 +60,6 @@ import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.Origin
 import com.sm.ganjeh.design.Page
 import com.sm.ganjeh.design.S
-import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Txt
@@ -100,9 +77,10 @@ import java.io.File
 /** The folders every phone has, in the order people look for them. */
 private val usual = arrayOf("Download", "Documents", "DCIM", "Pictures", "Movies", "Music", "Recordings")
 
-private class Shelf(val path: String, val stamp: Long, val pinned: Boolean)
+/** [store] = it is a whole storage. */
+private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val store: VolumeKind? = null)
 
-/** The first page of the pane: what is new, where the space went, the folders, the trash. */
+/** The first page of the pane: what is new, the storages and folders, the trash. Of the space it tells only what is free. */
 @Composable
 fun HomePage() {
     val desk = LocalDesk.current
@@ -110,7 +88,6 @@ fun HomePage() {
     val seen = LocalOnScreen.current
     val volumes by Volumes.flow.collectAsStateWithLifecycle()
     val recent by Home.recent.collectAsStateWithLifecycle()
-    val types by Home.types.collectAsStateWithLifecycle()
     val trash by Home.trash.collectAsStateWithLifecycle()
     val pins by Store.pins.collectAsStateWithLifecycle()
     LaunchedEffect(seen) {
@@ -119,19 +96,32 @@ fun HomePage() {
         launch { FileOps.active.drop(1).collect { if (it.isEmpty()) Volumes.refresh() } }
         Volumes.refresh()
         Home.refreshRecent()
-        Home.refreshTypes()
-        Home.changes().collect { Home.refreshRecent(); Home.refreshTypes(); Volumes.refresh() }
+        Home.changes().collect { Home.refreshRecent(); Volumes.refresh() }
     }
     val main = remember { android.os.Environment.getExternalStorageDirectory().path }
-    val shelves by produceState<List<Shelf>?>(null, pins, volumes, seen, recent) {
+    val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
+    val shelves by produceState<List<Shelf>?>(null, pins, volumes, seen, recent, hidden) {
         if (seen) value = withContext(Io.disk) {
-            val p = pins.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
-            p + usual.mapNotNull { n -> File(main, n).takeIf { it.isDirectory && it.path !in pins }?.let { Shelf(it.path, it.lastModified(), false) } }
+            // the phone itself is there before the storages are read
+            val stores = volumes.orEmpty().associate { it.path to it.kind }.ifEmpty { mapOf(main to VolumeKind.Internal) }
+            val all = stores.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
+            val p = pins.filter { it !in stores }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
+            // every folder of the phone: the usual ones first, the rest by name
+            val rest = File(main).listFiles { f -> f.name !in usual && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty().sortedWith { a, b -> NameOrder.compare(a.name, b.name) }
+            all + p + (usual.map { File(main, it) }.filter { it.isDirectory } + rest).filter { it.path !in pins }.map { Shelf(it.path, it.lastModified(), false) }
         }
     }
     val grid = rememberLazyGridState()
     TopTap(rememberScroller(grid), desk) { false }
-    Page(paneName(0), actions = {
+    val page = remember { Origin() }
+    Page(paneName(0), Modifier.origin(page), actions = {
+        val own = volumes?.let { l -> l.find { it.kind == VolumeKind.Internal } ?: l.firstOrNull() }
+        AnimatedVisibility(own != null, enter = M.popIn, exit = M.popOut) {
+            // the last number stays while the button goes
+            val free = remember { longArrayOf(0) }
+            if (own != null) free[0] = own.free
+            FreeButton(free[0]) { r -> desk.from = r.translate(-page.rect.left, -page.rect.top); desk.stack.push(Place.Space) }
+        }
         MenuButton(Ic.more, tr("بیشتر", "More")) {
             listOf(
                 Entry(tr("فایل‌های پنهان", "Hidden files"), Ic.eye, checked = Prefs.showHidden.value) { Prefs.showHidden.value = !Prefs.showHidden.value },
@@ -142,11 +132,8 @@ fun HomePage() {
         LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), grid, SidePad(pad, 12.dp)) {
             val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
-            val v = volumes
-            if (v == null) item("vol", wide) { Box(Modifier.animateItem().padding(4.dp).fillMaxWidth().height(150.dp).shimmer(S.card)) }
-            else items(v, { "v" + it.path }, { GridItemSpan(maxLineSpan) }) { x -> Storage(x, types[x.path], Modifier.animateItem()) }
             item("fh", wide) { Title(tr("پوشه‌ها", "Folders"), Modifier.animateItem()) }
-            items(shelves.orEmpty(), { it.path }) { x -> Tile(x, Modifier.animateItem()) }
+            items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
             item("trash", wide) {
                 val t = trash
                 Line(
@@ -155,6 +142,19 @@ fun HomePage() {
                     onward = true,
                 ) { desk.stack.push(Place.Trash) }
             }
+        }
+    }
+}
+
+/** What is free, and the way to what takes the rest. */
+@Composable
+private fun FreeButton(free: Long, onClick: (Rect) -> Unit) {
+    val p = C
+    val at = remember { Origin() }
+    Box(Modifier.heightIn(min = 44.dp).tap(S.pill, .04f) { onClick(at.rect) }, Alignment.Center) {
+        Row(Modifier.origin(at).drawBehind { drawRoundRect(p.soft, cornerRadius = CornerRadius(size.height)) }.heightIn(min = 36.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+            Glyph(Ic.storage, size = 18.dp, color = p.onSoft)
+            Free(free, T.strong, p.onSoft)
         }
     }
 }
@@ -200,113 +200,28 @@ private fun New(x: Found, all: List<Found>, modifier: Modifier) {
     }
 }
 
-/** One storage: tap its name to walk in, a colour to see those files, the band to see the map. */
+/** A folder on the first page: its inside looks out, its name and how much is in it stand beside. */
 @Composable
-private fun Storage(v: Volume, types: LongArray?, modifier: Modifier) {
-    val desk = LocalDesk.current
-    val p = C
-    Column(modifier.fillMaxWidth().padding(vertical = 5.dp, horizontal = 2.dp).drawBehind { drawRoundRect(p.card, cornerRadius = CornerRadius(S.card.toPx())) }) {
-        HandRow(
-            Modifier.fillMaxWidth().tap(S.card, .015f) { desk.stack.push(Place.Folder(v.path)) }.heightIn(min = 60.dp).padding(start = 14.dp, end = 6.dp),
-            12.dp, hand = { IconBtn(Ic.pie, tr("نقشه حافظه", "Storage map")) { desk.stack.push(Place.Map(v.path)) } },
-        ) {
-            Glyph(when (v.kind) { VolumeKind.Internal -> Ic.phone; VolumeKind.Sd -> Ic.memoryStick; VolumeKind.Usb -> Ic.usb }, color = p.accent)
-            Column(Modifier.weight(1f)) {
-                Txt(v.title(), style = T.strong)
-                SwapText(tr("${Fmt.size(v.free)} آزاد از ${Fmt.size(v.total)}", "${Fmt.size(v.free)} free of ${Fmt.size(v.total)}"), style = T.small, color = p.dim)
-            }
-        }
-        Band(v, types, Modifier.padding(horizontal = 14.dp)) { g -> desk.stack.push(if (g == null) Place.Map(v.path) else Place.Type(v.path, g)) }
-        // two columns; the parts and the rest of the system add up to the used space
-        val wide = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) 1 else 2
-        val rest = if (types == null) 0 else (v.total - v.free - types.sum()).coerceAtLeast(0)
-        val rows = Group.entries.filter { (types?.get(it.ordinal) ?: 0) > 0 }.map { Triple(it.title, p.of(it.kind), types!![it.ordinal]) to it } +
-            if (rest > 0) listOf(Triple(tr("سیستم و برنامه‌ها", "System and apps"), p.faint, rest) to null) else emptyList()
-        Column(Modifier.animateContentSize(M.size).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp)) {
-            // the long name gets a line of its own
-            for (two in rows.filter { it.second != null }.chunked(wide) + rows.filter { it.second == null }.map { listOf(it) }) Row(Modifier.fillMaxWidth()) {
-                for ((x, g) in two) Row(
-                    Modifier.weight(1f).then(if (g != null) Modifier.tap(S.small, .03f) { desk.stack.push(Place.Type(v.path, g)) } else Modifier).height(32.dp).padding(horizontal = 6.dp),
-                    Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
-                ) {
-                    Spacer(Modifier.size(9.dp).drawBehind { drawRoundRect(x.second, cornerRadius = CornerRadius(size.width * .3f)) })
-                    FitTxt(x.first, Modifier.weight(1f, false), T.small)
-                    SwapText(Fmt.size(x.third), style = T.small, color = p.dim)
-                }
-                if (two.size < wide && two[0].second != null) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-/** The used space as panes of coloured glass, the free space as the empty frame. Parts slide to their new width. */
-@Composable
-private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Group?) -> Unit) {
-    val p = C
-    val n = Group.entries.size
-    // parts: the groups, then what the system and the apps use
-    val goal = remember(v.total, v.free, types) {
-        val total = v.total.coerceAtLeast(1).toFloat()
-        FloatArray(n + 1) { if (it < n) (types?.get(it) ?: 0) / total else ((v.total - v.free - (types?.sum() ?: 0)).coerceAtLeast(0)) / total }
-    }
-    val from = remember { arrayOf(FloatArray(n + 1), goal) }
-    val t = remember { Animatable(0f) }
-    LaunchedEffect(goal) {
-        val k = t.value
-        if (from[1] !== goal) { from[0] = FloatArray(n + 1) { from[0][it] + (from[1][it] - from[0][it]) * k }; from[1] = goal }
-        t.snapTo(0f)
-        t.animateTo(1f, M.settle())
-    }
-    val part by rememberUpdatedState(onPart)
-    // the first part lies where the reading begins
-    val rtl = fromRight
-    val name = tr("نقشه حافظه", "Storage map")
-    Spacer(
-        modifier.fillMaxWidth().height(26.dp).semantics { contentDescription = name }.pointerInput(rtl) {
-            detectTapGestures { o ->
-                val at = if (rtl) size.width - o.x else o.x
-                var x = 0f
-                var hit: Group? = null
-                for (i in 0 until n) { val w = from[1][i] * size.width; if (at >= x && at < x + w && w >= 18.dp.toPx()) hit = Group.entries[i]; x += w }
-                part(hit)
-            }
-        }.drawWithCache {
-            val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(S.small.toPx()))) }
-            val gap = 2.dp.toPx()
-            onDrawBehind {
-                clipPath(shape) {
-                    drawRect(p.line)
-                    var x = 0f
-                    val k = t.value
-                    for (i in 0..n) {
-                        val w = (from[0][i] + (from[1][i] - from[0][i]) * k) * size.width
-                        if (w > gap) drawRect(if (i < n) p.of(Group.entries[i].kind) else p.faint, Offset(if (rtl) size.width - x - w + gap else x, 0f), Size(w - gap, size.height), alpha = if (i < n) 1f else .7f)
-                        x += w
-                    }
-                }
-            }
-        },
-    )
-}
-
-/** A folder on the first page with its inside looking out. */
-@Composable
-private fun Tile(x: Shelf, modifier: Modifier) {
+private fun FolderLine(x: Shelf, modifier: Modifier) {
     val desk = LocalDesk.current
     val peek = rememberPeek(x.path, x.stamp)
     val at = remember { Origin() }
     var menu by remember { mutableStateOf(false) }
-    Column(modifier.tap(S.card, .04f, onLong = { menu = true }) { desk.open(x.path, true) }.padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        FolderArt(peek, Modifier.fillMaxWidth(.86f).aspectRatio(1.12f).origin(at), 92.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 12.dp, color = C.accent) }
-            Txt(if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path), Modifier.weight(1f, false), T.strong, middle = true)
-        }
-        SwapText(things(peek), style = T.tiny, color = C.dim)
-    }
+    Line(
+        if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path), modifier, sub = things(peek), pad = 8.dp, onLong = { menu = true },
+        lead = {
+            Box(Modifier.size(48.dp, 43.dp).origin(at)) {
+                FolderArt(peek, Modifier.fillMaxSize(), 48.dp)
+                // the sign of the storage on the front of its folder
+                if (x.store != null) Glyph(x.store.icon, Modifier.align(BiasAlignment(0f, .5f)), 17.dp, C.text)
+            }
+        },
+        tail = { AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) } }, onward = true,
+    ) { desk.open(x.path, true) }
     if (menu) Menu(at.rect, { menu = false }) {
-        listOf(
-            desk.pin(x.path),
+        listOfNotNull(
+            // a storage stands first anyway
+            if (x.store == null || x.pinned) desk.pin(x.path) else null,
             Entry(tr("نقشه حافظه", "Storage map"), Ic.pie) { desk.stack.push(Place.Map(x.path)) },
             Entry(tr("جزئیات", "Details"), Ic.info) { desk.job = Job.Details(listOf(x.path)) },
         )
