@@ -123,14 +123,11 @@ class VideoLogicTest {
     }
 
     @Test fun short_clips_and_their_trace() {
-        val set = Setup(speed = 2f)
-        assertFalse(leavesTrace(30_000, false, Setup(), null))
-        assertTrue(leavesTrace(45_000, false, Setup(), null))
-        assertTrue(leavesTrace(30_000, true, Setup(), null))
-        assertTrue(leavesTrace(30_000, false, set, null))
-        assertTrue("set back to the usual: the old choice must go", leavesTrace(30_000, false, Setup(), Watch("a", 9, 30_000, 1, set.text())))
-        assertTrue(leavesTrace(30_000, false, Setup(), Watch("a", 9, 30_000, 1)))
-        assertFalse("a seen mark stays", leavesTrace(30_000, false, Setup(), Watch("a", 30_000, 30_000, 1)))
+        assertTrue(tooShort(30_000, false, Setup(), false))
+        assertFalse(tooShort(45_000, false, Setup(), false))
+        assertFalse(tooShort(30_000, true, Setup(), false))
+        assertFalse(tooShort(30_000, false, Setup(speed = 2f), false))
+        assertFalse("set back to the usual: the old choice must go", tooShort(30_000, false, Setup(), true))
     }
 
     @Test fun inside_text_is_counted_as_the_file_reader_counts() {
@@ -199,20 +196,6 @@ class VideoLogicTest {
         assertEquals(0f, Frame.held(1.2f, w, s, 2400f), .001f)
         assertEquals(0f, Frame.held(.01f, h, s, 1080f) - 10.8f, .001f)
         assertEquals(-Frame.room(w, 2f, 2400f) * 2400f, Frame.held(-9f, w, 2f, 2400f), .001f)
-    }
-
-    @Test fun subtitle_wraps_beside_a_page() {
-        assertEquals("no page: as ever", 2000 - 2 * 40, Frame.textWidth(2000, 40, 130, 900f, 0f))
-        assertEquals(2000 - 2 * 40 - 900, Frame.textWidth(2000, 40, 0, 900f, 1f))
-        assertEquals("clear of the buttons of the phone too", 2000 - 2 * 130 - 900, Frame.textWidth(2000, 40, 130, 900f, 1f))
-        assertEquals(0, Frame.textWidth(500, 40, 0, 900f, 1f))
-    }
-
-    @Test fun play_group_in_a_lying_window() {
-        assertEquals(16, Frame.driveGap(844f))
-        assertEquals(16, Frame.driveGap(578f))
-        assertEquals(6, Frame.driveGap(564f))
-        assertEquals(0, Frame.driveGap(480f))
     }
 
     // ---- subtitle text ----

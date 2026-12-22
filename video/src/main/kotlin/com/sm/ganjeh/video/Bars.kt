@@ -299,11 +299,10 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
             }
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // lying but narrow (a split screen, a small phone): the play group draws together, or takes its own row as upright
-            val gap = if (act.landscape) Frame.driveGap(maxWidth.value) else 0
-            if (gap > 0) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
+            // lying but narrow (a split screen, a small phone): two rows as upright, so that the keys do not overlap
+            if (act.landscape && maxWidth >= 600.dp) Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) {
                 ends()
-                Come(tools, enter = rise, exit = sink) { Drive(cin, desk, gap.dp) }
+                Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 16.dp) }
             } else Column {
                 Box(Modifier.fillMaxWidth().height(DRIVE), Alignment.Center) { Come(tools, enter = rise, exit = sink) { Drive(cin, desk, 6.dp) } }
                 ends()
@@ -369,12 +368,11 @@ private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: M
                 progressBarRangeInfo = ProgressBarRangeInfo(part, 0f..1f)
                 setProgress { cin.seek((it * d).toLong()); true }
             }
-            .pointerInput(cin.key) {
+            .pointerInput(cin.key, cin.dur) {
+                if (cin.dur <= 0) return@pointerInput
                 val pad = PAD.toPx()
                 awaitEachGesture {
                     val f = awaitFirstDown()
-                    // read here: a length that grows while the film plays must not cut a drag
-                    if (cin.dur <= 0) return@awaitEachGesture
                     f.consume()
                     val w = size.width - 2 * pad
                     var ms = ((f.position.x - pad) / w).coerceIn(0f, 1f) * cin.dur

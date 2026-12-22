@@ -392,7 +392,7 @@ private fun Folders(room: Room, pad: PaddingValues) {
                 ) {
                     Heap(f.list, Modifier.size(88.dp, 58.dp), 50.dp)
                     Column(Modifier.weight(1f)) {
-                        Txt(f.name, style = T.strong)
+                        Txt(placeName(f.dir), style = T.strong)
                         Txt(remember(f, Fmt.fa) { parts(Fmt.count(f.list.size, "ویدیو", "video", "videos"), Fmt.size(f.list.sumOf { it.size })) }, style = T.small, color = C.dim)
                     }
                     Onward()
@@ -484,7 +484,7 @@ private fun ShowPage(room: Room?, key: String, back: () -> Unit) {
             }
         },
         under = if (s != null && s.seasons.size > 1) ({
-            Tabs(s.seasons.map { if (it > 0) Fmt.num(it).let { n -> tr("فصل $n", "Season $n") } else tr("بدون فصل", "Specials") }, s.seasons.indexOf(season).coerceAtLeast(0)) { if (s.seasons[it] != season) room?.sel?.clear(); chosen = s.seasons[it] }
+            Tabs(s.seasons.map { if (it > 0) Fmt.num(it).let { n -> tr("فصل $n", "Season $n") } else tr("بدون فصل", "Specials") }, s.seasons.indexOf(season).coerceAtLeast(0)) { chosen = s.seasons[it] }
         }) else null,
     ) { pad ->
         if (room == null || s == null) Reading(pad) else AnimatedContent(season, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { sn ->

@@ -212,12 +212,11 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         // a page beside the film: the text goes to the middle of what is left
         val aside by animateFloatAsState(if (desk.leaf != null && act.landscape) 1f else 0f, M.settle(), label = "")
         // over the shade: the text keeps its full strength. It stands on the time line while that is there
-        val edges = safe
         if (win.width > 0f) Box(Modifier.fillMaxSize().graphicsLayer { alpha = words; translationX = -PANEL.toPx() / 2 * aside }) {
             SubLayer(
                 cin, picture, { maxOf(up * (panel - with(density) { 8.dp.toPx() }), lift * cardAt) }, { if (act.small) .04f else desk.subAt },
                 // a long line wraps in what the page leaves free
-                { w, side -> Frame.textWidth(w, side, edges.getRight(this, LayoutDirection.Ltr), PANEL.toPx(), aside) },
+                { PANEL.toPx() * aside },
             ) { desk.subRect = it }
         }
         if (!act.small) {

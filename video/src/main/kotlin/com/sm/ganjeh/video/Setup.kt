@@ -1,10 +1,7 @@
 package com.sm.ganjeh.video
 
-import com.sm.ganjeh.core.Watch
-
-/** Very short clips leave no trace unless seen to the end or something was set; a trace that is there stays right, [old] is it. */
-internal fun leavesTrace(dur: Long, ended: Boolean, setup: Setup, old: Watch?) =
-    dur >= 45_000 || ended || setup != Setup() || old != null && (!old.finished || old.setup.isNotEmpty())
+/** Very short clips leave no trace unless seen to the end or something was set; [kept] = a trace is there, and it stays right. */
+internal fun tooShort(dur: Long, ended: Boolean, setup: Setup, kept: Boolean) = dur < 45_000 && !ended && setup == Setup() && !kept
 
 /** How one film is set. It is kept as text next to its place ([com.sm.ganjeh.core.Watch.setup]): one "key value" per line. */
 data class Setup(

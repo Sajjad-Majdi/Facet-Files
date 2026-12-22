@@ -5,7 +5,6 @@ import com.sm.ganjeh.core.Watch
 import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.text.CleanName
 import com.sm.ganjeh.core.text.VideoNames
-import com.sm.ganjeh.design.placeName
 
 /** A film or an episode. */
 class Film(@JvmField val pic: Pic, @JvmField val name: CleanName) {
@@ -25,7 +24,7 @@ class Show(@JvmField val key: String, @JvmField val title: String, @JvmField val
 class Clips(@JvmField val kind: Int, @JvmField val list: List<Pic>)
 
 class Folder(@JvmField val dir: String, @JvmField val list: List<Pic>) {
-    val name get() = placeName(dir)
+    val name get() = dir.substringAfterLast('/')
 }
 
 class Shelf(@JvmField val shows: List<Show>, @JvmField val films: List<Film>, @JvmField val clips: List<Clips>, @JvmField val folders: List<Folder>) {
