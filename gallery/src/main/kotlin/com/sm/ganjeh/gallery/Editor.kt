@@ -303,7 +303,7 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
             HandRow(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), fixed = true, hand = {
                 Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
             }) {
-                Tabs(listOf(tr("برش", "Crop"), tr("نقاشی", "Draw"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
+                Reads { Tabs(listOf(tr("برش", "Crop"), tr("نقاشی", "Draw"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it } }
             }
         }
         // a lying phone: the photo gets the height, the tools stand beside it

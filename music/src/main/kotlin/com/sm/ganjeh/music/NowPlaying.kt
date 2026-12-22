@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -49,9 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -290,7 +287,7 @@ private fun Stage(
                 // the cover flies: from the disc to its place, and to its small place beside the name
                 val goal = lerp(big, little, turn())
                 val v = part()
-                val r = if (v < 1f) lerp(disc(start, density, fa), goal, v) else goal
+                val r = if (v < 1f) lerp(disc(start), goal, v) else goal
                 val k = r.width / big.width
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = k; scaleY = k
@@ -309,14 +306,14 @@ private fun Stage(
 }
 
 /** The round cover inside the strip or the disc of the dock. */
-private fun disc(r: Rect, dp: Float, fa: Boolean): Rect {
+private fun disc(r: Rect): Rect {
     val s = r.height * .75f
-    // in the strip: at its left end, in Persian before the two buttons
-    val x = if (r.width > r.height * 1.5f) (if (fa) r.right - 112 * dp - 44 * dp else r.left + r.height * .125f) else r.center.x - s / 2
+    // in the strip it stands at the left end
+    val x = if (r.width > r.height * 1.5f) r.left + r.height * .125f else r.center.x - s / 2
     return Rect(Offset(x, r.center.y - s / 2), Size(s, s))
 }
 
-/** The covers of the queue side by side; the finger moves them, the song follows. */
+/** The covers of the queue side by side as turning discs; the finger moves them, the song follows. */
 @Composable
 private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<Rect>, words: Boolean, onWords: (Boolean) -> Unit) {
     val queue by Music.queue.collectAsStateWithLifecycle()
@@ -336,7 +333,9 @@ private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<
             if (i >= 0 && byHand) { byHand = false; if (i != Music.now.value?.index) Music.jump(i, play = false) }
         }
     }
-    val p = C
+    val spin = rememberSpin(now.playing)
+    // out of the dock comes the round cover, its petals open behind it; beside the words it is only the cover again
+    val full = { maxOf(1f - smooth(.35f, 1f, part()), smooth(0f, .8f, turn())) }
     HorizontalPager(
         pager,
         Modifier.fillMaxSize().graphicsLayer {
@@ -346,9 +345,7 @@ private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<
             clip = true
             val r = place.value
             val more = smooth(.8f, 1f, v) * r.left
-            // the small cover beside the name keeps corners that suit its size
-            val round = if (turn() > 0f) lerp(S.sheet.toPx(), S.small.toPx() * r.width / 54.dp.toPx(), turn()) else lerp(r.width / 2, S.sheet.toPx(), smooth(0f, .5f, part()))
-            shape = GenericShape { _, _ -> addRoundRect(RoundRect(Rect(r.left - more, 0f, r.right + more, r.height), CornerRadius(round))) }
+            shape = GenericShape { _, _ -> addRoundRect(RoundRect(Rect(r.left - more, 0f, r.right + more, r.height), CornerRadius(r.width / 2))) }
         },
         contentPadding = with(LocalDensity.current) { PaddingValues(horizontal = place.value.left.toDp().coerceAtLeast(28.dp)) }, pageSpacing = 14.dp, beyondViewportPageCount = 1,
         userScrollEnabled = !words, key = { it },
@@ -362,10 +359,9 @@ private fun Covers(now: Now, part: () -> Float, turn: () -> Float, place: State<
             Alignment.Center,
         ) {
             Box(
-                Modifier.fillMaxSize().shadow(18.dp, S.shapeSheet, ambientColor = p.scrim, spotColor = p.scrim)
-                    .tap(S.sheet, .02f, label = if (words) tr("نمایش جلد", "Show the cover") else tr("نمایش متن", "Show the lyrics")) { if (i == pager.currentPage) onWords(!words) },
+                Modifier.fillMaxSize().tap(S.pill, .02f, label = if (words) tr("نمایش جلد", "Show the cover") else tr("نمایش متن", "Show the lyrics")) { if (i == pager.currentPage) onWords(!words) },
             ) {
-                BigCover(s, 330.dp, Modifier.fillMaxSize(), S.shapeSheet) { if (i == pager.settledPage) Sharp(s) }
+                Record(spin, full) { BigCover(s, 330.dp, Modifier.fillMaxSize(), S.shapePill) { if (i == pager.settledPage) Sharp(s) } }
             }
         }
     }
@@ -383,7 +379,7 @@ private fun Sharp(s: Song) {
     }
     val a by animateFloatAsState(if (b != null) 1f else 0f, M.slowFade, label = "")
     val x = b
-    if (x != null) Spacer(Modifier.fillMaxSize().clip(RoundedCornerShape(S.sheet)).drawBehind { cover(x, a) })
+    if (x != null) Spacer(Modifier.fillMaxSize().drawBehind { cover(x, a) })
 }
 
 @Composable

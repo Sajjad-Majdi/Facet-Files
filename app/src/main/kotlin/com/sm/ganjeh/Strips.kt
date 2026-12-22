@@ -50,6 +50,7 @@ import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Pane
+import com.sm.ganjeh.design.Reads
 import com.sm.ganjeh.design.Ring
 import com.sm.ganjeh.design.Rolling
 import com.sm.ganjeh.design.S
@@ -94,25 +95,30 @@ fun TrayStrip(pane: Int) {
     val folder = LocalShell.current.folder.takeIf { pane == Pane.FILES || pane == Pane.GALLERY }
     // in a folder the full strip with its two actions; elsewhere only a small pill, so that the bottom stays calm
     AnimatedVisibility(items.isNotEmpty() && folder == null && Toaster.now == null, enter = M.growIn, exit = M.growOut) {
-        Glass {
+        Hands { Glass {
             Row(Modifier.tap(S.pill, .05f) { open = true }.padding(start = 8.dp, end = 14.dp).height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Fan(last, 26)
-                Rolling(Fmt.num(last.size), style = T.strong, color = C.accent)
-                Txt(tr("در سینی", "on the tray"), style = T.small, color = C.dim)
+                Lying(last.size, T.small)
             }
-        }
+        } }
     }
     Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }, hand = {
         Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT)
         Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp))
     }) {
         Fan(last, 34)
-        Row(Modifier.weight(1f), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
-            Rolling(Fmt.num(last.size), style = T.strong, color = C.accent)
-            Txt(tr("در سینی", "on the tray"), style = T.body, color = C.dim)
-        }
+        Box(Modifier.weight(1f)) { Lying(last.size, T.body) }
     }
     if (open) TraySheet { open = false }
+}
+
+/** "3 on the tray", read in the direction of the language wherever it stands. */
+@Composable
+private fun Lying(n: Int, style: androidx.compose.ui.text.TextStyle) = Reads {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Rolling(Fmt.num(n), style = T.strong, color = C.accent)
+        Txt(tr("در سینی", "on the tray"), style = style, color = C.dim)
+    }
 }
 
 /** The things on the tray as a small fan of pictures. */

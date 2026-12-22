@@ -105,7 +105,7 @@ class MusicWidget : AppWidgetProvider() {
             if (ids.isEmpty()) return@withLock
             val n = Music.now.value
             val s = n?.song
-            val pic = if (s == null) null else withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() }
+            val pic = if (s == null) null else withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: windowOf(s) }
             val hue = com.sm.ganjeh.design.oneHues.getOrNull(Prefs.colour.value) ?: Pane.hues[Pane.MUSIC]
             fun palette(dark: Boolean) = if (pic != null) Palette.of(pic, dark) else Palette.of(hue, dark)
             val theme = Prefs.theme.value

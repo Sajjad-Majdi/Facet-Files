@@ -59,6 +59,7 @@ import com.sm.ganjeh.design.paneName
 import com.sm.ganjeh.design.rememberScroller
 import com.sm.ganjeh.design.rememberStack
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** How the rest of the app sends the user into this pane. The pane takes the request and sets it back to null. */
@@ -142,6 +143,13 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
     var importing by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
     val short by Library.short.flow.collectAsStateWithLifecycle()
+    // the other tabs are ready before they slide in, else they come empty and fill a moment later
+    LaunchedEffect(Unit) {
+        Library.songs.first { it != null }
+        launch { Library.albums.first { it != null } }
+        launch { Library.artists.first { it != null } }
+        launch { Library.folders.first { it != null } }
+    }
     Page(
         paneName(2),
         actions = {
@@ -158,7 +166,7 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
         under = {
             Tabs(
                 listOf(tr("آهنگ‌ها", "Songs"), tr("آلبوم‌ها", "Albums"), tr("هنرمندان", "Artists"), tr("پوشه‌ها", "Folders"), tr("فهرست‌ها", "Playlists")), pager.targetPage,
-            ) { i -> scope.launch { pager.animateScrollToPage(i) } }
+            ) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) } }
         },
     ) { pad ->
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { i ->

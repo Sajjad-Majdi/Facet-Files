@@ -252,11 +252,12 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
     val part = rememberProgress(now)
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
         HandRow(
-            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = if (Lang.fa) 18.dp else 7.dp, end = 4.dp).height(56.dp), 10.dp, fixed = true,
-            hand = {
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = 7.dp, end = 4.dp).height(56.dp), 10.dp, fixed = true,
+            hand = { Row {
+                IconBtn(Ic.prev, tr("قبلی", "Previous"), size = 22.dp, filled = true) { Music.prev() }
                 IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
                 IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
-            },
+            } },
         ) {
             val turn = spin(now.playing)
             Box(
@@ -340,6 +341,6 @@ fun ToastStrip() {
     val act = last?.action
     Strip(m != null, hand = if (act == null) null else ({ Btn(act, { last?.let { it.onAction(); Toaster.clear(it) } }, Modifier.height(42.dp), kind = BtnKind.SOFT) })) {
         val x = last ?: return@Strip
-        SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text)
+        Reads { SwapText(x.text, Modifier.weight(1f), T.body, if (x.danger) C.danger else C.text) }
     }
 }

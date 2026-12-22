@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.Reads
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -582,21 +583,19 @@ private fun Next(cin: Cinema) {
     var left by remember { mutableFloatStateOf(1f) }
     val auto = remember { VideoPrefs.autoNext.value }
     LaunchedEffect(cin.playing) { while (true) { left = ((cin.dur - cin.pos) / 20_000f).coerceIn(0f, 1f); if (!cin.playing) break; delay(250) } }
-    Row(
+    Hands { Row(
         Modifier.pane(S.shapeCard).tap(S.card, .03f) { cin.next() }.padding(6.dp).widthIn(max = 330.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
-        Reads { Row(Modifier.weight(1f, false), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Thumb(thumb, Modifier.size(92.dp, 54.dp), 54.dp, S.shapeSmall, Kind.VIDEO)
         Column(Modifier.weight(1f, false)) {
             Txt(if (name.isEpisode) tr("قسمت بعدی", "Next episode") else tr("ویدیوی بعدی", "Next video"), style = T.small, color = p.accent)
             Txt(if (name.isEpisode) partName(name) else name.title, style = T.strong)
         }
-        } }
         Box(contentAlignment = Alignment.Center) {
             if (auto) Ring(1f - left, size = 36.dp)
             IconBtn(Ic.close, tr("بستن", "Close"), size = 18.dp, color = p.text) { cin.offer = false }
         }
-    }
+    } }
 }
 
 @Composable

@@ -125,6 +125,9 @@ class Order(val at: IntArray, val rank: IntArray = IntArray(at.size) { it }) {
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 object Music {
+    /** Draws the picture of a song that has no cover, for the player card of the system. Set once at the start of the app. */
+    @Volatile var picture: ((Song) -> Bitmap)? = null
+
     private val main = MainScope()
     private val _now = MutableStateFlow<Now?>(null)
     private val _queue = MutableStateFlow<List<Song>>(emptyList())
@@ -618,6 +621,7 @@ private object Covers : BitmapLoader {
         Core.scope.launch(Io.disk) {
             val p = uri.schemeSpecificPart.split('|', limit = 3)
             val b = runCatching { Thumbs.load(ThumbKey(ThumbKey.AUDIO, p[0].toLong(), p[2], p[1].toLong()), Thumbs.L)?.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull()
+                ?: (Music.now.value?.song?.takeIf { it.path == p[2] } ?: Index.songs.value?.find { it.path == p[2] })?.let { s -> runCatching { Music.picture?.invoke(s) }.getOrNull() }
             if (b != null) f.set(b) else f.setException(IllegalStateException("no cover"))
         }
         return f

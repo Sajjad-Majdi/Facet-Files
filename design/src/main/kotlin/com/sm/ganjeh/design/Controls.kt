@@ -267,16 +267,17 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
     val p = C
     val at = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val sc = rememberScrollState()
-    val x = remember { Animatable(-1f) }
+    val x = remember { Animatable(0f) }
+    // 0 = no place known yet
     val w = remember { Animatable(0f) }
     val goal = at[selected]
     val rtl = fromRight
     LaunchedEffect(goal) {
         if (goal == null) return@LaunchedEffect
-        if (x.value < 0f) { x.snapTo(goal.first); w.snapTo(goal.second); return@LaunchedEffect }
+        if (w.value == 0f) { x.snapTo(goal.first); w.snapTo(goal.second); return@LaunchedEffect }
         kotlinx.coroutines.coroutineScope {
-            launch { x.animateTo(goal.first, M.move()) }
-            launch { w.animateTo(goal.second, M.move()) }
+            launch { x.animateTo(goal.first, M.settle()) }
+            launch { w.animateTo(goal.second, M.settle()) }
             // the scroll counts from where the content starts
             val mid = goal.first + goal.second / 2
             launch { sc.animateScrollTo(((if (rtl) sc.maxValue + sc.viewportSize - mid else mid) - sc.viewportSize / 2).toInt().coerceIn(0, sc.maxValue), M.settle()) }
@@ -295,14 +296,14 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
             if (l > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
             if (r > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - r)), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = mode)
         }.horizontalScroll(sc).padding(pad).drawBehind {
-            if (x.value >= 0f) drawRoundRect(p.soft, Offset(x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
+            if (w.value > 0f) drawRoundRect(p.soft, Offset(x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEachIndexed { i, s ->
             val c by animateColorAsState(if (i == selected) p.onSoft else p.dim, M.color, label = "")
             Row(
-                Modifier.onGloballyPositioned { at[i] = it.positionInParent().x to it.size.width.toFloat() }.tap(17.dp, .04f, role = Role.Tab) { onSelect(i) }
+                Modifier.onGloballyPositioned { at[i] = it.positionInParent().x to it.size.width.toFloat() }.tap(17.dp, .06f, role = Role.Tab, lit = false) { onSelect(i) }
                     .semantics { this.selected = i == selected }.height(44.dp).padding(horizontal = 14.dp),
                 Arrangement.spacedBy(7.dp), Alignment.CenterVertically,
             ) {

@@ -84,13 +84,13 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.glyph(icon: Icon, color: Co
 }
 
 /** The press answer of the app: the thing gives way a little and light gathers under the finger. */
-private class LightFactory(val color: Color, val radius: Dp, val give: Float) : IndicationNodeFactory {
-    override fun create(interactionSource: InteractionSource): DelegatableNode = LightNode(interactionSource, color, radius, give)
-    override fun equals(other: Any?) = other is LightFactory && other.color == color && other.radius == radius && other.give == give
+private class LightFactory(val color: Color, val radius: Dp, val give: Float, val lit: Boolean) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = LightNode(interactionSource, color, radius, give, lit)
+    override fun equals(other: Any?) = other is LightFactory && other.color == color && other.radius == radius && other.give == give && other.lit == lit
     override fun hashCode() = color.hashCode() * 31 + radius.hashCode()
 }
 
-private class LightNode(val source: InteractionSource, val color: Color, val radius: Dp, val give: Float) : Modifier.Node(), DrawModifierNode {
+private class LightNode(val source: InteractionSource, val color: Color, val radius: Dp, val give: Float, val lit: Boolean) : Modifier.Node(), DrawModifierNode {
     private val press = Animatable(0f)
     private val focus = Animatable(0f)
     private var at = Offset.Zero
@@ -122,7 +122,7 @@ private class LightNode(val source: InteractionSource, val color: Color, val rad
                 path = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, 0f, size.width, size.height, CornerRadius(r))) }
                 pathSize = size
             }
-            if (p > 0f) clipPath(path!!) {
+            if (lit && p > 0f) clipPath(path!!) {
                 val a = p.coerceIn(0f, 1f)
                 drawRect(color.copy(alpha = .06f * a))
                 val rad = max(size.minDimension, 72.dp.toPx()) * (.6f + .5f * a)
@@ -135,7 +135,7 @@ private class LightNode(val source: InteractionSource, val color: Color, val rad
 
 /**
  * Makes something tappable with the press answer of the app. [radius] = its corners (for the light), [give] = how much it yields
- * (.03 for buttons, .012 for wide rows). [label] is read by TalkBack for things without text. Long press gives a small tick.
+ * (.03 for buttons, .012 for wide rows). [lit] = false: it only yields, for things that answer with a light of their own (tabs). [label] is read by TalkBack for things without text. Long press gives a small tick.
  */
 fun Modifier.tap(
     radius: Dp = S.small,
@@ -145,10 +145,11 @@ fun Modifier.tap(
     role: Role? = Role.Button,
     onLong: (() -> Unit)? = null,
     onDouble: (() -> Unit)? = null,
+    lit: Boolean = true,
     onClick: () -> Unit,
 ): Modifier = composed {
     val color = C.accent
-    val light = remember(color, radius, give) { LightFactory(color, radius, give) }
+    val light = remember(color, radius, give, lit) { LightFactory(color, radius, give, lit) }
     val src = remember { MutableInteractionSource() }
     val buzz = LocalHapticFeedback.current
     (if (label != null) semantics { contentDescription = label } else this).combinedClickable(

@@ -32,7 +32,7 @@ fun Hands(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayou
 /**
  * A row that ends with icons: [left] stands before the content, [hand] after it, all in the direction of the language. In Persian the icons
  * of headers and rows are therefore at the left; nothing stands between the right edge and a title or a picture.
- * [fixed] = a bar at the bottom: [left] stays at the left edge and [hand] at the right one in every language, the [modifier] sees left and right as they are.
+ * [fixed] = a bar at the bottom: the whole row, content too, keeps its places in every language: picture at the left, words beside it, [hand] at the right.
  */
 @Composable
 fun HandRow(
@@ -42,8 +42,7 @@ fun HandRow(
     val row = @Composable {
         Row(modifier, Arrangement.spacedBy(gap), align) {
             left?.invoke(this)
-            val outer = this
-            Reads { with(outer) { Row(Modifier.weight(1f), Arrangement.spacedBy(gap), align, content) } }
+            Row(Modifier.weight(1f), Arrangement.spacedBy(gap), align, content)
             hand?.invoke(this)
         }
     }
