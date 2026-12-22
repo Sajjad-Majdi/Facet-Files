@@ -5,6 +5,7 @@ import com.sm.ganjeh.core.Watch
 import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.text.CleanName
 import com.sm.ganjeh.core.text.VideoNames
+import com.sm.ganjeh.design.placeName
 
 /** A film or an episode. */
 class Film(@JvmField val pic: Pic, @JvmField val name: CleanName) {
@@ -24,7 +25,7 @@ class Show(@JvmField val key: String, @JvmField val title: String, @JvmField val
 class Clips(@JvmField val kind: Int, @JvmField val list: List<Pic>)
 
 class Folder(@JvmField val dir: String, @JvmField val list: List<Pic>) {
-    val name get() = dir.substringAfterLast('/')
+    val name get() = placeName(dir)
 }
 
 class Shelf(@JvmField val shows: List<Show>, @JvmField val films: List<Film>, @JvmField val clips: List<Clips>, @JvmField val folders: List<Folder>) {
@@ -94,7 +95,7 @@ object Shelves {
         for ((k, l) in groups) if (l.size > 1 || l[0].name.season > 0) shows.add(Show(k, l.maxBy { it.pic.time }.title, l.sortedWith(order))) else single.addAll(l)
         return Shelf(
             sortShows(shows, sort), sortFilms(single, sort), (CAMERA..SHORT).filter { clips[it].isNotEmpty() }.map { Clips(it, clips[it]) },
-            dirs.map { Folder(it.key, it.value) }.let { l -> if (sort and 3 == NAME) l.sortedWith(compareBy(NameOrder) { it.name }).turn(sort) else l },
+            sortFolders(dirs.map { Folder(it.key, it.value) }, sort),
         )
     }
 
@@ -115,6 +116,14 @@ object Shelves {
         LENGTH -> l.sortedByDescending { it.length }
         SIZE -> l.sortedByDescending { it.size }
         else -> l.sortedByDescending { it.newest }
+    }.turn(sort)
+
+    /** [l] comes in the order of its newest video. */
+    private fun sortFolders(l: List<Folder>, sort: Int) = when (sort and 3) {
+        NAME -> l.sortedWith(compareBy(NameOrder) { it.name })
+        LENGTH -> l.sortedByDescending { f -> f.list.sumOf { it.dur.toLong() } }
+        SIZE -> l.sortedByDescending { f -> f.list.sumOf { it.size } }
+        else -> l
     }.turn(sort)
 
     // ---- watching ----

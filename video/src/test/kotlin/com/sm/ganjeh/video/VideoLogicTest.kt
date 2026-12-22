@@ -58,6 +58,18 @@ class VideoLogicTest {
         assertEquals(listOf("Alien", "Rocky 2", "Rocky 10"), s.films.map { it.title })
     }
 
+    @Test fun folders_follow_every_order() {
+        // newest first, as the library gives them
+        val l = listOf(pic("/s/b/1.mp4", 10 * min, 300), pic("/s/c/2.mp4", 30 * min, 100), pic("/s/a/3.mp4", 20 * min, 200))
+        fun order(sort: Int) = Shelves.build(l, sort).folders.joinToString("") { it.name }
+        assertEquals("bca", order(Shelves.NEWEST))
+        assertEquals("acb", order(Shelves.NEWEST + 4))
+        assertEquals("abc", order(Shelves.NAME))
+        assertEquals("cab", order(Shelves.LENGTH))
+        assertEquals("bac", order(Shelves.SIZE))
+        assertEquals("cab", order(Shelves.SIZE + 4))
+    }
+
     @Test fun numbers_are_not_names() {
         assertTrue(Shelves.isNumber("VID_20250101_101010"))
         assertFalse(Shelves.isNumber("Blade Runner 2049"))
