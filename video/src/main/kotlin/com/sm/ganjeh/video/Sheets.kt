@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.parts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -137,7 +138,7 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
     val extra = cin.setup.sub.takeIf { it.startsWith("f:") && cin.files.none { f -> "f:" + f.file.path == it } }
     val list = remember(cin.files, cin.texts, extra) {
         buildList {
-            for (f in cin.files) add(Choice("f:" + f.file.path, f.lang?.let(::langName)?.ifEmpty { null } ?: tr("کنار فیلم", "Beside the film"), f.file.name))
+            for (f in cin.files) add(Choice("f:" + f.file.path, f.lang?.let(::langName)?.ifEmpty { null } ?: tr("کنار فیلم", "Beside the film"), fileText(f.file.name)))
             if (extra != null) add(Choice(extra, extra.substringAfterLast('/').substringBeforeLast('.'), extra.substringBeforeLast('/').substringAfterLast('/')))
             for (t in cin.texts) if (t.ok) add(Choice(t.id, t.name, parts(tr("درون فیلم", "Inside the film"), t.detail)))
         }
@@ -318,7 +319,7 @@ private fun ColumnScope.FilesPage(cin: Cinema) {
                 if (list.isEmpty()) return
                 item(name) { Head(name, Modifier.animateItem()) }
                 items(list, { it.path }) { f ->
-                    Line(f.name, Modifier.animateItem(), Ic.captions, f.parent?.substringAfterLast('/'), end = { Tick(cin.subNow == "f:" + f.path) }) { cin.sub("f:" + f.path); close() }
+                    Line(fileText(f.name), Modifier.animateItem(), Ic.captions, f.parent?.substringAfterLast('/'), end = { Tick(cin.subNow == "f:" + f.path) }) { cin.sub("f:" + f.path); close() }
                 }
             }
             part(tr("کنار فیلم", "Near the film"), l.first)

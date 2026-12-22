@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
 import android.graphics.BitmapFactory
@@ -212,7 +213,7 @@ private fun ManySheet(items: List<Disk>, onClose: () -> Unit, onDone: (List<Stri
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 5.dp)) {
                 Txt(e.name, style = T.small, color = C.dim, middle = true)
                 val r = wrong.getOrNull(i)
-                SwapText(names.getOrElse(i) { e.name }.ifEmpty { "…" } + if (r != null) "   " + say(r) else "", color = if (r != null) C.danger else C.text)
+                SwapText(fileText(names.getOrElse(i) { e.name }.ifEmpty { "…" }) + if (r != null) "   " + say(r) else "", color = if (r != null) C.danger else C.text)
             }
         }
     }
@@ -425,7 +426,7 @@ private fun ApkSheet(path: String, onClose: () -> Unit) = Sheet(onClose) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (time > 0) Thumb(Kinds.thumb(path, time), Modifier.size(64.dp), 64.dp, S.shapeCard, Kind.APK) else Box(Modifier.size(64.dp).shimmer(S.card))
         Column(Modifier.weight(1f)) {
-            SwapText(a?.label ?: nameOf(path), style = T.head)
+            SwapText(a?.label ?: fileText(nameOf(path)), style = T.head)
             Txt(a?.pkg ?: "", style = T.small, color = C.dim, middle = true)
         }
     }

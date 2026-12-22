@@ -1,5 +1,6 @@
 package com.sm.ganjeh.music
 
+import com.sm.ganjeh.design.fileText
 import androidx.compose.ui.geometry.Offset
 import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.parts
@@ -404,7 +405,7 @@ fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("وارد کردن فه
     val l = files
     if (l == null) Loading() else if (l.isEmpty()) Empty(Ic.queue, tr("فایل فهرست پخش در گوشی نیست", "No playlist files on this phone")) else LazyColumn(Modifier.weight(1f, false)) {
         items(l, { it.path }) { f ->
-            Line(f.name, Modifier.animateItem(), Ic.queue, parts(placeName(f.path.substringBeforeLast('/')), Fmt.date(f.modified))) {
+            Line(fileText(f.name), Modifier.animateItem(), Ic.queue, parts(placeName(f.path.substringBeforeLast('/')), Fmt.date(f.modified))) {
                 scope.launch {
                     val r = withContext(Io.disk) { runCatching { M3u.read(File(f.path).readBytes(), f.path, Index.songs.value ?: emptyList()) }.onFailure { warn("import", it) }.getOrNull() }
                     when {

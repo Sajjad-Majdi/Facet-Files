@@ -109,6 +109,11 @@ fun Txt(
 /** A path whose pieces keep their order also when some of them are Persian. Show it with `ltr = true`. */
 fun pathText(path: String) = path.replace("/", "/\u200E")
 
+/** A file name for places that take only a text: it reads left to right, its ending stays at the right end. */
+fun fileText(name: String) = "\u200E$name"
+
+private val ENDING = Regex("\\.[A-Za-z0-9]{1,6}$")
+
 /** The short name of a folder for second lines; the root of a storage has a real name instead of "0". */
 fun placeName(path: String): String {
     val p = path.trimEnd('/')
@@ -130,7 +135,8 @@ fun FitTxt(text: String, modifier: Modifier = Modifier, style: TextStyle = T.bod
  * while [pull] (0..1, read while drawing) is above zero. Latin titles change their weight instead.
  */
 @Composable
-fun PaneTitle(text: String, modifier: Modifier = Modifier, size: Float = 27f, color: Color = C.text, pull: () -> Float = { 0f }) {
+fun PaneTitle(title: String, modifier: Modifier = Modifier, size: Float = 27f, color: Color = C.text, pull: () -> Float = { 0f }) {
+    val text = remember(title) { if (ENDING.containsMatchIn(title)) fileText(title) else title }
     val res = LocalContext.current.resources
     val px = with(LocalDensity.current) { size.sp.toPx() }
     val paint = remember(px) {
@@ -150,7 +156,7 @@ fun PaneTitle(text: String, modifier: Modifier = Modifier, size: Float = 27f, co
     }
     Spacer(
         modifier
-            .semantics { contentDescription = text; heading() }
+            .semantics { contentDescription = title; heading() }
             .layout { m, c ->
                 set()
                 val w = kotlin.math.ceil(paint.measureText(text)).toInt().coerceIn(c.minWidth, c.maxWidth)
