@@ -1,5 +1,7 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.pathText
+import com.sm.ganjeh.design.parts
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.ExifInterface
@@ -109,7 +111,7 @@ internal class Facts(val w: Int, val h: Int, val camera: String, val lens: Strin
                 listOfNotNull(
                     if (t > 0) if (t < .5) "1/${(1 / t).roundToInt()} s" else "${n(t)} s" else null, if (f > 0) "f/${n(f)}" else null, if (iso > 0) "ISO $iso" else null,
                     if (eq > 0) "$eq mm" else if (mm > 0) "${n(mm)} mm" else null,
-                ).joinToString("   "),
+                ).toTypedArray().let { parts(*it) },
                 if (has) at else null, !pic.isLink && !pic.isBinned && writable(pic.name),
             )
         }
@@ -134,7 +136,7 @@ internal fun Details(pic: Pic, onClose: () -> Unit, onChange: (Pic) -> Unit) {
                 if (w > 0) Fmt.digits("$w × $h") else null,
                 if (mp > 1_000_000 && !pic.isVideo) tr("${Fmt.num(mp / 1_000_000)} مگاپیکسل", "${Fmt.num(mp / 1_000_000)} MP") else null,
                 if (pic.size > 0) Fmt.size(pic.size) else null, if (pic.isVideo && pic.dur > 0) Fmt.time(pic.dur.toLong()) else null,
-            ).joinToString("   "),
+            ).toTypedArray().let { parts(*it) },
         )
         AnimatedVisibility(f != null && (f.camera.isNotEmpty() || f.exposure.isNotEmpty()), enter = M.growIn, exit = M.growOut) {
             Line(f?.camera?.ifEmpty { f.exposure } ?: "", icon = Ic.camera, sub = if (f?.camera.isNullOrEmpty()) null else f?.exposure?.ifEmpty { null })
@@ -147,7 +149,7 @@ internal fun Details(pic: Pic, onClose: () -> Unit, onChange: (Pic) -> Unit) {
                 runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }.onFailure { Toaster.show(tr("برنامه نقشه‌ای نصب نیست", "No map app is installed"), danger = true) }
             }
         }
-        if (!pic.isLink && !pic.isBinned) Line(pic.dir.removePrefix("/storage/emulated/0/"), icon = Ic.folder, lines = 3)
+        if (!pic.isLink && !pic.isBinned) Line(pathText(pic.dir.removePrefix("/storage/emulated/0/")), icon = Ic.folder, lines = 3)
     }
     if (dating) DateSheet(pic.time, { dating = false }) { t -> setDate(pic, t, onChange) }
 }
@@ -158,7 +160,24 @@ private val stamp get() = SimpleDateFormat("yyyy:MM:dd HH:mm:ss", Locale.US)
 internal fun ExifInterface.date(time: Long) {
     val s = stamp.format(Date(time))
     for (t in arrayOf(ExifInterface.TAG_DATETIME, ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED)) setAttribute(t, s)
-    for (t in arrayOf(ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_DIGITIZED)) setAttribute(t, null)
+    zone(TimeZone.getDefault().getOffset(time) / 60_000)
+}
+
+private val ZONES = arrayOf(ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL, ExifInterface.TAG_OFFSET_TIME_DIGITIZED)
+
+/** Without a zone the system drops the date of a photo whose file is newer, and the photo lands on today. */
+private fun ExifInterface.zone(min: Int) {
+    val a = kotlin.math.abs(min)
+    val s = String.format(Locale.US, "%s%02d:%02d", if (min < 0) "-" else "+", a / 60, a % 60)
+    for (t in ZONES) setAttribute(t, s)
+}
+
+/** Gives a photo that knows its moment but not its zone the zone that fits to [time], the moment the library knows. */
+internal fun ExifInterface.zoneFor(time: Long) {
+    if (getAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL) != null) return
+    val local = getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)?.let { d -> runCatching { stamp.apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(d)?.time }.getOrNull() } ?: return
+    val min = if (time > 0) Math.round((local - time) / 900_000.0) * 15 else Long.MAX_VALUE
+    zone(if (min in -840..840) min.toInt() else TimeZone.getDefault().getOffset(local) / 60_000)
 }
 
 /** Writes the day and time into the photo itself, so that every app sees it. */
@@ -194,7 +213,7 @@ private fun DateSheet(start: Long, onClose: () -> Unit, onDone: (Long) -> Unit) 
     val months = remember(fa) {
         List(12) { m -> Fmt.monthTitle(if (fa) Jalali.toEpochDay(Jalali.year(now), m + 1, 15) * 86_400_000L + 43_200_000L else GregorianCalendar(Jalali.year(now), m, 15, 12, 0).timeInMillis, System.currentTimeMillis()) }
     }
-    val first = minOf(if (fa) 1300 else 1921, y)
+    val first = remember { minOf(if (fa) 1300 else 1921, y) }
     val p = C
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).drawBehind {

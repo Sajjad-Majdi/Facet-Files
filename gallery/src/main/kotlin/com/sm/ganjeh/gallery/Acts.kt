@@ -79,9 +79,9 @@ internal object Acts {
         }
     }
 
-    fun favourite(items: List<Pic>, on: Boolean) {
+    fun favourite(items: List<Pic>, on: Boolean, back: () -> Unit = {}) {
         Core.scope.launch {
-            if (!Index.setFavourite(items, on)) withContext(Dispatchers.Main) { Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
+            if (!Index.setFavourite(items, on)) withContext(Dispatchers.Main) { back(); Toaster.show(tr("انجام نشد", "It did not work"), danger = true) }
         }
     }
 
@@ -103,9 +103,9 @@ internal fun PickBar(sel: Selection<Long>, items: List<Pic>, go: Go) {
         sel,
         {
             listOf(
+                Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { val l = chosen(); sel.clear(); Acts.trash(l) },
                 Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(chosen().map { it.path }); sel.clear() },
                 Entry(tr("فرستادن", "Share"), Ic.share) { go.share(chosen().map { it.path }) },
-                Entry(tr("حذف", "Delete"), Ic.trash) { val l = chosen(); sel.clear(); Acts.trash(l) },
             )
         },
         {

@@ -272,6 +272,8 @@ internal object Render {
         val page = RectF(0f, 0f, ow.toFloat(), oh.toFloat())
         val at = RectF()
         c.concat(m)
+        // the overlap replaces what is there: see-through pictures would get darker lines otherwise
+        val over = Paint(paint).apply { blendMode = android.graphics.BlendMode.SRC }
         for (y in 0 until p.h step z) for (x in 0 until p.w step z) {
             at.set(x.toFloat(), y.toFloat(), min(p.w, x + z).toFloat(), min(p.h, y + z).toFloat())
             val seen = RectF(at).also(m::mapRect)
@@ -279,7 +281,7 @@ internal object Render {
             // a small overlap hides the seams of tilted pieces
             val r = Rect(max(0, x - 4), max(0, y - 4), min(p.w, x + z + 4), min(p.h, y + z + 4))
             val b = p.read(r, sample, true) ?: error("piece $r")
-            c.drawBitmap(b, null, RectF(r), paint)
+            c.drawBitmap(b, null, RectF(r), over)
             b.recycle()
         }
     }
@@ -290,7 +292,7 @@ internal object Render {
             val new = ExifInterface(out.path)
             val old = try { pic.open().use { ExifInterface(it.fileDescriptor) } } catch (e: Exception) { null }
             if (old != null) for (t in KEEP) old.getAttribute(t)?.let { new.setAttribute(t, it) }
-            if (old?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null && pic.time > 0) new.date(pic.time)
+            if (old?.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL) == null && pic.time > 0) new.date(pic.time) else new.zoneFor(pic.time)
             new.setAttribute(ExifInterface.TAG_ORIENTATION, "1")
             new.saveAttributes()
         } catch (e: Exception) { warn("facts", e) }

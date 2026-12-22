@@ -260,8 +260,6 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
             Spacer(Modifier.weight(1f))
             IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
             IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
-            Spacer(Modifier.width(8.dp))
-            Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
         }
         Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
             if (w == null) Late { Ring() } else Board(w, tool == 0)
@@ -269,7 +267,10 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
         AnimatedContent(
             tool, Modifier.fillMaxWidth().height(148.dp), { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "",
         ) { x -> if (w != null && t.value > 0f) when (x) { 0 -> CutTool(w); 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize()) }
-        Box(Modifier.fillMaxWidth().padding(bottom = 6.dp), Alignment.Center) { Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, icons = listOf(Ic.crop, Ic.sun, Ic.sparkles)) { tool = it } }
+        Row(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Tabs(listOf(tr("برش", "Crop"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it }
+            Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
+        }
     }
     menu?.let { r ->
         Menu(r, { menu = null }) {
@@ -292,7 +293,7 @@ private fun load(pic: Pic, scope: CoroutineScope): Work? = try {
     }
     val b = read(5e6f)
     Work(b, read(50_000f), w, h, scope)
-} catch (e: Exception) { warn("editor", e); null }
+} catch (e: Throwable) { warn("editor", e); null }
 
 /** Makes the result and puts it into the folder. Null = it did not work. */
 private suspend fun store(pic: Pic, e: Edits, replace: Boolean): Pic? = withContext(Io.disk) {

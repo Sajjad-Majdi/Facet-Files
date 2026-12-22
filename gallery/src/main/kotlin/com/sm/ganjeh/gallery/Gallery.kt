@@ -33,7 +33,6 @@ import com.sm.ganjeh.design.Empty
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.Go
 import com.sm.ganjeh.design.Ic
-import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Loading
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
@@ -123,9 +122,9 @@ private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: B
     Page(
         paneName(1),
         actions = {
-            AnimatedVisibility(tab == 0, enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } }
-            AnimatedVisibility(tab == 1, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.plus, tr("آلبوم تازه", "New album")) { naming = true } }
-            IconBtn(Ic.settings, tr("تنظیمات", "Settings"), onClick = go::settings)
+            MenuButton(Ic.more, tr("بیشتر", "More")) {
+                (if (tab == 0) levels(wall) else listOf(Entry(tr("آلبوم تازه", "New album"), Ic.folderPlus) { naming = true })) + Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() }
+            }
         },
         under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) } } },
     ) { pad ->
@@ -153,7 +152,7 @@ private fun Memories(l: List<Memory>, go: Go) = AnimatedVisibility(l.isNotEmpty(
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(last, { it.years }) { m ->
             val at = remember { Origin() }
-            val text = if (Fmt.fa) "امروز، ${Fmt.num(m.years)} سال پیش" else if (m.years == 1) "Today, 1 year ago" else "Today, ${m.years} years ago"
+            val text = if (Fmt.fa) "${Fmt.num(m.years)} سال پیش" else if (m.years == 1) "1 year ago" else "${m.years} years ago"
             Box(
                 Modifier.animateItem().origin(at).tap(S.card, .03f, label = text) { go.photos(m.pics, 0, at.rect) }.clip(S.shapeCard).size(150.dp, 104.dp),
             ) {

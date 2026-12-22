@@ -187,8 +187,9 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
         a?.name ?: Albums.name(key), onBack = { stack.pop() },
         actions = {
             if (key.startsWith("/")) IconBtn(Ic.plus, tr("افزودن عکس", "Add photos")) { adding = true }
-            AnimatedVisibility(!a?.pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { MenuButton(Ic.grid, tr("اندازه", "Size")) { levels(wall) } }
-            if (a != null && a.isDir) MenuButton(Ic.more, tr("بیشتر", "More")) { albumMenu(a, go) { stack.pop() } }
+            if (a != null && (a.isDir || a.pics.isNotEmpty())) MenuButton(Ic.more, tr("بیشتر", "More")) {
+                (if (a.pics.isEmpty()) emptyList() else levels(wall)) + if (a.isDir) albumMenu(a, go) { stack.pop() } else emptyList()
+            }
         },
     ) { pad ->
         Climb(wall, stack, active)

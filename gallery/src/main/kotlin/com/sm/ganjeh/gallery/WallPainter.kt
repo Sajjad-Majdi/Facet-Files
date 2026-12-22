@@ -202,7 +202,8 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         s.shots.keep(first, last)
         val held = s.held.takeIf { it in first..last } ?: -1
         layer(c, plan, lb, yb, sb, smooth(f / .14f), held)
-        layer(c, plan, la, ya, sa, 1f - smooth((f - .12f) / .6f), held)
+        // see-through only in the middle of the step: two grids over each other are hard to read
+        layer(c, plan, la, ya, sa, 1f - smooth((f - .37f) / .26f), held)
         if (held >= 0) {
             val ra = la.rowOf(held)
             val rb = lb.rowOf(held)

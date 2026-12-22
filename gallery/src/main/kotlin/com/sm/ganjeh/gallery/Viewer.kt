@@ -295,17 +295,18 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
             }
             MenuButton(Ic.more, tr("بیشتر", "More")) { more(pic, ctx, go, onDetails, { name = pic }) { album = pic } }
             if (pic.id > 0) IconBtn(Ic.heart, if (pic.fav) tr("برداشتن از پسندیده‌ها", "Remove from favourites") else tr("افزودن به پسندیده‌ها", "Add to favourites"), filled = pic.fav, color = if (pic.fav) p.accent else null) {
-                Acts.favourite(listOf(pic), !pic.fav)
-                stage.replace(pic, pic.with(fav = !pic.fav))
+                val new = pic.with(fav = !pic.fav)
+                Acts.favourite(listOf(pic), !pic.fav) { stage.replace(new, pic) }
+                stage.replace(pic, new)
             }
             AnimatedVisibility(!pic.isVideo, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
-                IconBtn(Ic.share, tr("فرستادن", "Share")) { go.share(listOf(pic.path)) }
-                BigBtn(Ic.trash, tr("حذف", "Delete"), size = 46.dp, filled = false) {
+                IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {
                     val at = stage.index
                     stage.remove(pic)
                     Acts.trash(listOf(pic)) { stage.insert(pic, at) }
                 }
+                BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { go.share(listOf(pic.path)) }
             }
         }
     }

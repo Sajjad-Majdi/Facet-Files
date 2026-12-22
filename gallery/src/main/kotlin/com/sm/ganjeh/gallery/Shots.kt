@@ -94,6 +94,8 @@ internal class Shot(@JvmField val pic: Pic) {
     }
 
     fun want(size: Int, owner: Shots) {
+        // a failure can be a passing one: asked again when its time has come
+        if (none && !Thumbs.hasNone(key)) none = false
         if (none || this.size >= size) return
         val w = wish
         if (w != null) { if (w.size == size) return; if (!w.done) Thumbs.cancel(key, w.size, w) }

@@ -125,7 +125,8 @@ internal class Leaf(val pic: Pic, private val stage: Stage) {
                 c.translate(l, t)
                 c.scale((r - l) / m.intrinsicWidth, (b - t) / m.intrinsicHeight)
                 m.setBounds(0, 0, m.intrinsicWidth, m.intrinsicHeight)
-                m.alpha = (alpha * f * 255).toInt()
+                // setting it always would ask for the next frame for ever
+                (alpha * f * 255).toInt().let { if (m.alpha != it) m.alpha = it }
                 m.draw(c)
                 c.restore()
             } else {
@@ -195,6 +196,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     /** the picture that goes away after "delete", 0..1 */
     private var goneAt by mutableIntStateOf(-1)
     private var gone by mutableFloatStateOf(0f)
+    private var out: Pic? = null
 
     /** Bars are wanted. */
     var bars by mutableStateOf(true)
@@ -226,7 +228,25 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         override fun unscheduleDrawable(d: android.graphics.drawable.Drawable, r: Runnable) { Core.main.removeCallbacks(r, d) }
     }
 
-    private fun run(f: suspend CoroutineScope.() -> Unit) { job?.cancel(); job = scope.launch(block = f) }
+    private fun run(f: suspend CoroutineScope.() -> Unit) { finish(); job = scope.launch(block = f) }
+
+    /** Stops the motion that runs. A picture on its way out is gone at once, so that nothing new meets half a list. */
+    private fun finish() {
+        job?.cancel()
+        val p = out ?: return
+        out = null
+        goneAt = -1
+        gone = 0f
+        val i = list.indexOf(p)
+        if (i < 0 || list.size < 2) return
+        cur?.front(false)
+        list = list.filterIndexed { k, _ -> k != i }
+        index = i.coerceAtMost(list.lastIndex)
+        page = index.toFloat()
+        zoom = 1f; ox = 0f; oy = 0f
+        hide()
+        tick++
+    }
 
     // ---- which picture ----
 
@@ -317,6 +337,8 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
 
     /** Takes the present picture out of the list with its own small motion; the next one moves in. */
     fun remove(p: Pic) {
+        if (leaving) return
+        finish()
         val i = list.indexOf(p)
         if (i < 0) return
         if (list.size == 1) {
@@ -329,28 +351,31 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         }
         if (i != index) { list = list - p; page = page.coerceAtMost(list.lastIndex.toFloat()); return }
         val to = if (i < list.lastIndex) i + 1 else i - 1
+        out = p
         goneAt = i
         gone = 0f
-        run {
+        job = scope.launch {
             coroutineScope {
                 launch { animate(0f, 1f, animationSpec = M.slowFade) { v, _ -> gone = v } }
                 animate(i.toFloat(), to.toFloat(), animationSpec = M.settle(.002f)) { v, _ -> page = v }
             }
-            goneAt = -1
-            list = list.filterIndexed { k, _ -> k != i }
-            index = if (to > i) i else to
-            page = index.toFloat()
-            hide()
-            tick++
+            finish()
         }
     }
 
     /** Puts a picture back where it was. */
     fun insert(p: Pic, at: Int) {
+        if (leaving) return
+        finish()
         if (p in list) return
         val i = at.coerceIn(0, list.size)
+        cur?.front(false)
         list = list.toMutableList().apply { add(i, p) }
+        index = i
         page = i.toFloat()
+        scrubbing = false
+        zoom = 1f; ox = 0f; oy = 0f; dropX = 0f; dropY = 0f
+        hide()
         tick++
     }
 
@@ -579,7 +604,13 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     }
 
     /** To a picture far away: only the strip runs, the picture changes under it. */
-    fun jump(i: Int) = run {
+    fun jump(at: Int) {
+        val p = list.getOrNull(at)
+        finish()
+        go(list.indexOf(p).coerceAtLeast(0))
+    }
+
+    private fun go(i: Int) = run {
         if (abs(i - page) > 1.5f) scrubbing = true
         try { animate(page, i.toFloat(), animationSpec = M.settle(.002f)) { p, _ -> page = p }; page = i.toFloat() } finally { scrubbing = false; tick++ }
     }
@@ -593,6 +624,6 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         } finally { scrubbing = false; tick++ }
     }
 
-    fun holdStrip() { job?.cancel(); scrubbing = true; zoom = 1f; ox = 0f; oy = 0f }
+    fun holdStrip() { finish(); scrubbing = true; zoom = 1f; ox = 0f; oy = 0f }
     fun unpeek() { scope.launch { animate(peek, 0f, animationSpec = M.move()) { v, _ -> peek = v } } }
 }
