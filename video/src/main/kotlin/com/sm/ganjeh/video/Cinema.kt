@@ -317,15 +317,15 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     // ---- opening ----
 
-    /** Plays [u] (a path, content:// or http(s)://); [next] = the films after it. */
-    fun open(u: String, next: List<String> = emptyList()) {
+    /** Plays [u] (a path, content:// or http(s)://); [next] = the films after it; [at] = the place somebody else played it to, -1 = the remembered one. */
+    fun open(u: String, next: List<String> = emptyList(), at: Long = -1) {
         save()
         before = emptyList()
         after = next
-        load(u, null)
+        load(u, null, at)
     }
 
-    private fun load(u: String, carry: Setup?) {
+    private fun load(u: String, carry: Setup?, at: Long = -1) {
         opening?.cancel(); reading?.cancel(); reading2?.cancel(); insideJob?.cancel(); insideJob = null; inside = null; frames?.close(); frames = null
         loop?.cancel(); loop = null; offerAt?.cancel(); offerAt = null
         key = u
@@ -349,7 +349,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         val w = Store.watched.value[u]
         setup = if (w != null && w.setup.isNotEmpty()) Setup.parse(w.setup) else carry ?: Setup()
         val sound = Music.now.value?.song?.path == u
-        val start = if (sound) Music.position().let { if (dur > 0 && it >= dur * 95 / 100) 0 else it } else if (w == null) 0 else Frame.startAt(w.pos, w.dur)
+        val start = if (sound) Music.position().let { if (dur > 0 && it >= dur * 95 / 100) 0 else it } else if (at >= 0) at else if (w == null) 0 else Frame.startAt(w.pos, w.dur)
         if (sound) Music.stop()
         use()
         player.repeatMode = Player.REPEAT_MODE_OFF
@@ -357,12 +357,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         player.setMediaItem(item(name.title), start)
         player.prepare()
         player.play()
-        if (start > 0 && !sound) resumed(start)
+        if (start > 0 && !sound && at < 0) resumed(start)
         // turning the window holds this thread for a while: the film is already being read then
         if (aspect > 0f) onShape(aspect)
 
         opening = scope.launch {
-            if (w == null && Store.watched.value.isEmpty()) launch { late(u) }
+            if (at < 0 && w == null && Store.watched.value.isEmpty()) launch { late(u) }
             val real = path ?: if (u.startsWith("content:")) withContext(Io.disk) { fileOf(Uri.parse(u)) } else null
             path = real
             val file = real?.substringAfterLast('/') ?: if (u.startsWith("content:")) withContext(Io.disk) { nameOf(Uri.parse(u)) } ?: base else base

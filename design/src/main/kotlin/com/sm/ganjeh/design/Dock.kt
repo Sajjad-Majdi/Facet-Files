@@ -251,7 +251,7 @@ private fun MusicStrip(now: Now, onDisc: (Origin) -> Unit) {
     val part = rememberProgress(now)
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth().flingAway().origin(at)) {
         HandRow(
-            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = if (Lang.fa) 18.dp else 7.dp, end = 4.dp).height(56.dp), 10.dp,
+            Modifier.tap(S.pill, .015f, label = now.song.title) { onDisc(at) }.padding(start = if (Lang.fa) 18.dp else 7.dp, end = 4.dp).height(56.dp), 10.dp, fixed = true,
             hand = {
                 IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = p.accent) { Music.toggle() }
                 IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
@@ -325,7 +325,7 @@ fun Strip(visible: Boolean, modifier: Modifier = Modifier, hand: (@Composable Ro
     visible, enter = M.growIn + slideInVertically(M.place) { it / 2 } + scaleIn(M.move(), .9f), exit = M.growOut + slideOutVertically(M.place) { it / 2 },
 ) {
     Glass(modifier.widthIn(max = 420.dp).fillMaxWidth(), S.shapeCard) {
-        HandRow(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = if (hand != null) 6.dp else 14.dp), 8.dp, hand = hand, content = content)
+        HandRow(Modifier.fillMaxWidth().height(52.dp).padding(start = 14.dp, end = if (hand != null) 6.dp else 14.dp), 8.dp, hand = hand, fixed = true, content = content)
     }
 }
 

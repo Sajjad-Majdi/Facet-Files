@@ -89,9 +89,6 @@ fun Field(
     var open by remember { mutableStateOf(false) }
 
     val deco: @Composable (@Composable () -> Unit) -> Unit = { inner ->
-        // the caret and the text start at the right in Persian, the buttons keep their place there
-        val tail = secret && has || has && enabled && (focused || lines == 1) || end != null
-        val edge by androidx.compose.animation.core.animateDpAsState(if (tail) 0.dp else 10.dp, androidx.compose.animation.core.tween(180), label = "")
         HandRow(
             Modifier.drawBehind {
                 val r = CornerRadius(S.small.toPx() * 1.3f)
@@ -111,7 +108,6 @@ fun Field(
             },
         ) {
             val rtl = fromRight
-            if (rtl) Spacer(Modifier.width(edge))
             if (icon != null) Glyph(icon, Modifier.padding(end = 10.dp, top = if (lines == 1) 0.dp else 16.dp), 20.dp, labelColor)
             Box(Modifier.weight(1f).padding(vertical = 7.dp), if (lines == 1) Alignment.CenterStart else Alignment.TopStart) {
                 Txt(

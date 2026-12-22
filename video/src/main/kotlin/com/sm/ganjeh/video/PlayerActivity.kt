@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.FILM_AT
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
@@ -69,9 +70,9 @@ import com.sm.ganjeh.design.Icon as LineIcon
 private const val FILM = "film"
 private const val NEXT = "next"
 
-/** The player for a path or link; [next] = the films after it, in order. */
-fun playerIntent(c: Context, uri: String, next: List<String> = emptyList()): Intent =
-    Intent(c, PlayerActivity::class.java).putExtra(FILM, uri).putStringArrayListExtra(NEXT, ArrayList(next.take(200)))
+/** The player for a path or link; [next] = the films after it, in order; [at] = where it starts, -1 = where it was left. */
+fun playerIntent(c: Context, uri: String, next: List<String> = emptyList(), at: Long = -1): Intent =
+    Intent(c, PlayerActivity::class.java).putExtra(FILM, uri).putStringArrayListExtra(NEXT, ArrayList(next.take(200))).putExtra(FILM_AT, at)
 
 /** Holds the picture: always the whole film in the middle; zoom and place are transforms on top, so nothing is laid out while fingers move. */
 class Stage(c: Context) : FrameLayout(c) {
@@ -190,7 +191,7 @@ class PlayerActivity : ComponentActivity() {
     private fun take(i: Intent): Boolean {
         val d = i.data
         val u = i.getStringExtra(FILM) ?: if (d == null) return false else if (d.scheme == "file") d.path ?: return false else d.toString()
-        cinema.open(u, i.getStringArrayListExtra(NEXT) ?: emptyList())
+        cinema.open(u, i.getStringArrayListExtra(NEXT) ?: emptyList(), i.getLongExtra(FILM_AT, -1))
         return true
     }
 

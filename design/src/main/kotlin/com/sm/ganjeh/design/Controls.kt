@@ -330,7 +330,7 @@ fun Chip(text: String, modifier: Modifier = Modifier, on: Boolean = false, icon:
     }
 }
 
-/** A setting or action row: icon, name, second line, a button ([end], at the right in every language) or a sign at the end of the reading ([tail], [onward]). */
+/** A setting or action row: icon, name, second line, then a sign ([tail], [onward]) or a button ([end]) at the end of the reading. */
 @Composable
 fun Line(
     title: String, modifier: Modifier = Modifier, icon: Icon? = null, sub: String? = null, danger: Boolean = false, enabled: Boolean = true, pad: Dp = 20.dp, lines: Int = 1,

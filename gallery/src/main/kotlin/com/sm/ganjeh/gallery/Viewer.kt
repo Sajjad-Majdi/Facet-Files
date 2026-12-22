@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.BackBtn
 import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.HandRow
 import com.sm.ganjeh.design.fromRight
@@ -231,7 +232,7 @@ private fun TopBar(pic: Pic?, stage: Stage, onInfo: () -> Unit) {
     HandRow(
         Modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = .88f), .6f to p.bg.copy(alpha = .5f), 1f to p.bg.copy(alpha = 0f))) }
             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility).padding(start = 4.dp, end = 4.dp, bottom = 22.dp),
-        left = { IconBtn(Ic.arrowLeft, tr("بازگشت", "Back")) { stage.close() } },
+        left = { BackBtn { stage.close() } },
         hand = { IconBtn(Ic.info, tr("جزئیات", "Details"), onClick = onInfo) },
     ) {
         Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -272,7 +273,7 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
             }
             AnimatedVisibility(!pic.isVideo && stage.tick >= 0 && stage.cur?.broken != true, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
             AnimatedVisibility(pic.isVideo, enter = M.popIn, exit = M.popOut) {
-                Btn(tr("پخش‌کننده", "Player"), { stage.film?.lend(); go.film(pic.path) }, kind = BtnKind.SOFT)
+                Btn(tr("پخش‌کننده", "Player"), { go.film(pic.path, at = stage.film?.lend() ?: -1) }, kind = BtnKind.SOFT)
             }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
                 IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {

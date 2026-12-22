@@ -31,8 +31,8 @@ interface Go {
     /** The big player page, growing from the disc or [from]. */
     fun nowPlaying(from: Rect? = null)
 
-    /** The film player. [uri] is a path or a link; [next] = the films after it. */
-    fun film(uri: String, next: List<String> = emptyList(), from: Rect? = null)
+    /** The film player. [uri] is a path or a link; [next] = the films after it; [at] = where it starts (ms), -1 = where it was left. */
+    fun film(uri: String, next: List<String> = emptyList(), from: Rect? = null, at: Long = -1)
 
     /** System share sheet / "open with" chooser. */
     fun share(paths: List<String>)
@@ -49,3 +49,6 @@ interface Go {
 }
 
 val LocalGo = compositionLocalOf<Go> { error("no Go") }
+
+/** Extra of the film player: the place it starts at, in ms. */
+const val FILM_AT = "at"

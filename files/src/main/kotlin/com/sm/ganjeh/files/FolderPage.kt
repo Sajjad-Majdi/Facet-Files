@@ -249,7 +249,7 @@ fun FolderPage(path: String, mark: String?) {
         under = if (above.isEmpty() && st.pics + st.films + st.songs == 0 && !fixed) null else {
             {
                 val flips = st.pics + st.films + st.songs > 0
-                HandRow(Modifier.fillMaxWidth().padding(end = if (flips || !com.sm.ganjeh.design.Lang.fa) 12.dp else 0.dp), 6.dp, hand = {
+                HandRow(Modifier.fillMaxWidth().padding(end = 12.dp), 6.dp, hand = {
                     Flip(Pane.GALLERY, st.pics) { go.album(path) }
                     Flip(Pane.MUSIC, st.songs) { go.songs(path) }
                     Flip(Pane.VIDEO, st.films) { go.films(path) }

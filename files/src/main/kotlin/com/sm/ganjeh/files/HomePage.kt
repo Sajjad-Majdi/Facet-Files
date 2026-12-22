@@ -154,7 +154,7 @@ fun HomePage() {
 private fun FreeButton(free: Long, onClick: (Rect) -> Unit) {
     val p = C
     val at = remember { Origin() }
-    // buttons stand left to right: the gap is towards the title
+    // the gap is towards the title
     Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .04f) { onClick(at.rect) }, Alignment.Center) {
         Row(Modifier.origin(at).drawBehind { drawRoundRect(p.soft, cornerRadius = CornerRadius(size.height)) }.heightIn(min = 36.dp).padding(horizontal = 13.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
             Glyph(Ic.storage, size = 18.dp, color = p.onSoft)

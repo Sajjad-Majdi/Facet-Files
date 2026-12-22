@@ -25,26 +25,34 @@ val nameAlign: TextAlign @Composable get() = if (fromRight) TextAlign.Right else
 fun Reads(content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalLayoutDirection provides if (Lang.fa) LayoutDirection.Rtl else LayoutDirection.Ltr, content = content)
 
-/** Buttons, players and everything that shows time: the same places in every language, where the thumb of the right hand expects them. */
+/** What a thumb works with at the bottom (dock, strips, selection bar, sheet buttons), players and everything that shows time: the same places in every language. */
 @Composable
 fun Hands(content: @Composable () -> Unit) = CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, content = content)
 
 /**
- * A row of content that ends with buttons. [content] follows the language, [hand] stays at the right edge, [left] at the left edge. The
- * [modifier] sees left and right as they are (start = left).
+ * A row that ends with icons: [left] stands before the content, [hand] after it, all in the direction of the language. In Persian the icons
+ * of headers and rows are therefore at the left; nothing stands between the right edge and a title or a picture.
+ * [fixed] = a bar at the bottom: [left] stays at the left edge and [hand] at the right one in every language, the [modifier] sees left and right as they are.
  */
 @Composable
 fun HandRow(
     modifier: Modifier = Modifier, gap: Dp = 0.dp, align: Alignment.Vertical = Alignment.CenterVertically, left: (@Composable RowScope.() -> Unit)? = null,
-    hand: (@Composable RowScope.() -> Unit)? = null, content: @Composable RowScope.() -> Unit,
-) = Hands {
-    Row(modifier, Arrangement.spacedBy(gap), align) {
-        left?.invoke(this)
-        val outer = this
-        Reads { with(outer) { Row(Modifier.weight(1f), Arrangement.spacedBy(gap), align, content) } }
-        hand?.invoke(this)
+    hand: (@Composable RowScope.() -> Unit)? = null, fixed: Boolean = false, content: @Composable RowScope.() -> Unit,
+) {
+    val row = @Composable {
+        Row(modifier, Arrangement.spacedBy(gap), align) {
+            left?.invoke(this)
+            val outer = this
+            Reads { with(outer) { Row(Modifier.weight(1f), Arrangement.spacedBy(gap), align, content) } }
+            hand?.invoke(this)
+        }
     }
+    if (fixed) Hands(row) else Reads(row)
 }
+
+/** The way back: it stands before the title and points to where the page came from. */
+@Composable
+fun BackBtn(onClick: () -> Unit) = IconBtn(if (fromRight) Ic.arrowRight else Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onClick)
 
 /** The small arrow that says "this opens something". A sign, not a button: it stands at the end of the line and points onward. */
 @Composable

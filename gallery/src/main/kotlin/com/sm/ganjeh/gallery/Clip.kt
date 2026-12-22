@@ -216,28 +216,8 @@ internal class Clip(val pic: Pic, muted: Boolean, private val onEnd: () -> Unit)
 
     // ---- to the big player ----
 
-    private var lent: Watch? = null
-    private var before: Watch? = null
-
-    /** Leaves the place where the film player looks for it. It starts two seconds before a remembered place, and from the top below ten. */
-    fun lend() {
-        pause()
-        val path = pic.path
-        val old = Store.watched.value[path]
-        val from = if (ended) 0 else at
-        if (old == null && from < 8000) return
-        before = old
-        lent = Watch(path, from + 2000, if (from + 2000 >= dur * 95 / 100) 0 else dur, System.currentTimeMillis(), old?.setup ?: "").also(Store::setWatch)
-    }
-
-    /** The player does not remember short films, so ours must not stay behind either. */
-    fun returned() {
-        val l = lent ?: return
-        lent = null
-        if (Store.watched.value[l.path] !== l) return
-        val b = before
-        if (b != null) Store.setWatch(b) else if (dur < 45_000) Store.forgetWatch(listOf(l.path)) else Store.setWatch(l.copy(dur = dur))
-    }
+    /** Stops here and tells the place where the film player goes on. */
+    fun lend(): Long { pause(); return if (ended) 0 else at }
 }
 
 /** The running picture, always exactly over the still one. */
@@ -247,7 +227,6 @@ internal fun Reel(clip: Clip, stage: Stage, gap: Float) {
     val box by remember(stage) { derivedStateOf { stage.filmSize(clip) } }
     val shown by animateFloatAsState(if (clip.seen && !clip.broken) 1f else 0f, M.fade, label = "")
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { clip.pause() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { clip.returned() }
     if (box.width == 0) return
     AndroidView(
         { ctx ->

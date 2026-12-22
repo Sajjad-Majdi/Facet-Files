@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.FILM_AT
 import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
@@ -122,8 +123,8 @@ private class Away(private val a: ComponentActivity) : Go {
     override fun photos(list: List<Pic>, index: Int, from: Rect?) = Unit
     override fun play(songs: List<Song>, index: Int) = Unit
     override fun nowPlaying(from: Rect?) = Unit
-    override fun film(uri: String, next: List<String>, from: Rect?) {
-        val i = Intent(Intent.ACTION_VIEW).setDataAndType(if (uri.startsWith("/")) Out.uri(uri) else Uri.parse(uri), "video/*").setPackage(a.packageName).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    override fun film(uri: String, next: List<String>, from: Rect?, at: Long) {
+        val i = Intent(Intent.ACTION_VIEW).setDataAndType(if (uri.startsWith("/")) Out.uri(uri) else Uri.parse(uri), "video/*").setPackage(a.packageName).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).putExtra(FILM_AT, at)
         runCatching { a.startActivity(i) }.onFailure { warn("film", it) }
     }
 

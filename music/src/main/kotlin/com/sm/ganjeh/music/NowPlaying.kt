@@ -108,7 +108,6 @@ import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val HEART = 44.dp
 
 private enum class Panel { QUEUE, SLEEP, SPEED, EQ }
 
@@ -237,14 +236,14 @@ private fun Stage(
     val fade = Modifier.graphicsLayer { alpha = smooth(.35f, .95f, part()); translationY = (1f - part()) * 60.dp.toPx() }
     Layout(
         {
-            Row(fade.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Reads { Row(fade.statusBarsPadding().fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Ic.chevronDown, tr("بستن", "Close"), size = 26.dp, onClick = onLeave)
                 Spacer(Modifier.weight(1f))
                 val spot = remember { Spot() }
                 IconBtn(Ic.more, tr("بیشتر", "More"), Modifier.spot(spot)) { acts.menu(spot.rect) { acts.song(now.song, player = true) } }
-            }
+            } }
             Covers(now, part, turn, place, words, onWords)
-            Names(now, acts, fade) { if (Lang.fa && !it) turn() else 0f }
+            Names(now, acts, fade)
             Box(fade.graphicsLayer { alpha = smooth(.3f, 1f, turn()) }) { if (words || turn() > 0f) LyricsView(lyrics, now, Modifier.fillMaxSize()) }
             Column(fade) {
                 WaveBar(now, lyrics, Modifier.padding(horizontal = 24.dp))
@@ -271,16 +270,16 @@ private fun Stage(
         // the words side: small cover with the name beside it
         val small = 54.dp.roundToPx()
         val side = 24.dp.roundToPx()
-        // in Persian the small cover stands at the right of the name, before the heart; the row of the name leaves room for it there
+        // in Persian all of this stands from the right: small cover, name, heart
         val fa = Lang.fa
-        val shift = if (wide || fa) 0 else ((small + 14.dp.roundToPx()) * t).roundToInt()
+        val shift = if (wide) 0 else ((small + 14.dp.roundToPx()) * t).roundToInt()
         val names = m[2].measure(Constraints(maxWidth = colW - side - 10.dp.roundToPx() - shift, minWidth = colW - side - 10.dp.roundToPx() - shift))
         val roomH = if (wide) end - head - gap else keysY - head - names.height - 3 * gap
         val cover = min((if (wide) w / 2 else w) - 2 * 28.dp.roundToPx(), roomH).coerceAtLeast(small)
         val spare = if (wide) 0 else (roomH - cover).coerceAtLeast(0)
         val coverW = if (wide) w / 2 else w
         val big = Rect(Offset((coverW - cover) / 2f, head + (if (wide) (roomH - cover) / 2 else gap / 2 + spare * 2 / 5).toFloat()), Size(cover.toFloat(), cover.toFloat()))
-        val littleX = if (!fa) side else if (wide) coverW - side - small else w - 10.dp.roundToPx() - (HEART + 8.dp).roundToPx() - small - 4.dp.roundToPx()
+        val littleX = if (fa) coverW - side - small else side
         val little = Rect(Offset(littleX.toFloat(), (if (wide) head + bar.height - sys else head + 4.dp.roundToPx()).toFloat()), Size(small.toFloat(), small.toFloat()))
         if (place.value != big) place.value = big
         val covers = m[1].measure(Constraints.fixed(coverW, cover))
@@ -301,7 +300,7 @@ private fun Stage(
             val y0 = if (wide) (keysY - gap - names.height) else (big.bottom.roundToInt() + gap + spare / 5)
             val y1 = if (wide) y0 else (little.center.y - names.height / 2f).roundToInt()
             // on its way the name crosses the cover: it steps back for that moment
-            names.placeWithLayer(colX + side + shift, lerp(y0, y1, t)) { alpha = 1f - 3.6f * t * (1f - t) }
+            names.placeWithLayer(colX + if (fa) 10.dp.roundToPx() else side + shift, lerp(y0, y1, t)) { alpha = 1f - 3.6f * t * (1f - t) }
             if (words || t > 0f) text.place(16.dp.roundToPx(), wordsTop + ((1f - t) * 40.dp.toPx()).roundToInt())
             keys.place(colX, keysY)
             bar.place(0, 0)
@@ -388,19 +387,16 @@ private fun Sharp(s: Song) {
 }
 
 @Composable
-private fun Names(now: Now, acts: Acts, modifier: Modifier, room: (Boolean) -> Float) {
+private fun Names(now: Now, acts: Acts, modifier: Modifier) {
     val s = now.song
     val hearts by Store.hearts.collectAsStateWithLifecycle()
     val lib by Library.lib.collectAsStateWithLifecycle()
     val artist = remember(s, lib) { artistsOf(s.artist).firstOrNull()?.let { SearchText.norm(it) }?.takeIf { lib?.byArtist?.containsKey(it) == true } }
     val on = s.path in hearts
-    val win = LocalWindowInfo.current.containerSize
     HandRow(
         modifier.fillMaxWidth(), 8.dp,
         hand = {
             if (s.isFile) {
-                // the place of the small cover opens while the words come
-                if (Lang.fa) Spacer(Modifier.layout { m, _ -> val w = (62.dp.toPx() * room(win.width > win.height)).roundToInt(); m.measure(Constraints.fixed(w, 0)).let { x -> layout(w, 0) { x.place(0, 0) } } })
                 val beat by animateFloatAsState(if (on) 1f else 0f, M.touch(), label = "")
                 IconBtn(Ic.heart, tr("محبوب", "Favourite"), Modifier.graphicsLayer { scaleX = 1f + .12f * beat; scaleY = scaleX }, 25.dp, filled = on, color = if (on) C.accent else C.dim) { Store.setHeart(s.path, !on) }
             }

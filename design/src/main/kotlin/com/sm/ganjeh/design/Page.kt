@@ -241,7 +241,7 @@ fun Page(
             ) {
                 AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { HandRow(
                     Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp),
-                    left = if (onBack == null) null else ({ IconBtn(Ic.arrowLeft, tr("بازگشت", "Back"), onClick = onBack); Spacer(Modifier.width(2.dp)) }),
+                    left = if (onBack == null) null else ({ BackBtn(onBack); Spacer(Modifier.width(2.dp)) }),
                     // without buttons the title keeps the margin of the page
                     hand = { Row(Modifier.layout { m, c -> val r = m.measure(c); layout(if (r.width == 0) 12.dp.roundToPx() else r.width, r.height) { r.place(0, 0) } }, verticalAlignment = Alignment.CenterVertically, content = actions) },
                 ) { Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } } } }

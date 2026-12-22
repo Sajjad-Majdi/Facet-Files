@@ -10,6 +10,7 @@ object Ic {
     val archive = Icon("M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-3a1 1 0 0 1 1 -1Z M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8 M10 12h4")
     val arrowDown = Icon("M12 5v14 M19 12l-7 7-7-7")
     val arrowLeft = Icon("M12 19l-7-7 7-7 M19 12H5")
+    val arrowRight = Icon("M12 5l7 7-7 7 M5 12h14")
     val sort = Icon("M21 16l-4 4-4-4 M17 20V4 M3 8l4-4 4 4 M7 4v16")
     val arrowUp = Icon("M5 12l7-7 7 7 M12 19V5")
     val audioTrack = Icon("M2 10v3 M6 6v11 M10 3v18 M14 8v7 M18 5v13 M22 10v3")
