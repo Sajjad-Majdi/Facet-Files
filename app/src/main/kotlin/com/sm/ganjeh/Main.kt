@@ -167,7 +167,7 @@ fun Main(activity: MainActivity, first: Int) {
         val covered = viewing != null || playing != null && now != null
         Box(Modifier.fillMaxSize()) {
             Panes(pane, alive, back, covered)
-            Tint(panePalette(pane)) {
+            Tint(panePalette(pane), pane) {
                 Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter)) {
                     ToastStrip()
                     OpStrip()

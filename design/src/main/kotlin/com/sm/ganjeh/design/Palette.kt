@@ -184,8 +184,11 @@ val C: Palette
 
 /** Gives [content] the colours of [target]; a change (theme, cover) flows instead of jumping. */
 @Composable
-fun Tint(target: Palette, content: @Composable () -> Unit) {
+fun Tint(target: Palette, place: Any? = null, content: @Composable () -> Unit) {
     var shown by remember { mutableStateOf(target) }
+    // at another [place] the new colours are there with the first frame, like those of the page
+    var at by remember { mutableStateOf(place) }
+    if (at != place) { at = place; shown = target }
     LaunchedEffect(target) {
         val from = shown
         if (from !== target) animate(0f, 1f, animationSpec = M.tone) { t, _ -> shown = Palette.mix(from, target, t) }
