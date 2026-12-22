@@ -147,7 +147,7 @@ private fun build(node: DiskNode, w: Float, h: Float, pens: Pens): Scene {
             val name = when { k == null -> Fmt.count(n.restFiles, "فایل دیگر", "more file", "more files"); trash -> tr("سطل زباله", "Trash"); else -> k.name }
             val title = if (bh > pens.head + 3 * pens.dp) pens.fit(name, pens.title, bw) else null
             val open = k != null && k.isDir && !trash && level == 0 && k.children.isNotEmpty() && bw > 54 * pens.dp && bh > pens.head + 34 * pens.dp && title != null
-            val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) pens.fit(Fmt.size(k?.size ?: n.restSize), pens.sub, bw) else null
+            val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) Fmt.size(k?.size ?: n.restSize).takeIf { pens.sub.measureText(it) <= bw - 12 * pens.dp } else null
             val path = if (k == null) n.path + "/\u0000" else k.path
             out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, if (k == null) Kind.OTHER else kindOf(k), level, l, t, rr, b, title, sub)
             if (open) lay(k, l + 2 * pens.dp, t + pens.head, bw - 4 * pens.dp, bh - pens.head - 2 * pens.dp, 1)

@@ -140,9 +140,9 @@ fun SwapIcon(icon: Icon, size: Dp = S.rowIcon, color: Color = C.dim, filled: Boo
 
 /** Text that gives way to a new one with a short upward move. */
 @Composable
-fun SwapText(text: String, modifier: Modifier = Modifier, style: TextStyle = T.body, color: Color = C.text) = AnimatedContent(
+fun SwapText(text: String, modifier: Modifier = Modifier, style: TextStyle = T.body, color: Color = C.text, lines: Int = 1, ltr: Boolean = false) = AnimatedContent(
     text, modifier, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 3 }).togetherWith(fadeOut(M.fade) + slideOutVertically(M.place) { -it / 3 }).using(SizeTransform(false)) }, label = "",
-) { Txt(it, style = style, color = color) }
+) { Txt(it, style = style, color = color, lines = lines, ltr = ltr, align = if (ltr) TextAlign.Left else TextAlign.Unspecified) }
 
 /** A number (or time) whose digits roll. Use it for digits and their signs only; words stand beside it as [Txt]. */
 @Composable

@@ -10,6 +10,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -60,6 +61,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var access by mutableStateOf(false)
 
+    /** came back from the access page without it */
+    private var refused by mutableStateOf(false)
+    private var tried = false
+
     /** What another app or the launcher asked for; the shell takes it. */
     var asked by mutableStateOf<Intent?>(null)
 
@@ -75,7 +80,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             Look(first) {
                 OverlayHost {
-                    AnimatedContent(access, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { if (it) Main(this@MainActivity, first) else Welcome(::askAccess) }
+                    AnimatedContent(access, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { if (it) Main(this@MainActivity, first) else Welcome(refused, ::askAccess) }
                 }
             }
         }
@@ -106,6 +111,7 @@ class MainActivity : ComponentActivity() {
         val now = Core.hasAccess()
         if (now) begin()
         access = now
+        refused = tried && !now
     }
 
     private var begun = false
@@ -119,6 +125,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("InlinedApi")
     private fun askAccess() {
+        tried = true
         val i = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))
         try {
             startActivity(i)
@@ -138,7 +145,7 @@ class MainActivity : ComponentActivity() {
 
 /** The first run: the door of the cupboard and one button. */
 @Composable
-private fun Welcome(onAsk: () -> Unit) {
+private fun Welcome(refused: Boolean, onAsk: () -> Unit) {
     val p = C
     val t = remember { List(4) { Animatable(0f) } }
     LaunchedEffect(Unit) { for (i in 0..3) launch { delay(180L * i); t[i].animateTo(1f, spring(.6f, 120f)) } }
@@ -148,6 +155,11 @@ private fun Welcome(onAsk: () -> Unit) {
         Spacer(Modifier.size(22.dp))
         PaneTitle(tr("گنجه", "Ganjeh"), size = 44f)
         Spacer(Modifier.weight(1.2f))
-        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { Btn(tr("اجازه دسترسی به فایل‌ها", "Allow access to files"), onAsk, Modifier.fillMaxWidth()) }
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
+            AnimatedVisibility(refused, enter = M.growIn, exit = M.growOut) {
+                com.sm.ganjeh.design.Txt(tr("گنجه بدون این اجازه نمی‌تواند فایل‌ها را نشان دهد", "Without this Ganjeh cannot show your files"), style = com.sm.ganjeh.design.T.body, color = p.dim, lines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            Btn(tr("اجازه دسترسی به فایل‌ها", "Allow access to files"), onAsk, Modifier.fillMaxWidth())
+        }
     }
 }

@@ -272,7 +272,7 @@ private fun Fact(label: String, value: String, copy: String? = null) {
     val m = if (copy != null) Modifier.tap(0.dp, .012f, label = tr("کپی", "Copy")) { copyText(copy) } else Modifier
     Row(m.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 20.dp, vertical = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Txt(label, Modifier.width(76.dp), T.small, C.dim)
-        SwapText(value, Modifier.weight(1f))
+        SwapText(value, Modifier.weight(1f), lines = if (copy != null) 5 else 1, ltr = copy != null)
         if (copy != null) Glyph(Ic.copy, size = 17.dp, color = C.faint)
     }
 }
@@ -385,7 +385,7 @@ private fun Sum(name: String, path: String) {
             Box(Modifier.weight(1f).heightIn(min = 26.dp), Alignment.CenterStart) {
                 val n = now
                 when {
-                    v != null -> SwapText(v, style = T.small)
+                    v != null -> SwapText(v, style = T.small, lines = 3, ltr = true)
                     bad -> SwapText(say(Reason.ReadError), style = T.small, color = C.danger)
                     n != null -> Bar(if (n.total > 0) n.bytes.toFloat() / n.total else 0f)
                     else -> SwapText(tr("محاسبه", "Work out"), style = T.small, color = C.accent)

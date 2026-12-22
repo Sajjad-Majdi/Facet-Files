@@ -265,11 +265,11 @@ private fun Modifier.lightPoolOnly(p: Palette, strength: () -> Float) = drawWith
 
 /** The pages of one pane, the last one is on screen. */
 @Stable
-class Stack<P : Any>(start: List<P>, firstId: Int = 0) {
+class Stack<P : Any>(start: List<P>, ids: List<Int> = emptyList()) {
     class At<P>(val id: Int, val page: P)
 
-    private var next = firstId
-    val list = mutableStateListOf<At<P>>().apply { start.forEach { add(At(next++, it)) } }
+    private var next = (ids.maxOrNull() ?: -1) + 1
+    val list = mutableStateListOf<At<P>>().apply { start.forEachIndexed { i, p -> add(At(ids.getOrNull(i) ?: next++, p)) } }
     val top get() = list.last()
     val depth get() = list.size
     fun push(p: P) { list.add(At(next++, p)) }
@@ -281,10 +281,16 @@ class Stack<P : Any>(start: List<P>, firstId: Int = 0) {
     fun reset(l: List<P>) { val n = l.map { At(next++, it) }; list.addAll(n); repeat(list.size - n.size) { list.removeAt(0) } }
 }
 
-/** A stack that survives rotation and process death; pages are saved as text. */
+/** A stack that survives rotation and process death; pages are saved as text, with their numbers: the scroll place of a page hangs on it. */
 @Composable
 fun <P : Any> rememberStack(start: P, save: (P) -> String, load: (String) -> P?): Stack<P> = rememberSaveable(
-    saver = listSaver({ s -> s.list.map { save(it.page) } }, { l -> Stack(l.mapNotNull(load).ifEmpty { listOf(start) }) }),
+    saver = listSaver(
+        { s -> s.list.map { "${it.id}:${save(it.page)}" } },
+        { l ->
+            val had = l.mapNotNull { x -> load(x.substringAfter(':'))?.let { p -> p to x.substringBefore(':').toInt() } }
+            if (had.isEmpty()) Stack(listOf(start)) else Stack(had.map { it.first }, had.map { it.second })
+        },
+    ),
 ) { Stack(listOf(start)) }
 
 /** Shows the top page. Going deeper slides in from the right, going back follows the system back gesture. Each page keeps its scroll place. */
