@@ -53,6 +53,9 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import java.io.File
 
@@ -83,14 +86,17 @@ fun LyricsView(lyrics: Lyrics?, now: Now, modifier: Modifier = Modifier) {
     var touched by remember { mutableLongStateOf(0L) }
     val seen = LocalOnScreen.current
     if (l.synced) {
-        LaunchedEffect(l, now.playing, now.speed, seen) {
-            while (seen) {
-                val t = Music.position()
-                line = l.lineAt(t)
-                ms = t
-                // sleeps until the next line; lines with timed words want a look more often
-                val next = l.times.getOrNull(line + 1)?.let { ((it - t) / now.speed).toLong() } ?: 400L
-                delay(if (l.sungUntil(line.coerceAtLeast(0), t) >= 0) 70 else next.coerceIn(30, 250))
+        val life = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(l, now.playing, now.speed, seen, life) {
+            life.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (seen) {
+                    val t = Music.position()
+                    line = l.lineAt(t)
+                    ms = t
+                    // sleeps until the next line; lines with timed words want a look more often
+                    val next = l.times.getOrNull(line + 1)?.let { ((it - t) / now.speed).toLong() } ?: 400L
+                    delay(if (l.sungUntil(line.coerceAtLeast(0), t) >= 0) 70 else next.coerceIn(30, 250))
+                }
             }
         }
         LaunchedEffect(ls) { ls.interactionSource.interactions.collect { if (it is DragInteraction.Start || it is DragInteraction.Stop) touched = System.currentTimeMillis() } }

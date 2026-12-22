@@ -327,8 +327,8 @@ private fun drop(l: Playlist) {
     Store.deleteList(l.id)
     Toaster.undo(tr("فهرست «${l.name}» حذف شد", "“${l.name}” deleted")) {
         Core.scope.launch {
-            val id = Store.newList(l.name, l.paths)
-            withContext(Dispatchers.Main) { Store.orderLists(order.map { if (it == l.id) id else it }) }
+            val id = runCatching { Store.newList(l.name, l.paths) }.onFailure { warn("playlist back", it) }.getOrNull()
+            withContext(Dispatchers.Main) { if (id == null) Toaster.show(tr("انجام نشد", "It did not work"), danger = true) else Store.orderLists(order.map { if (it == l.id) id else it }) }
         }
     }
 }
@@ -418,8 +418,8 @@ fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("وارد کردن فه
                             var name = r.name
                             var n = 2
                             while (name in have) name = "${r.name} ${Fmt.num(n++)}"
-                            Store.newList(name, r.songs.map { it.path })
-                            Toaster.show(
+                            val made = runCatching { Store.newList(name, r.songs.map { it.path }) }.onFailure { warn("import", it) }.isSuccess
+                            if (!made) Toaster.show(tr("انجام نشد", "It did not work"), danger = true) else Toaster.show(
                                 if (r.missing == 0) tr("«${name(name)}» با ${songsText(r.songs.size)} آمد", "“$name” with ${songsText(r.songs.size)}")
                                 else tr("${songsText(r.songs.size)} آمد، ${Fmt.num(r.missing)} پیدا نشد", "${songsText(r.songs.size)}, ${r.missing} not found"),
                             )

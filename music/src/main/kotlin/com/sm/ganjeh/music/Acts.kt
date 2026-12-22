@@ -356,14 +356,15 @@ fun PickSheet(list: Playlist, onClose: () -> Unit) = Sheet(onClose, tr("افزو
     val query = rememberTextFieldState()
     val picked = remember { Selection<String>() }
     val have = remember { list.paths.toHashSet() }
-    val normed by produceState(emptyList<Pair<Song, String>>(), all) {
+    val normed by produceState<List<Pair<Song, String>>?>(null, all) {
         value = withContext(Dispatchers.Default) { all.orEmpty().filter { it.path !in have }.map { it to SearchText.norm(it.title + " " + it.artist + " " + it.album) } }
     }
-    val hits by remember { derivedStateOf { val q = SearchText.Query(query.text.toString()); normed.filter { q.isEmpty || q.matches(it.second) }.map { it.first } } }
+    val hits by remember { derivedStateOf { val q = SearchText.Query(query.text.toString()); normed.orEmpty().filter { q.isEmpty || q.matches(it.second) }.map { it.first } } }
     Field(query, tr("جستجو", "Search"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Ic.search)
     LazyColumn(Modifier.weight(1f)) {
         items(hits, { it.id }, { 0 }) { s -> SongRow(s, Modifier.animateItem(), selecting = true, selected = s.path in picked) { picked.toggle(s.path) } }
-        if (hits.isEmpty() && normed.isNotEmpty()) item("none") { Empty(Ic.search, tr("آهنگی پیدا نشد", "No songs found")) }
+        if (all != null && normed?.isEmpty() == true) item("no") { Empty(Ic.music, tr("آهنگ دیگری نیست", "No more songs")) }
+        else if (hits.isEmpty() && !normed.isNullOrEmpty()) item("none") { Empty(Ic.search, tr("آهنگی پیدا نشد", "No songs found")) }
     }
     Buttons {
         Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)

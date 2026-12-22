@@ -136,8 +136,10 @@ fun <P : Any> GrowHost(stack: Stack<P>, active: Boolean, origin: () -> Rect?, co
     Box(Modifier.fillMaxSize()) {
         sheaves.forEachIndexed { i, s ->
             key(s.at.id) {
-                val part = { s.t.value * (1f - .3f * if (s.at.id == top && i > 0) back.value else 0f) }
-                val growth = remember(s) { Growth(s.from) { s.t.value * (1f - .3f * if (s.at.id == stack.top.id) back.value else 0f) } }
+                // a page that is leaving keeps what the gesture did to it until its own motion has taken it over
+                val pulled = { if ((s.at.id == stack.top.id || stack.list.none { it.id == s.at.id }) && i > 0) back.value else 0f }
+                val part = { s.t.value * (1f - .3f * pulled()) }
+                val growth = remember(s) { Growth(s.from) { part() } }
                 val over = sheaves.getOrNull(i + 1)
                 val covered = s.at.id != top && s.at.id in ids
                 Box(

@@ -7,7 +7,6 @@ import com.sm.ganjeh.design.MenuButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -66,6 +65,7 @@ import com.sm.ganjeh.design.Thumb
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.shimmer
 import com.sm.ganjeh.design.tap
+import com.sm.ganjeh.design.flow
 import com.sm.ganjeh.design.tr
 
 /** The place of a thing on screen, asked only when it is tapped (nothing is stored while the list scrolls but one pointer). */
@@ -91,7 +91,7 @@ fun SongRow(
 ) {
     val p = C
     val on by animateFloatAsState(if (selected) 1f else 0f, M.slowFade, label = "")
-    val title by animateColorAsState(if (current) p.accent else p.text, M.color, label = "")
+    val title by flow(if (current) p.accent else p.text)
     val spot = remember { Spot() }
     val menu by rememberUpdatedState(onMenu)
     val long by rememberUpdatedState(onLong)
@@ -144,13 +144,13 @@ fun GroupRow(title: String, sub: String, modifier: Modifier = Modifier, onLong: 
 
 /** A cover with its name below. */
 @Composable
-fun AlbumTile(a: Album, side: Dp, modifier: Modifier = Modifier, sub: String = a.artist, current: Boolean = false, onLong: (Rect) -> Unit, onClick: (Rect) -> Unit) {
+fun AlbumTile(a: Album, side: Dp, modifier: Modifier = Modifier, sub: String = a.artist, current: Boolean = false, playing: Boolean = false, onLong: (Rect) -> Unit, onClick: (Rect) -> Unit) {
     val spot = remember { Spot() }
     Column(modifier.tap(S.card, .025f, onLong = { onLong(spot.rect) }) { onClick(spot.rect) }) {
         Box(contentAlignment = Alignment.BottomEnd) {
             BigCover(a.songs[0], side, Modifier.fillMaxWidth().aspectRatio(1f).spot(spot))
             Pop(current, Modifier.padding(8.dp)) {
-                Box(Modifier.size(30.dp).background(C.accent, S.shapePill), Alignment.Center) { Dancing(Music.now.value?.playing == true, color = C.onAccent) }
+                Box(Modifier.size(30.dp).background(C.accent, S.shapePill), Alignment.Center) { Dancing(playing, color = C.onAccent) }
             }
         }
         Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 8.dp)) {

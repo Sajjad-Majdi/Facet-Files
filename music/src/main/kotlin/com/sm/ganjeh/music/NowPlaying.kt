@@ -101,6 +101,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.unit.Dp
 import java.nio.ByteBuffer
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -126,11 +127,28 @@ fun NowPlaying(from: Rect?, onClose: () -> Unit) = Over {
 @Composable
 private fun coverPalette(s: Song, base: Palette): Palette {
     val dark = isDark()
-    var p by remember(dark) { mutableStateOf<Palette?>(null) }
+    // known already in nearly every case (see [WarmCover]): then the player opens in its colours and changes them with the cover
+    var p by remember(dark) { mutableStateOf(known(s, dark)) }
+    known(s, dark)?.let { p = it }
     LaunchedEffect(s.thumb(), dark) {
-        p = withContext(Io.disk) { runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.let { Palette.of(it, dark) } }.getOrNull() } ?: Palette.of(hueOf(s), dark, .9f)
+        p = coloursOf(s, dark)
+        // the neighbours, for the next step
+        for (x in listOfNotNull(Music.peekNext(), Music.peekPrev())) coloursOf(x, dark)
     }
     return p ?: base
+}
+
+private val covers = android.util.LruCache<Pair<com.sm.ganjeh.core.ThumbKey, Boolean>, Palette>(40)
+private fun known(s: Song, dark: Boolean): Palette? = covers.get(s.thumb() to dark)
+private suspend fun coloursOf(s: Song, dark: Boolean): Palette = known(s, dark) ?: withContext(Io.disk) {
+    (runCatching { Thumbs.load(s.thumb(), Thumbs.L)?.let { Palette.of(it, dark) } }.getOrNull() ?: Palette.of(hueOf(s), dark, .9f)).also { covers.put(s.thumb() to dark, it) }
+}
+
+/** Works out the colours of the playing song before its page is opened. Stands in the frame of the app. */
+@Composable
+fun WarmCover(s: Song?) {
+    val dark = isDark()
+    LaunchedEffect(s?.thumb(), dark) { if (s != null) coloursOf(s, dark) }
 }
 
 @Composable
@@ -243,9 +261,11 @@ private fun Stage(
             Names(now, acts, fade)
             Box(fade.graphicsLayer { alpha = smooth(.3f, 1f, turn()) }) { if (words || turn() > 0f) LyricsView(lyrics, now, Modifier.fillMaxSize()) }
             Column(fade) {
-                WaveBar(now, lyrics, Modifier.padding(horizontal = 24.dp))
-                Keys(now)
-                Tools(now, words, onWords, onPanel)
+                // a lying phone has little height: the same things stand closer
+                val low = LocalWindowInfo.current.containerSize.let { it.width > it.height }
+                WaveBar(now, lyrics, Modifier.padding(horizontal = 24.dp), if (low) 44.dp else 64.dp)
+                Keys(now, if (low) 0.dp else 8.dp)
+                Tools(now, words, onWords, onPanel, if (low) 0.dp else 4.dp)
             }
         },
         Modifier.fillMaxSize(),
@@ -294,7 +314,7 @@ private fun Stage(
                 translationX = r.left - big.left * k
                 translationY = r.top - big.top
             }
-            val y0 = if (wide) (keysY - gap - names.height) else (big.bottom.roundToInt() + gap + spare / 5)
+            val y0 = if (wide) (keysY - gap - names.height).coerceAtLeast(bar.height) else (big.bottom.roundToInt() + gap + spare / 5)
             val y1 = if (wide) y0 else (little.center.y - names.height / 2f).roundToInt()
             // on its way the name crosses the cover: it steps back for that moment
             names.placeWithLayer(colX + if (fa) 10.dp.roundToPx() else side + shift, lerp(y0, y1, t)) { alpha = 1f - 3.6f * t * (1f - t) }
@@ -413,7 +433,7 @@ private fun Names(now: Now, acts: Acts, modifier: Modifier) {
 
 /** Shuffle, previous, play, next, repeat. */
 @Composable
-private fun Keys(now: Now) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+private fun Keys(now: Now, air: Dp) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = air), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     val p = C
     IconBtn(Ic.shuffle, tr("پخش درهم", "Shuffle"), active = now.shuffle) { Music.setShuffle(!now.shuffle) }
     IconBtn(Ic.prev, tr("قبلی", "Previous"), Modifier.graphicsLayer { scaleX = 1.25f; scaleY = 1.25f }, 26.dp, filled = true, color = p.text) { Music.prev() }
@@ -431,7 +451,7 @@ private fun Keys(now: Now) = Row(Modifier.fillMaxWidth().padding(horizontal = 16
 }
 
 @Composable
-private fun Tools(now: Now, words: Boolean, onWords: (Boolean) -> Unit, onPanel: (Panel) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+private fun Tools(now: Now, words: Boolean, onWords: (Boolean) -> Unit, onPanel: (Panel) -> Unit, air: Dp) = Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = air), Arrangement.SpaceBetween, Alignment.CenterVertically) {
     val sleep by Music.sleepAt.collectAsStateWithLifecycle()
     val eq by Eq.state.collectAsStateWithLifecycle()
     IconBtn(Ic.moon, tr("زمان خواب", "Sleep timer"), active = sleep != null) { onPanel(Panel.SLEEP) }

@@ -80,6 +80,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** The queue while a row is moved. The [keys] move with their rows: the same song can stand there twice. */
+private class Moved(val list: List<Song>, val here: Int, val keys: List<String>)
+
 /** What plays next, in playing order: tap to jump, handle to move, throw out sideways. */
 @Composable
 fun QueueSheet(acts: Acts, onClose: () -> Unit) = Sheet(
@@ -89,10 +92,11 @@ fun QueueSheet(acts: Acts, onClose: () -> Unit) = Sheet(
     val queue by Music.queue.collectAsStateWithLifecycle()
     val now by Music.now.collectAsStateWithLifecycle()
     // while a row is moved the order lives here; it is given to the player when the finger leaves
-    var moved by remember { mutableStateOf<Pair<List<Song>, Int>?>(null) }
-    val list = moved?.first ?: queue
-    val here = moved?.second ?: now?.index ?: -1
-    val keys = remember(list) { Sums.keys(list.map { if (it.id > 0) it.id else it.path.hashCode().toLong() }) }
+    var moved by remember { mutableStateOf<Moved?>(null) }
+    val list = moved?.list ?: queue
+    val here = moved?.here ?: now?.index ?: -1
+    val own = remember(queue) { Sums.keys(queue.map { if (it.id > 0) it.id else it.path.hashCode().toLong() }) }
+    val keys = moved?.keys ?: own
     val ls = rememberLazyListState((here - 1).coerceAtLeast(0))
     val sorter = remember(ls) { Sorter(ls) }
     val start = remember { intArrayOf(-1, -1) }
@@ -101,7 +105,10 @@ fun QueueSheet(acts: Acts, onClose: () -> Unit) = Sheet(
     sorter.onMove = { a, b ->
         if (start[0] < 0) start[0] = a
         start[1] = b
-        moved = list.toMutableList().apply { add(b, removeAt(a)) } to when (here) { a -> b; in (a + 1)..b -> here - 1; in b until a -> here + 1; else -> here }
+        moved = Moved(
+            list.toMutableList().apply { add(b, removeAt(a)) }, when (here) { a -> b; in (a + 1)..b -> here - 1; in b until a -> here + 1; else -> here },
+            keys.toMutableList().apply { add(b, removeAt(a)) },
+        )
     }
     sorter.onDrop = {
         if (start[0] >= 0 && start[0] != start[1]) Music.move(start[0], start[1]) else moved = null
@@ -178,7 +185,7 @@ fun SpeedSheet(onClose: () -> Unit) = Sheet(onClose, tr("سرعت پخش", "Spee
         Txt("×", Modifier.padding(start = 6.dp), T.head, C.dim)
     } }
     Slide(v, { Music.setSpeed((it * 20).roundToInt() / 20f) }, Modifier.padding(horizontal = 12.dp), .5f..2f, 1f, tr("سرعت", "Speed"))
-    Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+    Hands { Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         for (s in floatArrayOf(.75f, 1f, 1.25f, 1.5f, 2f)) Chip(speedText(s), on = abs(v - s) < .01f) { Music.setSpeed(s) }
     } }
 }

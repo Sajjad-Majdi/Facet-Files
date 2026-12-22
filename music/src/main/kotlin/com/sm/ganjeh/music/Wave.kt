@@ -60,6 +60,10 @@ import com.sm.ganjeh.design.S
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.tr
+import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlin.math.max
 
@@ -68,19 +72,23 @@ import kotlin.math.max
  * picture zooms in with it. The bubble shows the time and, when the song has timed lyrics, the line that is sung there.
  */
 @Composable
-fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
+fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier, height: Dp = 64.dp) {
     val p = C
     val song = now.song
     val seen = LocalOnScreen.current
-    var pos by remember(song.id, song.path) { mutableLongStateOf(Music.position()) }
-    var total by remember(song.id, song.path) { mutableLongStateOf(Music.duration()) }
+    // one state for all songs: the gesture below keeps writing to it
+    var pos by remember { mutableLongStateOf(Music.position()) }
+    var total by remember { mutableLongStateOf(Music.duration()) }
     var held by remember { mutableStateOf(false) }
-    LaunchedEffect(song, now.playing, seen) {
+    val life = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(song, now.playing, seen, life) {
         // after a jump the player needs a moment until it tells the new place
-        while (true) {
-            if (!held) { pos = Music.position(); total = Music.duration() }
-            if (!seen) break
-            delay(if (now.playing) 100 else 400)
+        life.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                if (!held) { pos = Music.position(); total = Music.duration() }
+                if (!seen) break
+                delay(if (now.playing) 100 else 400)
+            }
         }
     }
 
@@ -91,6 +99,8 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
         val v = Waves.of(song) ?: return@LaunchedEffect
         wave = v
         grow.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+        // the next one is read ahead, so its picture stands there with its cover
+        Music.peekNext()?.let { Waves.of(it) }
     }
 
     var at by remember { mutableFloatStateOf(0f) }
@@ -106,7 +116,7 @@ fun WaveBar(now: Now, lyrics: Lyrics?, modifier: Modifier = Modifier) {
     Column(modifier) {
         Box {
             Spacer(
-                Modifier.fillMaxWidth().height(64.dp)
+                Modifier.fillMaxWidth().height(height)
                     .semantics {
                         contentDescription = tr("جای پخش", "Position")
                         progressBarRangeInfo = ProgressBarRangeInfo(part(), 0f..1f)

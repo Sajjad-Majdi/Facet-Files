@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,9 @@ import com.sm.ganjeh.design.rememberScroller
 import com.sm.ganjeh.design.rememberStack
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.flow.first
+import androidx.compose.ui.platform.LocalDensity
+import com.sm.ganjeh.core.Thumbs
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** How the rest of the app sends the user into this pane. The pane takes the request and sets it back to null. */
@@ -101,7 +105,8 @@ private var topList: Scroller? = null
 @Composable
 fun Top(s: Scroller, active: Boolean) {
     if (!active || !LocalOnScreen.current) return
-    LaunchedEffect(s) { topList = s }
+    // given back when the list goes: it holds the whole window
+    DisposableEffect(s) { topList = s; onDispose { if (topList === s) topList = null } }
     ToTop(s)
 }
 
@@ -143,10 +148,16 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
     var importing by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf(false) }
     val short by Library.short.flow.collectAsStateWithLifecycle()
+    val size = Thumbs.sizeFor(with(LocalDensity.current) { 170.dp.roundToPx() })
     // the other tabs are ready before they slide in, else they come empty and fill a moment later
     LaunchedEffect(Unit) {
         Library.songs.first { it != null }
-        launch { Library.albums.first { it != null } }
+        launch {
+            val l = Library.albums.first { it != null }.orEmpty()
+            // the covers of the first screen too, after the list that is on screen now: whether an album has one is known only when its file was opened
+            delay(700)
+            for (a in l.take(10).asReversed()) Thumbs.want(a.songs[0].thumb(), size) { }
+        }
         launch { Library.artists.first { it != null } }
         launch { Library.folders.first { it != null } }
     }
@@ -154,7 +165,10 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
         paneName(2),
         actions = {
             val sort = when (pager.targetPage) { 0 -> Library.songSort; 1 -> Library.albumSort; 2 -> Library.artistSort; 3 -> Library.folderSort; else -> null }
-            AnimatedVisibility(sort != null, enter = M.popIn, exit = M.popOut) { SortButton(sort ?: return@AnimatedVisibility) }
+            // on its way out it still shows the last order
+            var last by remember { mutableStateOf(Library.songSort) }
+            if (sort != null) last = sort
+            AnimatedVisibility(sort != null, enter = M.popIn, exit = M.popOut) { SortButton(last) }
             MenuButton(Ic.more, tr("بیشتر", "More")) {
                 listOf(
                     Entry(tr("اکولایزر", "Equalizer"), Ic.eq) { tuning = true },
@@ -216,7 +230,8 @@ private fun AlbumsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Pl
     val list = Library.albums.collectAsStateWithLifecycle().value
     val sort by Library.albumSort.pref.flow.collectAsStateWithLifecycle()
     val by = Library.albumSort.by(sort)
-    val song = Music.now.collectAsStateWithLifecycle().value?.song
+    val now = Music.now.collectAsStateWithLifecycle().value
+    val song = now?.song
     val gs = rememberLazyGridState()
     val sc = rememberScroller(gs)
     Top(sc, active)
@@ -227,7 +242,7 @@ private fun AlbumsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Pl
             if (list != null && list.isEmpty()) item("none", { GridItemSpan(maxLineSpan) }) { Empty(Ic.album, tr("آلبومی نیست", "No albums")) }
             items(list ?: emptyList(), { it.key }, contentType = { 0 }) { a ->
                 AlbumTile(
-                    a, 170.dp, Modifier.animateItem(), if (by == By.YEAR && a.year > 0) Fmt.digits(a.year.toString()) else a.artist, song != null && a.songs.any { it.id == song.id },
+                    a, 170.dp, Modifier.animateItem(), if (by == By.YEAR && a.year > 0) Fmt.digits(a.year.toString()) else a.artist, song != null && a.songs.any { it.id == song.id }, now?.playing == true,
                     { r -> acts.menu(r) { acts.group(a.songs) } }, { r -> open(Place.OfAlbum(a.key), r) },
                 )
             }

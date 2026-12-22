@@ -70,6 +70,7 @@ import com.sm.ganjeh.gallery.PhotoViewer
 import com.sm.ganjeh.music.MusicDoor
 import com.sm.ganjeh.music.MusicPane
 import com.sm.ganjeh.music.NowPlaying
+import com.sm.ganjeh.music.WarmCover
 import com.sm.ganjeh.video.VideoDoor
 import com.sm.ganjeh.video.VideoPane
 import com.sm.ganjeh.video.playerIntent
@@ -168,6 +169,7 @@ fun Main(activity: MainActivity, first: Int) {
     }
 
     val now by Music.now.collectAsStateWithLifecycle()
+    WarmCover(now?.song)
     val bad by Music.error.collectAsStateWithLifecycle()
     LaunchedEffect(bad) { bad?.let { Toaster.show(tr("«${it.title}» پخش نشد", "“${it.title}” could not be played"), danger = true); Music.errorSeen() } }
 

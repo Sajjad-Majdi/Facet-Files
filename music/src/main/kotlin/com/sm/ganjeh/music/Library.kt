@@ -100,9 +100,10 @@ fun build(all: List<Song>, short: Boolean): Lib {
     val artists = LinkedHashMap<String, ArrayList<Song>>()
     val names = HashMap<String, String>()
     for (s in songs) {
-        val l = artistsOf(s.artist)
-        if (l.isEmpty()) artists.getOrPut("") { ArrayList() }.add(s)
-        for (a in l) { val k = norm(a); names.putIfAbsent(k, a); artists.getOrPut(k) { ArrayList() }.add(s) }
+        // two spellings of one name in the same tag are one artist: a song stands only once in its list
+        val ks = artistsOf(s.artist).mapNotNull { a -> norm(a).ifEmpty { null }?.let { it to a } }.distinctBy { it.first }
+        if (ks.isEmpty()) artists.getOrPut("") { ArrayList() }.add(s)
+        for ((k, a) in ks) { names.putIfAbsent(k, a); artists.getOrPut(k) { ArrayList() }.add(s) }
     }
     return Lib(
         songs,
