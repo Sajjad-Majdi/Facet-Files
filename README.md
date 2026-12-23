@@ -1,0 +1,44 @@
+# Facet Files (فایل‌نما)
+
+One Android app in place of the file manager, the gallery, the music player and the video player of the phone. The APK is about 4 MB. No ads.
+
+<p>
+<img src="pictures/1.webp" width="19%" alt="Files"> <img src="pictures/2.webp" width="19%" alt="Music player"> <img src="pictures/3.webp" width="19%" alt="Video player with subtitles"> <img src="pictures/4.webp" width="19%" alt="Drawing on a photo"> <img src="pictures/5.webp" width="19%" alt="Music albums">
+</p>
+
+**[Download the APK](https://github.com/Sajjad-Majdi/Facet-Files/releases/latest)** (Android 11 or newer, 64-bit ARM)
+
+## What it does
+
+- **Files:** folders, free space, zip and unzip, rename many files at once, a text and a PDF reader.
+- **Gallery:** photos and videos by day, month and year, albums, a photo editor with crop, light, drawing and text.
+- **Music:** songs, albums, artists, playlists, lyrics, equalizer, sleep timer, home screen widget.
+- **Video:** films and series with "continue watching", subtitles from the phone or the internet, AC3 and DTS sound.
+- **For all four:** one search, one trash, one tray to collect files and move them together.
+- **Persian and English**, light and dark.
+
+The app needs the "all files access" permission, because it is a file manager. It uses the internet only to find subtitles (the name of the film is sent) and to play a film from a link that you give it.
+
+## Build
+
+Needs JDK 17 or newer and the Android SDK (platform 37).
+
+```sh
+./gradlew :app:assembleRelease
+./gradlew testDebugUnitTest
+```
+
+Without your own key in `android/key.properties` the release build is signed with the debug key.
+
+| Path | What |
+| --- | --- |
+| `core` | Index, file work, tags, playback engine, subtitles |
+| `design` | Colours, type, motion and shared parts |
+| `files`, `gallery`, `music`, `video` | The four pages |
+| `app` | The frame around them, settings, search |
+
+## Licence
+
+Copyright (C) 2026 Sajjad Majdi. Free software under the [GNU General Public License, version 3 or later](LICENSE). It comes without any warranty.
+
+It uses [AndroidX Media3](https://github.com/androidx/media) and Jetpack Compose (Apache 2.0), [FFmpeg](https://ffmpeg.org) through [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media) (GPLv3) and the [Estedad](https://github.com/aminabedi68/Estedad) font (SIL Open Font License 1.1).
