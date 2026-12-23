@@ -1,9 +1,11 @@
 # Facet Files (فایل‌نما)
 
-One Android app in place of the file manager, the gallery, the music player and the video player of the phone. The APK is about 4 MB. No ads.
+One 4 MB app in place of four: file manager, gallery, music player and video player. Short of space? Install it and remove the others. No ads.
+
+What others do not have: it reads the name of a film or series by itself and **finds the subtitles on the internet**.
 
 <p>
-<img src="pictures/1.webp" width="19%" alt="Files"> <img src="pictures/2.webp" width="19%" alt="Music player"> <img src="pictures/3.webp" width="19%" alt="Video player with subtitles"> <img src="pictures/4.webp" width="19%" alt="Drawing on a photo"> <img src="pictures/5.webp" width="19%" alt="Music albums">
+<img src="pictures/1.webp" width="19%" alt="Gallery"> <img src="pictures/2.webp" width="19%" alt="Video"> <img src="pictures/3.webp" width="19%" alt="Files"> <img src="pictures/4.webp" width="19%" alt="Music player"> <img src="pictures/5.webp" width="19%" alt="Drawing on a photo">
 </p>
 
 **[Download the APK](https://github.com/Sajjad-Majdi/Facet-Files/releases/latest)** (Android 11 or newer, 64-bit ARM)
@@ -42,3 +44,5 @@ Without your own key in `android/key.properties` the release build is signed wit
 Copyright (C) 2026 Sajjad Majdi. Free software under the [GNU General Public License, version 3 or later](LICENSE). It comes without any warranty.
 
 It uses [AndroidX Media3](https://github.com/androidx/media) and Jetpack Compose (Apache 2.0), [FFmpeg](https://ffmpeg.org) through [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media) (GPLv3) and the [Estedad](https://github.com/aminabedi68/Estedad) font (SIL Open Font License 1.1).
+
+The films in the pictures (Tears of Steel, Sintel, Big Buck Bunny, Cosmos Laundromat) are by the Blender Foundation, CC BY.
