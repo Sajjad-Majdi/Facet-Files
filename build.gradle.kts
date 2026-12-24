@@ -6,8 +6,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20" apply false
 }
 
-// Build output goes to the usual build folders. -Pganjeh.out=<folder> (or a folder D:/ganjeh-build) takes it out of the source tree, one folder per checkout.
-val out = (findProperty("ganjeh.out") as String?) ?: "D:/ganjeh-build/${rootDir.name.replace(Regex("[^A-Za-z0-9]+"), "-")}".takeIf { File("D:/ganjeh-build").isDirectory }
+// Build output goes to the usual build folders. -Pganjeh.out=<folder> (or a folder work/ganjeh in the home folder) takes it out of the source tree, one folder per checkout.
+val work = File(System.getProperty("user.home"), "work/ganjeh")
+val out = (findProperty("ganjeh.out") as String?) ?: "${work.invariantSeparatorsPath}/${rootDir.name.replace(Regex("[^A-Za-z0-9]+"), "-")}".takeIf { work.isDirectory }
 if (out != null) allprojects { layout.buildDirectory.set(file("$out/${if (path == ":") "root" else name}")) }
 
 // Every library module is configured here, once.
