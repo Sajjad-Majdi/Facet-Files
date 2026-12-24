@@ -82,7 +82,7 @@ private fun Parts(pane: Int, onPane: (Int) -> Unit, sel: Int, at: Int) {
                             )
                         }
                     },
-                    under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums"), tr("هنرمندان", "Artists"), tr("پوشه‌ها", "Folders"), tr("فهرست‌ها", "Playlists")), tab) { tab = it } },
+                    under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums"), tr("هنرمندان", "Artists"), tr("پوشه‌ها", "Folders"), tr("فهرست‌های پخش", "Playlists")), tab) { tab = it } },
                 ) { pad ->
                     val ls = rememberLazyListState(at)
                     val rows = remember { List(60) { "ردیف $it" } }

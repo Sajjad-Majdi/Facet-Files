@@ -109,32 +109,55 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
         if (i >= 0) { while (stack.list.lastIndex > i) stack.pop() } else stack.reset(listOf(Place.Home, Place.Folder(path)))
     }
 
-    /** The bar of selected things: tray, share, trash. */
+    /** The bar of selected things: trash, move, copy, share. A storage or a folder of Android is never moved, renamed or deleted. */
     fun main(sel: Selection<String>, chosen: () -> List<Disk>, fixed: Boolean = false): List<Entry> = buildList {
-        if (!fixed) add(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(chosen().map { it.path }); sel.clear() })
+        if (!fixed && chosen().none { kept(it.path) }) {
+            add(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { unkept(chosen()) { go.trash(it) { sel.clear() } } })
+            add(Entry(tr("انتقال", "Move"), Ic.moveTo) { unkept(chosen()) { go.carry(it, true); sel.clear() } })
+        }
+        add(Entry(tr("کپی", "Copy"), Ic.copy, main = true) { go.carry(chosen().map { it.path }, false); sel.clear() })
         add(Entry(tr("فرستادن", "Share"), Ic.share) { go.share(chosen().map { it.path }) })
-        add(Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(chosen().map { it.path }); sel.clear() })
     }
 
-    /** [all] = every key of the list; [dir] = the folder on screen, null in lists over many folders. */
+    /** The choice may have changed without its count: looked at again at the tap. */
+    private fun unkept(l: List<Disk>, act: (List<String>) -> Unit) {
+        if (l.any { kept(it.path) }) Toaster.show(tr("پوشه‌های اصلی حذف یا جابه‌جا نمی‌شوند", "Main folders cannot be deleted or moved"), danger = true)
+        else if (l.isNotEmpty()) act(l.map { it.path })
+    }
+
+    /** [all] = every key of the list; [dir] = the folder all chosen things lie in, null in lists over many folders. */
     fun more(sel: Selection<String>, chosen: () -> List<Disk>, all: () -> List<String>, dir: String?, fixed: Boolean = false): List<Entry> = buildList {
         val l = chosen()
         if (l.isEmpty()) return@buildList
         val one = l.singleOrNull()
-        if (one != null && !fixed) add(Entry(tr("تغییر نام", "Rename"), Ic.edit) { job = Job.Rename(one); sel.clear() })
-        if (one == null && !fixed && dir != null) add(Entry(tr("تغییر نام گروهی", "Rename all"), Ic.edit) { job = Job.Many(l); sel.clear() })
+        val kept = l.any { kept(it.path) }
+        val store = l.any { it.path == rootOf(it.path) }
+        if (one != null && !fixed && !kept) add(Entry(tr("تغییر نام", "Rename"), Ic.edit) { job = Job.Rename(one); sel.clear() })
+        if (one == null && !fixed && !kept && dir != null) add(Entry(tr("تغییر نام گروهی", "Rename all"), Ic.edit) { job = Job.Many(l); sel.clear() })
+        // the tray can move too
+        if (!kept) add(Entry(tr("سینی", "Tray"), Ic.tray) { unkept(chosen()) { go.carry(it); sel.clear() } })
         val home = dir ?: parentOf(l[0].path)
-        if (!fixed) add(Entry(tr("فشرده‌سازی", "Zip"), Ic.zip) { job = Job.Zip(l, home); sel.clear() })
+        if (!fixed && !store) add(Entry(tr("فشرده‌سازی", "Zip"), Ic.zip) { job = Job.Zip(l, home); sel.clear() })
         if (one != null && one.isDir) {
             add(pin(one.path) { sel.clear() })
             add(Entry(tr("نقشه حافظه", "Storage map"), Ic.pie) { sel.clear(); stack.push(Place.Map(one.path)) })
         }
         if (one != null && !one.isDir) add(Entry(tr("باز کردن با", "Open with"), Ic.openWith) { go.openWith(one.path) })
-        if (one != null && dir == null) add(Entry(tr("نمایش در پوشه", "Show in folder"), Ic.folder) { sel.clear(); show(home, one.path) })
+        if (one != null && dir == null && !store) add(Entry(tr("نمایش در پوشه", "Show in folder"), Ic.folder) { sel.clear(); show(home, one.path) })
         add(Entry(tr("کپی نشانی", "Copy path"), Ic.link) { copyText(l.joinToString("\n") { it.path }); sel.clear() })
         add(Entry(tr("جزئیات", "Details"), Ic.info) { job = Job.Details(l.map { it.path }) })
         val keys = all()
-        if (sel.count < keys.size) add(Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(keys) })
+        if (keys.size > 1) add(Entry(tr("برعکس کردن انتخاب", "Invert selection"), Ic.invert) { val s = sel.toSet(); sel.setAll(keys.filter { it !in s }) })
+    }
+
+    /** The bar of the empty folders: they can only go. */
+    fun moreEmpty(sel: Selection<String>, chosen: () -> List<Disk>, all: () -> List<String>): List<Entry> = buildList {
+        val l = chosen()
+        if (l.isEmpty()) return@buildList
+        l.singleOrNull()?.let { one -> add(Entry(tr("نمایش در پوشه", "Show in folder"), Ic.folder) { sel.clear(); show(parentOf(one.path), one.path) }) }
+        add(Entry(tr("کپی نشانی", "Copy path"), Ic.link) { copyText(l.joinToString("\n") { it.path }); sel.clear() })
+        add(Entry(tr("جزئیات", "Details"), Ic.info) { job = Job.Details(l.map { it.path }) })
+        val keys = all()
         if (keys.size > 1) add(Entry(tr("برعکس کردن انتخاب", "Invert selection"), Ic.invert) { val s = sel.toSet(); sel.setAll(keys.filter { it !in s }) })
     }
 
@@ -161,6 +184,8 @@ internal fun restore(ids: List<String>, show: (String, String) -> Unit) {
         ) { show(parentOf(first), first) }
     }
 }
+
+internal fun kept(path: String) = isKept(path, rootOf(path))
 
 val LocalDesk = compositionLocalOf<Desk> { error("no Desk") }
 

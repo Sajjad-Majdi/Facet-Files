@@ -13,7 +13,7 @@ class Found(val path: String, val isDir: Boolean, val size: Long, val modified: 
 }
 
 /** Filters of the search; 0 = any. */
-data class Sieve(val kinds: Set<Kind> = emptySet(), val minSize: Long = 0, val since: Long = 0, val inside: String = "")
+data class Sieve(val kinds: Set<Kind> = emptySet(), val minSize: Long = 0, val since: Long = 0, val inside: String = "", val until: Long = 0)
 
 /** Search over the names of every file on the phone, through the phone's own database (nothing is indexed twice). */
 object Finder {
@@ -24,9 +24,15 @@ object Finder {
     internal fun like(w: String) = w.map { if (it == '\u200c' || it in '\u064b'..'\u065f' || it == '\u0670') '%' else if (it in LOOSE || it == '%' || it == '_') '_' else it }.joinToString("", "%", "%")
 
     /** [match] = the exact test on the bare name (core.text.SearchText). Newest first. */
-    suspend fun files(query: String, sieve: Sieve = Sieve(), limit: Int = 400, match: (String) -> Boolean): List<Found> = withContext(Io.disk) {
+    suspend fun files(query: String, sieve: Sieve = Sieve(), limit: Int = 400, match: (String) -> Boolean): List<Found> {
         val q = query.trim()
-        if (q.isEmpty() && sieve == Sieve()) return@withContext emptyList()
+        return if (q.isEmpty() && sieve == Sieve()) emptyList() else ask(q, sieve, limit, match)
+    }
+
+    /** Every file of these filters, newest first: what a forgiving search looks through, and what knows which months exist. */
+    suspend fun all(sieve: Sieve): List<Found> = ask("", sieve, Int.MAX_VALUE) { true }
+
+    private suspend fun ask(q: String, sieve: Sieve, limit: Int, match: (String) -> Boolean): List<Found> = withContext(Io.disk) {
         val sel = StringBuilder("_data NOT LIKE '%/.ganjeh-trash/%'")
         val args = ArrayList<String>()
         for (w in q.split(' ').filter { it.isNotEmpty() }) {
@@ -35,6 +41,7 @@ object Finder {
         }
         if (sieve.minSize > 0) sel.append(" AND _size >= ${sieve.minSize}")
         if (sieve.since > 0) sel.append(" AND date_modified >= ${sieve.since / 1000}")
+        if (sieve.until > 0) sel.append(" AND date_modified < ${sieve.until / 1000}")
         if (sieve.inside.isNotEmpty()) { sel.append(" AND _data LIKE ?"); args.add("${sieve.inside}/%") }
         if (!Prefs.showHidden.value) sel.append(" AND _data NOT LIKE '%/.%'")
         val out = ArrayList<Found>()

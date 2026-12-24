@@ -62,19 +62,19 @@ import kotlin.math.roundToInt
  * floating label, the ring, the clear button, the eye for secrets, the error line with a shake, and the disabled look.
  *
  * [lines] 1 = single line that scrolls sideways. [action] = the key at the corner of the keyboard and what it does. [focus] = take the
- * keyboard at once. [end] = more buttons at the right end (the main one).
+ * keyboard at once. [end] = more buttons at the right end (the main one). [plain] = the label stands in the middle until something is typed, then it goes (search).
  */
 @Composable
 fun Field(
     state: TextFieldState, label: String, modifier: Modifier = Modifier, icon: Icon? = null, lines: Int = 1, secret: Boolean = false, error: String? = null,
     enabled: Boolean = true, max: Int = Int.MAX_VALUE, type: KeyboardType = KeyboardType.Text, imeAction: ImeAction = ImeAction.Done, action: (() -> Unit)? = null,
-    focus: Boolean = false, end: (@Composable RowScope.() -> Unit)? = null,
+    focus: Boolean = false, plain: Boolean = false, end: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val p = C
     val src = remember { MutableInteractionSource() }
     val focused by src.collectIsFocusedAsState()
     val has by remember(state) { derivedStateOf { state.text.isNotEmpty() } }
-    val up by animateFloatAsState(if (focused || has) 1f else 0f, M.move(), label = "")
+    val up by animateFloatAsState(if (if (plain) has else focused || has) 1f else 0f, M.move(), label = "")
     val ring by animateFloatAsState(if (focused || error != null) 1f else 0f, M.move(), label = "")
     val ringColor by flow(if (error != null) p.danger else if (focused) p.accent else p.line)
     val labelColor by flow(if (error != null) p.danger else if (focused) p.accent else p.dim)
@@ -109,17 +109,18 @@ fun Field(
         ) {
             val rtl = fromRight
             if (icon != null) Glyph(icon, Modifier.padding(end = 10.dp, top = if (lines == 1) 0.dp else 16.dp), 20.dp, labelColor)
-            Box(Modifier.weight(1f).padding(vertical = 7.dp), if (lines == 1) Alignment.CenterStart else Alignment.TopStart) {
+            Box(Modifier.weight(1f).padding(vertical = if (plain) 12.dp else 7.dp), if (lines == 1) Alignment.CenterStart else Alignment.TopStart) {
                 Txt(
                     label,
                     Modifier.graphicsLayer {
                         transformOrigin = TransformOrigin(if (rtl) 1f else 0f, .5f)
+                        if (plain) { alpha = (1f - up * 1.6f).coerceIn(0f, 1f); translationX = (if (rtl) -1 else 1) * 10.dp.toPx() * up; return@graphicsLayer }
                         scaleX = 1f - .24f * up; scaleY = scaleX
                         translationY = if (lines == 1) -12.dp.toPx() * up else 8.dp.toPx() * (1 - up) - 3.dp.toPx() * up
                     },
                     color = labelColor,
                 )
-                Box(Modifier.fillMaxWidth().padding(top = 16.dp), propagateMinConstraints = lines > 1) { inner() }
+                Box(Modifier.fillMaxWidth().padding(top = if (plain) 0.dp else 16.dp), propagateMinConstraints = lines > 1) { inner() }
             }
         }
     }

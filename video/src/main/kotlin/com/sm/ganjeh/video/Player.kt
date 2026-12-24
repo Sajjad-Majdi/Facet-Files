@@ -1,5 +1,13 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.lit
+import com.sm.ganjeh.design.halo
+import com.sm.ganjeh.design.above
+import com.sm.ganjeh.design.Sign
+import com.sm.ganjeh.design.SeekWords
+import com.sm.ganjeh.design.Pulse
+import com.sm.ganjeh.design.Leaping
+import com.sm.ganjeh.design.Leap
 import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.Reads
 import androidx.activity.compose.BackHandler
@@ -127,9 +135,6 @@ private class Hint(val kind: Int, val at: Offset) {
     companion object { const val LIGHT = 0; const val LOUD = 1; const val SPEED = 2; const val ZOOM = 3; const val DOWN = 4 }
 }
 
-/** Taps on one side add up. [n] = how many so far. */
-private class Leap(val side: Int, val n: Int, val at: Offset)
-
 /** What the window shows around the film. */
 @Stable
 class Desk {
@@ -149,6 +154,9 @@ class Desk {
 
     /** the film window */
     var win = Size.Zero
+
+    /** the finger that seeks on the film itself, null = none (the time line is dragged, or nothing) */
+    var hand by mutableStateOf<Offset?>(null)
 
     /** counts the taps on the size button */
     var sized by mutableIntStateOf(0)
@@ -202,9 +210,9 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         val density = LocalDensity.current
         // how much the bars take at the bottom
         var panel by remember { mutableFloatStateOf(0f) }
-        // while a finger seeks, only the time line stays
+        // a finger that seeks on the film sees the film and its words alone; one that drags the time line keeps that
         val tools = desk.shown && !desk.locked && !act.small && cin.fault == null && desk.leaf == null && cin.scrub == null
-        val seeking = cin.scrub != null && !act.small && !desk.locked
+        val seeking = cin.scrub != null && desk.hand == null && !act.small && !desk.locked
         val up by animateFloatAsState(if (tools) 1f else 0f, M.settle(), label = "")
         val low by animateFloatAsState(if (seeking) 1f else 0f, M.settle(), label = "")
         val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
@@ -215,7 +223,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         val card = cin.offer && cin.next != null && !cin.repeat && !desk.locked && cin.scrub == null && !act.small
         var cardAt by remember { mutableFloatStateOf(0f) }
         val lift by animateFloatAsState(if (card) 1f else 0f, M.settle(), label = "")
-        // the text steps aside for the small picture of a seek
+        // the text of the place that was left says nothing about the new one
         val words by animateFloatAsState(if (cin.scrub == null && cin.fault == null) 1f else 0f, M.fade, label = "")
         if (!act.small) { Fingers(act, cin, desk, zoom, win, picture); Shade(up, low) }
         // a page beside the film: the text goes to the middle of what is left
@@ -231,7 +239,11 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         if (!act.small) {
             Waiting(cin, Modifier.align(Alignment.Center))
             Sized(cin, desk, Modifier.align(Alignment.Center))
-            Scrub(cin, desk)
+            val bar = desk.bar
+            var spot by remember { mutableStateOf(Offset.Zero) }
+            desk.hand?.let { spot = it }
+            if (desk.hand == null && cin.scrub != null) spot = Offset(bar.left + bar.width * (if (cin.dur > 0) cin.scrub!!.toFloat() / cin.dur else 0f), bar.top + with(density) { 44.dp.toPx() })
+            SeekWords(cin.scrub != null, cin.origin, cin.scrub ?: 0) { spot }
             var broken by remember { mutableStateOf(Fault.BAD) }
             cin.fault?.let { broken = it }
             // the last picture of the film before must not look like this one
@@ -401,12 +413,14 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                     dx += c.positionChange().x
                                     y = c.position.y
                                     c.consume()
+                                    desk.hand = c.position
                                     cin.scrubTo(from + Frame.seekBy(dx / area.width, cin.dur))
                                 }
                                 ok = kind == TAP
                             } finally {
                                 // a finger thrown to the top edge takes the seek back
                                 cin.scrubEnd(ok && y > edge / 2)
+                                desk.hand = null
                             }
                         }
 
@@ -533,20 +547,6 @@ private suspend fun AwaitPointerEventScope.pull(id: PointerId, onMove: (PointerI
     }
 }
 
-/** Puts something over a point, inside the window; under it when there is no room. */
-internal fun Modifier.above(gap: Dp, at: Density.() -> Offset) = layout { m, c ->
-    val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
-    layout(c.maxWidth, c.maxHeight) {
-        val side = 14.dp.roundToPx()
-        val o = at()
-        val y = o.y.roundToInt() - gap.roundToPx() - p.height
-        p.place(
-            (o.x.roundToInt() - p.width / 2).coerceIn(side, (c.maxWidth - side - p.width).coerceAtLeast(side)),
-            (if (y < side) o.y.roundToInt() + gap.roundToPx() else y).coerceIn(side, (c.maxHeight - side - p.height).coerceAtLeast(side)),
-        )
-    }
-}
-
 /** Puts something to one side of a point ([away] < 0 = left of it), inside the window. */
 private fun Modifier.beside(at: Offset, away: Dp) = layout { m, c ->
     val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
@@ -580,12 +580,6 @@ private fun Level(value: Float, max: Float, icon: Icon, modifier: Modifier) {
     }
 }
 
-@Composable
-private fun Sign(icon: Icon, text: String, modifier: Modifier) = Row(modifier.halo(.7f).padding(horizontal = 16.dp, vertical = 9.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-    Glyph(icon, size = 20.dp, color = C.accent)
-    SwapText(text, style = T.head.lit())
-}
-
 /** Says which size the button has chosen. */
 @Composable
 private fun Sized(cin: Cinema, desk: Desk, modifier: Modifier) {
@@ -607,60 +601,10 @@ private fun Timing(h: Hunt) = AnimatedVisibility(h.timing != null, enter = M.pop
     } }
 }
 
-/** Light runs over the side that was tapped, with the seconds so far. */
-@Composable
-private fun Leaping(leap: Leap?) {
-    val p = C
-    var last by remember { mutableStateOf<Leap?>(null) }
-    if (leap != null) last = leap
-    val on by animateFloatAsState(if (leap != null) 1f else 0f, M.slowFade, label = "")
-    val wave = remember { Animatable(0f) }
-    LaunchedEffect(leap) { if (leap != null) { wave.snapTo(0f); wave.animateTo(1f, M.settle()) } }
-    val l = last ?: return
-    if (on == 0f) return
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            val r = size.height * 1.05f
-            val c = Offset(if (l.side < 0) size.width * .3f - r else size.width * .7f + r, size.height / 2)
-            drawCircle(p.accent, r, c, alpha = .13f * on)
-            val w = wave.value
-            if (w < 1f) androidx.compose.ui.graphics.Path().apply { addOval(Rect(c, r)) }.let { path ->
-                drawContext.canvas.save(); drawContext.canvas.clipPath(path)
-                drawCircle(p.accent, size.minDimension * .8f * w, l.at, alpha = .22f * (1f - w))
-                drawContext.canvas.restore()
-            }
-        },
-    ) {
-        Column(
-            Modifier.align(if (l.side < 0) Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal = 44.dp).graphicsLayer { alpha = on; translationX = (1f - wave.value) * -l.side * 18.dp.toPx() }.halo(.7f, .9f).padding(horizontal = 14.dp, vertical = 8.dp),
-            Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
-        ) {
-            Glyph(if (l.side < 0) Ic.rewind else Ic.forward, size = 30.dp, color = p.text)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // the word stands after the number in the direction of its language
-                if (Fmt.fa) Txt("ثانیه", Modifier.padding(end = 5.dp), T.strong)
-                Rolling(Fmt.num(l.n * 10), style = T.head)
-                if (!Fmt.fa) Txt("s", Modifier.padding(start = 4.dp), T.strong)
-            }
-        }
-    }
-}
-
-/** A double tap in the middle answers with a big sign that melts away. */
-@Composable
-private fun BoxScope.Pulse(n: Int, playing: Boolean) {
-    val t = remember { Animatable(1f) }
-    LaunchedEffect(n) { if (n > 0) { t.snapTo(0f); t.animateTo(1f, androidx.compose.animation.core.tween(380)) } }
-    if (t.value >= 1f) return
-    Box(Modifier.align(Alignment.Center).graphicsLayer { val v = t.value; alpha = 1f - v; scaleX = .8f + .6f * v; scaleY = scaleX }.halo(.6f).size(84.dp), Alignment.Center) {
-        Glyph(if (playing) Ic.play else Ic.pause, size = 54.dp, color = C.text, filled = true)
-    }
-}
-
 @Composable
 private fun Waiting(cin: Cinema, modifier: Modifier) {
     var late by remember { mutableStateOf(false) }
-    val on = cin.waiting && cin.fault == null
+    val on = cin.waiting && cin.fault == null && cin.scrub == null
     LaunchedEffect(on) { if (on) { delay(450); late = true } else late = false }
     AnimatedVisibility(late, modifier, M.popIn, M.popOut) { Ring(size = 90.dp, width = 3.dp) }
 }

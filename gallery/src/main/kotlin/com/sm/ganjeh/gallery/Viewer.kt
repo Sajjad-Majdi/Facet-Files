@@ -189,23 +189,26 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                 AnimatedVisibility(calm && (if (pic?.isVideo == true) stage.film?.broken == true else broken), Modifier.align(Alignment.Center), enter = M.popIn, exit = M.popOut) {
                     Empty(if (pic?.isVideo == true) Ic.video else Ic.image, tr("این فایل باز نمی‌شود", "This file cannot be opened"))
                 }
-                val bars = calm && stage.bars
+                val clip = stage.film?.takeIf { pic?.isVideo == true && !it.broken }
+                // the bars go by themselves while a film runs, and leave the picture alone under a seeking finger
+                LaunchedEffect(clip, clip?.on, stage.bars, stage.woke, clip?.scrub == null) { if (clip != null && clip.on && stage.bars && clip.scrub == null) { delay(2600); stage.bars = false } }
+                val bars = calm && stage.bars && clip?.scrub == null
+                var foot by remember { mutableIntStateOf(0) }
+                AnimatedVisibility(clip != null && calm, Modifier.fillMaxSize(), enter = fadeIn(M.slowFade), exit = fadeOut(M.fade)) {
+                    var last by remember { mutableStateOf(clip) }
+                    if (clip != null) last = clip
+                    last?.let { Box(Modifier.fillMaxSize()) { key(it) { Reins(it, stage, bars) { foot.toFloat() } } } }
+                }
                 AnimatedVisibility(bars, Modifier.align(Alignment.TopCenter), enter = fadeIn(M.slowFade) + slideInVertically(M.place) { -it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { -it / 2 }) {
                     TopBar(pic, stage) { details = true }
                 }
                 AnimatedVisibility(bars, Modifier.align(Alignment.BottomCenter), enter = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 2 }, exit = fadeOut(M.fade) + slideOutVertically(M.place) { it / 2 }) {
                     Column(
-                        Modifier.fillMaxWidth().drawBehind { drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .4f to p.bg.copy(alpha = .6f), 1f to p.bg.copy(alpha = .92f))) }
+                        Modifier.fillMaxWidth().onSizeChanged { foot = it.height - with(density) { 14.dp.roundToPx() } }.drawBehind { drawRect(Brush.verticalGradient(0f to p.bg.copy(alpha = 0f), .4f to p.bg.copy(alpha = .6f), 1f to p.bg.copy(alpha = .92f))) }
                             .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility).padding(top = 18.dp, bottom = 8.dp),
                         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.padding(horizontal = 8.dp)) { ToastStrip() }
-                        val film = stage.film?.takeIf { pic?.isVideo == true && !it.broken }
-                        AnimatedVisibility(film != null, enter = M.growIn, exit = M.growOut) {
-                            var last by remember { mutableStateOf(film) }
-                            if (film != null) last = film
-                            last?.let { Reins(it) }
-                        }
                         // a phone that lies has no room for the strip beside a film; it stays while the finger runs it past one
                         AnimatedVisibility(stage.list.size > 1 && !(pic?.isVideo == true && lying && !stage.scrubbing), enter = M.growIn, exit = M.growOut) { Film(stage) }
                         if (pic != null) Actions(pic, stage, go, { edit = pic }) { details = true }
@@ -270,6 +273,7 @@ private fun TopBar(pic: Pic?, stage: Stage, onInfo: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (pic.time > 0) SwapText(Fmt.clock(pic.time), style = T.small, color = p.dim)
                     if (!pic.isLink && !pic.isBinned) SwapText(Albums.name(pic.dir), style = T.small, color = p.dim)
+                    if (pic.isBinned) daysLeft(pic.time, com.sm.ganjeh.core.Prefs.trashDays.value, System.currentTimeMillis())?.let { d -> SwapText(tr("${Fmt.count(d, "روز", "day", "days")} مانده", "${Fmt.count(d, "روز", "day", "days")} left"), style = T.small, color = p.dim) }
                 }
             }
         }
@@ -287,11 +291,8 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
         Hands { Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (pic.isBinned) {
-                IconBtn(Ic.trash, tr("حذف همیشگی", "Delete forever"), color = p.danger) { ask = pic }
-                BigBtn(Ic.restore, tr("برگرداندن", "Restore"), size = 46.dp, filled = false) {
-                    FileOps.restore(listOf(pic.dir.substringAfterLast('/'))).tell()
-                    stage.remove(pic)
-                }
+                Btn(tr("حذف همیشگی", "Delete forever"), { ask = pic }, kind = BtnKind.SOFT, icon = Ic.trash)
+                Btn(tr("برگرداندن", "Restore"), { FileOps.restore(listOf(pic.dir.substringAfterLast('/'))).tell(); stage.remove(pic) }, icon = Ic.restore)
                 return@Row
             }
             MenuButton(Ic.more, tr("بیشتر", "More")) { more(pic, ctx, go, onDetails, { name = pic }) { album = pic } }
@@ -301,14 +302,11 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 stage.replace(pic, new)
             }
             AnimatedVisibility(!pic.isVideo && stage.tick >= 0 && stage.cur?.broken != true, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
-            AnimatedVisibility(pic.isVideo, enter = M.popIn, exit = M.popOut) {
-                Btn(tr("پخش‌کننده", "Player"), { go.film(pic.path, at = stage.film?.lend() ?: -1) }, kind = BtnKind.SOFT)
-            }
+            AnimatedVisibility(pic.isVideo, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.maximize, tr("باز کردن در پخش‌کننده", "Open in the player")) { go.film(pic.path, at = stage.film?.lend() ?: -1) } }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
                 IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {
-                    val at = stage.index
-                    stage.remove(pic)
-                    Acts.trash(listOf(pic)) { stage.insert(pic, at) }
+                    var at = 0
+                    Acts.delete(listOf(pic), { stage.insert(pic, at) }) { at = stage.list.indexOf(pic).coerceAtLeast(0); stage.remove(pic) }
                 }
                 BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { go.share(listOf(pic.path)) }
             }
@@ -376,15 +374,15 @@ private fun Film(stage: Stage) {
     val shots = remember { Shots { tick++ } }
     val known = remember { arrayOfNulls<Any>(1) }
     DisposableEffect(shots) { onDispose { shots.clear() } }
-    val step = with(density) { 31.dp.toPx() }
-    val cell = with(density) { 29.dp.toPx() }
-    val wide = with(density) { 25.dp.toPx() }
+    val step = with(density) { 44.dp.toPx() }
+    val cell = with(density) { 41.dp.toPx() }
+    val wide = with(density) { 20.dp.toPx() }
     val air = with(density) { 7.dp.toPx() }
     val fill = remember { Paint(Paint.ANTI_ALIAS_FLAG) }
     fun x(i: Int, page: Float, mid: Float): Float { val d = i - page; return mid + (d * step + sign(d) * min(abs(d), 1f) * (wide / 2 + air)) * stage.way }
     LaunchedEffect(stage.index) { if (stage.scrubbing) buzz.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick) }
     Spacer(
-        Modifier.fillMaxWidth().height(46.dp)
+        Modifier.fillMaxWidth().height(54.dp)
             .pointerInput(stage) {
                 awaitEachGesture {
                     val d = awaitFirstDown()

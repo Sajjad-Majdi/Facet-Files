@@ -1,5 +1,8 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.lit
+import com.sm.ganjeh.design.halo
+import com.sm.ganjeh.design.PlaySign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -140,21 +143,6 @@ internal fun Come(on: Boolean, modifier: Modifier = Modifier, enter: EnterTransi
 private val rise = fadeIn(M.slowFade) + slideInVertically(M.place) { it / 3 }
 private val sink = fadeOut(M.fade) + slideOutVertically(M.place) { it / 3 }
 
-/** Text over the film: a soft shadow holds it on bright scenes. */
-@Composable
-internal fun TextStyle.lit(): TextStyle = merge(shadow = Shadow(C.scrim.copy(alpha = .8f), Offset(0f, 1f), 7f))
-
-/** A soft dark cloud behind a sign on the film, without an edge. */
-@Composable
-internal fun Modifier.halo(strength: Float = .5f, reach: Float = 1f): Modifier {
-    val dark = C.scrim
-    return drawWithCache {
-        val r = size.maxDimension * .95f * reach
-        val b = Brush.radialGradient(0f to dark.copy(alpha = strength), .3f to dark.copy(alpha = strength * .72f), .6f to dark.copy(alpha = strength * .26f), .82f to dark.copy(alpha = strength * .06f), 1f to dark.copy(alpha = 0f), center = Offset(size.width / 2, size.height / 2), radius = r)
-        onDrawBehind { scale(size.width / size.maxDimension, size.height / size.maxDimension) { drawCircle(b, r) } }
-    }
-}
-
 /** A sign on the film for a thumb: white, large, with nothing around it. */
 @Composable
 internal fun Key(
@@ -164,7 +152,7 @@ internal fun Key(
     modifier.tap(S.pill, .12f, label = label, onLong = onLong?.let { f -> { desk.touched++; f() } }) { desk.touched++; onClick() }.size(target).halo(shade, .8f), Alignment.Center,
 ) { SwapIcon(icon, size, if (on) C.accent else C.text, filled, if (mirror) Modifier.graphicsLayer { scaleX = -1f } else Modifier) }
 
-/** Dusk at the two edges, the film between them stays as it is; [line] = only the time line is there. */
+/** Dusk at the two edges, the film between them stays as it is; [line] = only the time line is there, under the finger that drags it. */
 @Composable
 internal fun Shade(up: Float, line: Float) {
     val d = C.scrim
@@ -228,26 +216,11 @@ private fun Side(on: Boolean, content: @Composable () -> Unit) = Box(Modifier.si
 @Composable
 private fun Play(cin: Cinema, desk: Desk) {
     val white = C.text
-    // 0 = play, 1 = pause: the triangle opens into two bars
-    val t by animateFloatAsState(if (cin.wanted) 1f else 0f, M.move(), label = "")
     Box(Modifier.tap(S.pill, .1f, label = if (cin.ended) tr("از اول", "Start over") else if (cin.wanted) tr("مکث", "Pause") else tr("پخش", "Play")) { desk.touched++; cin.toggle() }.size(DRIVE).halo(.3f, .8f), Alignment.Center) {
         AnimatedContent(cin.ended, transitionSpec = { M.popIn.togetherWith(M.popOut).using(null) }, contentAlignment = Alignment.Center, label = "") { over ->
-            if (over) Glyph(Ic.refresh, size = 46.dp, color = white) else {
-                val path = remember { Path() }
-                Spacer(Modifier.size(58.dp).drawBehind { scale(size.width / 24f, Offset.Zero) { shape(path, t); drawPath(path, white); drawPath(path, white, style = ROUND) } })
-            }
+            if (over) Glyph(Ic.refresh, size = 46.dp, color = white) else PlaySign(cin.wanted, 58.dp, white)
         }
     }
-}
-
-private val ROUND = Stroke(1.7f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-/** The sign between play and pause, on a 24 grid. */
-private fun shape(p: Path, t: Float) {
-    fun m(a: Float, b: Float) = a + (b - a) * t
-    p.reset()
-    p.moveTo(m(7.2f, 6.6f), m(4.6f, 5f)); p.lineTo(m(13.4f, 9.2f), m(8.3f, 5f)); p.lineTo(m(13.4f, 9.2f), m(15.7f, 19f)); p.lineTo(m(7.2f, 6.6f), m(19.4f, 19f)); p.close()
-    p.moveTo(m(13.4f, 14.8f), m(8.3f, 5f)); p.lineTo(m(19.6f, 17.4f), m(12f, 5f)); p.lineTo(m(19.6f, 17.4f), m(12f, 19f)); p.lineTo(m(13.4f, 14.8f), m(15.7f, 19f)); p.close()
 }
 
 /** Ten seconds back or forward. The ring turns with the tap and the number adds up while the taps go on. */
@@ -274,7 +247,7 @@ private fun Step(cin: Cinema, desk: Desk, way: Int) {
 
 /**
  * The time line, long and thin, and under it in one row: lock and turn, the play group, sound only, picture size and small window. Upright it takes two rows.
- * [tools] = all of it, [line] = the time line alone (a finger seeks on the film). [onTop] = where it begins in the window.
+ * [tools] = all of it, [line] = the time line alone (a finger drags it). [onTop] = where it begins in the window.
  */
 @Composable
 internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean, line: Boolean, onTop: (Float) -> Unit) = Hands {
@@ -358,7 +331,7 @@ private fun Times(cin: Cinema, desk: Desk) {
 private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: Modifier) {
     val p = C
     var held by remember { mutableStateOf(false) }
-    val grow by animateFloatAsState(if (held) 1f else if (cin.scrub != null) .5f else 0f, M.touch(), label = "")
+    val grow by animateFloatAsState(if (held) 1f else 0f, M.touch(), label = "")
     val d = cin.dur.coerceAtLeast(1)
     val part by animateFloatAsState(if (cin.dur <= 0) 0f else (at.toFloat() / d).coerceIn(0f, 1f), if (cin.scrub != null) snap() else M.settle(), label = "")
     val full by animateFloatAsState(if (cin.dur <= 0) 0f else (loaded.toFloat() / d).coerceIn(0f, 1f), M.settle(), label = "")
@@ -417,34 +390,6 @@ private fun SeekBar(cin: Cinema, desk: Desk, at: Long, loaded: Long, modifier: M
 }
 
 private val PAD = 8.dp
-
-/** The picture of the place the finger points to, over the time line, with its time and how far it is. */
-@Composable
-internal fun Scrub(cin: Cinema, desk: Desk) {
-    val to = cin.scrub
-    var last by remember { mutableLongStateOf(0) }
-    if (to != null) last = to
-    Come(to != null, Modifier.fillMaxSize(), fadeIn(M.fade), fadeOut(M.slowFade)) {
-        val from = remember { cin.pos }
-        val b = cin.frames?.shown
-        val shape = (if (cin.aspect > 0f) cin.aspect else 1.78f).coerceIn(.5f, 2.4f)
-        val h = if (shape < 1f) 104.dp else 72.dp
-        Column(
-            Modifier.above(2.dp) { desk.bar.let { r -> val pad = PAD.toPx(); Offset(r.left + pad + (r.width - 2 * pad) * (if (cin.dur > 0) last.toFloat() / cin.dur else 0f), r.top) } },
-            Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally,
-        ) {
-            // small, and only once there is a picture: some films give none, then the time alone is enough
-            AnimatedVisibility(b != null, enter = M.popIn, exit = M.popOut) {
-                Spacer(Modifier.size(h * shape, h).clip(S.shapeSmall).drawBehind { if (b != null) cover(b) }.border(1.dp, C.text.copy(alpha = .6f), S.shapeSmall))
-            }
-            Row(Modifier.halo(.5f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Txt(Fmt.time(last), style = T.head.lit())
-                val d = last - from
-                Txt((if (d < 0) "-" else "+") + Fmt.time(abs(d)), style = T.strong.lit(), color = C.accent)
-            }
-        }
-    }
-}
 
 // ---- pages ----
 

@@ -131,8 +131,8 @@ private class Away(private val a: ComponentActivity) : Go {
 
     override fun share(paths: List<String>) { if (!Out.share(a, paths)) Toaster.show(tr("چیزی برای فرستادن نیست", "Nothing to share"), danger = true) }
     override fun openWith(path: String) { if (!Out.openWith(a, path)) Toaster.show(tr("برنامه‌ای برای باز کردن آن نیست", "No app can open it"), danger = true) }
-    override fun carry(paths: List<String>) { Core.scope.launch(Io.disk) { Tray.add(paths.map { val f = File(it); Carried(it, f.isDirectory, f.length(), f.lastModified()) }) } }
-    override fun trash(paths: List<String>) { FileOps.trash(paths).tell() }
+    override fun carry(paths: List<String>, move: Boolean?) { Core.scope.launch(Io.disk) { Tray.add(paths.map { val f = File(it); Carried(it, f.isDirectory, f.length(), f.lastModified()) }, move) } }
+    override fun trash(paths: List<String>, done: () -> Unit) = com.sm.ganjeh.design.Deleting.files(paths, done)
     override fun search(inside: String?) = Unit
     override fun settings() = Unit
 }
@@ -144,6 +144,8 @@ class PickActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         wideWindow()
+        // the search field stays right above the keyboard
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         val types = (intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList() ?: listOfNotNull(intent.type, intent.data?.let { contentResolver.getType(it) })).map { it.lowercase() }
         val photos = types.any { "image" in it }
         val videos = types.any { "video" in it }

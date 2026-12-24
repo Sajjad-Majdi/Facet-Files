@@ -126,12 +126,14 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
             add(Entry(tr("پخش بعد از این", "Play next"), Ic.playNext) { playNext(one) })
             add(Entry(tr("افزودن به صف", "Add to queue"), Ic.enqueue) { enqueue(one) })
         }
-        if (s.isFile) add(Entry(tr("افزودن به فهرست", "Add to playlist"), Ic.listPlus) { toPlaylist(one) })
-        if (!player) add(Entry(tr("محبوب", "Favourite"), Ic.heart, s.path in Store.hearts.value) { heart(one) })
+        if (s.isFile) add(Entry(tr("افزودن به فهرست پخش", "Add to playlist"), Ic.listPlus) { toPlaylist(one) })
         addAll(extra)
-        val lib = Library.lib.value
-        lib?.albums?.find { a -> a.songs.any { it.id == s.id } }?.let { a -> add(Entry(tr("آلبوم", "Album"), Ic.album) { open(Place.OfAlbum(a.key), s.dir) }) }
-        artistsOf(s.artist).firstOrNull()?.let { lib?.byArtist?.get(SearchText.norm(it)) }?.let { a -> add(Entry(tr("هنرمند", "Artist"), Ic.person) { open(Place.OfArtist(a.key), s.dir) }) }
+        // in the lists the pages of albums and artists are one tab away
+        if (player) {
+            val lib = Library.lib.value
+            lib?.albums?.find { a -> a.songs.any { it.id == s.id } }?.let { a -> add(Entry(tr("آلبوم", "Album"), Ic.album) { open(Place.OfAlbum(a.key), s.dir) }) }
+            artistsOf(s.artist).firstOrNull()?.let { lib?.byArtist?.get(SearchText.norm(it)) }?.let { a -> add(Entry(tr("هنرمند", "Artist"), Ic.person) { open(Place.OfArtist(a.key), s.dir) }) }
+        }
         if (s.isFile) {
             add(Entry(tr("نمایش در فایل‌ها", "Show in files"), Ic.folder) { files(s) })
             // the system takes only sounds of its own library
@@ -148,7 +150,7 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
         Entry(tr("پخش درهم", "Shuffle"), Ic.shuffle) { Music.shuffleAll(l) },
         Entry(tr("پخش بعد از این", "Play next"), Ic.playNext) { playNext(l) },
         Entry(tr("افزودن به صف", "Add to queue"), Ic.enqueue) { enqueue(l) },
-        Entry(tr("افزودن به فهرست", "Add to playlist"), Ic.listPlus) { toPlaylist(l) },
+        Entry(tr("افزودن به فهرست پخش", "Add to playlist"), Ic.listPlus) { toPlaylist(l) },
         Entry(tr("به سینی", "To the tray"), Ic.tray) { go.carry(l.map { it.path }) },
     ) + more
 
@@ -181,7 +183,7 @@ class Acts(val go: Go, private val ctx: Context, private val scope: CoroutineSco
                 }.onFailure { warn("playlist export", it) }.getOrNull()
             }
             if (file == null) Toaster.show(tr("انجام نشد", "It did not work"), danger = true)
-            else Toaster.show(tr("فهرست ذخیره شد", "Playlist saved"), tr("نمایش", "Show")) { leave { go.folder(file.parent!!, file.path) } }
+            else Toaster.show(tr("فهرست پخش ذخیره شد", "Playlist saved"), tr("نمایش", "Show")) { leave { go.folder(file.parent!!, file.path) } }
         }
     }
 }
@@ -204,13 +206,13 @@ fun ActsHost(a: Acts) {
 }
 
 @Composable
-private fun AddSheet(a: Acts, songs: List<Song>, onClose: () -> Unit) = Sheet(onClose, tr("افزودن به فهرست", "Add to playlist"), scroll = false) {
+private fun AddSheet(a: Acts, songs: List<Song>, onClose: () -> Unit) = Sheet(onClose, tr("افزودن به فهرست پخش", "Add to playlist"), scroll = false) {
     val lists by Store.playlists.collectAsStateWithLifecycle()
     val lib by Library.lib.collectAsStateWithLifecycle()
     val close = LocalClose.current
     val paths = remember(songs) { songs.map { it.path } }
     LazyColumn(Modifier.weight(1f, false)) {
-        item("new") { Line(tr("فهرست تازه", "New playlist"), Modifier.animateItem(), Ic.plus) { close(); a.newList(songs) } }
+        item("new") { Line(tr("فهرست پخش تازه", "New playlist"), Modifier.animateItem(), Ic.plus) { close(); a.newList(songs) } }
         items(lists, { it.id }) { l ->
             Row(
                 Modifier.animateItem().fillMaxWidth().tap(S.small, .012f) {
@@ -232,7 +234,7 @@ private fun AddSheet(a: Acts, songs: List<Song>, onClose: () -> Unit) = Sheet(on
 }
 
 @Composable
-private fun NameSheet(n: Acts.Naming, onClose: () -> Unit) = Sheet(onClose, if (n.list == null) tr("فهرست تازه", "New playlist") else tr("تغییر نام", "Rename")) {
+private fun NameSheet(n: Acts.Naming, onClose: () -> Unit) = Sheet(onClose, if (n.list == null) tr("فهرست پخش تازه", "New playlist") else tr("تغییر نام", "Rename")) {
     val close = LocalClose.current
     val text = rememberTextFieldState(n.list?.name ?: "")
     val lists by Store.playlists.collectAsStateWithLifecycle()
@@ -258,7 +260,7 @@ private fun NameSheet(n: Acts.Naming, onClose: () -> Unit) = Sheet(onClose, if (
             }
         }
     }
-    Field(text, tr("نام فهرست", "Playlist name"), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Ic.queue, error = bad, max = 120, action = ::done, focus = true)
+    Field(text, tr("نام فهرست پخش", "Playlist name"), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Ic.queue, error = bad, max = 120, action = ::done, focus = true)
     Buttons {
         Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)
         Btn(if (n.list == null) tr("ساختن", "Create") else tr("ذخیره", "Save"), ::done, Modifier.weight(1f))

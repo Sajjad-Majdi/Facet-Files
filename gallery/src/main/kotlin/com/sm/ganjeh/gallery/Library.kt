@@ -85,8 +85,7 @@ internal object Albums {
     const val FAV = "*fav"
     const val VIDEOS = "*videos"
     const val SHOTS = "*shots"
-    const val TRASH = "*trash"
-    /** the trash of all files, as in the Files pane */
+    /** the photos and videos in the trash */
     const val BIN = "*bin"
 
     /** Paths that are on their way to the trash or to another folder: left out at once, before the phone's database knows. */

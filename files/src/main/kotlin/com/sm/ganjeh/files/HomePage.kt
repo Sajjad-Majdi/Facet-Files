@@ -1,8 +1,25 @@
 package com.sm.ganjeh.files
 
+import android.os.Environment
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import com.sm.ganjeh.core.ops.Dirs
+import com.sm.ganjeh.design.Check
+import com.sm.ganjeh.design.Onward
+import com.sm.ganjeh.design.SelectionBar
+import com.sm.ganjeh.design.SwapIcon
+import com.sm.ganjeh.design.dragSelect
+import com.sm.ganjeh.core.ops.Entry as Disk
 import com.sm.ganjeh.design.glyph
-import com.sm.ganjeh.design.Rolling
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
@@ -58,8 +75,6 @@ import com.sm.ganjeh.design.MenuButton
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
 import com.sm.ganjeh.design.Line
-import com.sm.ganjeh.design.Hands
-import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
 import com.sm.ganjeh.design.M
@@ -84,8 +99,11 @@ import java.io.File
 /** [store] = it is a whole storage. */
 private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val store: VolumeKind? = null)
 
+/** [quiet] = the empty folders of Android, behind one row. */
+private class Shelves(val main: List<Shelf>, val quiet: List<Shelf>)
+
 /** The list as it was last: coming back to the page it is simply there. */
-private var known: List<Shelf>? = null
+private var known: Shelves? = null
 
 /** The first page of the pane: what is new, the storages and folders. The trash is in the menu. Of the space it tells only what is free. */
 @Composable
@@ -96,30 +114,50 @@ fun HomePage() {
     val volumes by Volumes.flow.collectAsStateWithLifecycle()
     val recent by Home.recent.collectAsStateWithLifecycle()
     val pins by Store.pins.collectAsStateWithLifecycle()
+    // goes up when folders may have come or gone
+    var round by remember { mutableIntStateOf(0) }
     LaunchedEffect(seen) {
         if (!seen) return@LaunchedEffect
-        launch { FileOps.active.drop(1).collect { if (it.isEmpty()) Volumes.refresh() } }
+        launch { FileOps.active.drop(1).collect { if (it.isEmpty()) { Volumes.refresh(); round++ } } }
+        launch { Dirs.watch(Environment.getExternalStorageDirectory().path).collect { round++ } }
         Volumes.refresh()
         Home.refreshRecent()
         Home.changes().collect { Home.refreshRecent(); Volumes.refresh() }
     }
-    val main = remember { android.os.Environment.getExternalStorageDirectory().path }
+    val main = remember { Environment.getExternalStorageDirectory().path }
     val hidden by Prefs.showHidden.flow.collectAsStateWithLifecycle()
     val byDate by Prefs.foldersByDate.flow.collectAsStateWithLifecycle()
-    val shelves by produceState(known, pins, volumes, seen, recent, hidden, byDate) {
+    val shelves by produceState(known, pins, volumes, seen, recent, hidden, byDate, round) {
         if (seen) value = withContext(Io.disk) {
             // the phone itself is there before the storages are read
-            val stores = volumes.orEmpty().associate { it.path to it.kind }.ifEmpty { mapOf(main to VolumeKind.Internal) }
-            val up = pins.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true, stores[f]) } }
+            val stores = volumes?.sortedBy { it.kind }?.associate { it.path to it.kind }.orEmpty().ifEmpty { mapOf(main to VolumeKind.Internal) }
+            val first = stores.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
+            val up = pins.filter { it !in stores }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
             val name = Comparator<Shelf> { a, b -> NameOrder.compare(nameOf(a.path), nameOf(b.path)) }
             val rest = File(main).listFiles { f -> f.path !in pins && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty()
                 .map { Shelf(it.path, it.lastModified(), false) }.sortedWith(if (byDate) compareByDescending<Shelf> { it.stamp }.then(name) else name)
-            // what is pinned, every folder of the phone, and the storages as a whole
-            up + rest + stores.filter { it.key !in pins }.map { (f, k) -> Shelf(f, File(f).lastModified(), false, k) }
+            val (folders, quiet) = homeOrder(rest, { nameOf(it.path) }) { Dirs.count(it.path, hidden) == 0 }
+            // the storages, what is pinned, then the folders of the phone
+            Shelves(first + up + folders, quiet)
         }.also { known = it }
     }
+    var more by rememberSaveable { mutableStateOf(false) }
+    val shown = remember(shelves, more) { shelves?.let { if (more) it.main + it.quiet else it.main }.orEmpty() }
+    val keys = remember(shown) { shown.map { it.path } }
+    val sel = rememberSelection()
+    LaunchedEffect(keys) { if (shelves != null) sel.keep(keys) }
+    val chosen = { shown.filter { it.path in sel }.map { Disk(it.path, if (it.store != null) Volumes.title(it.path) else nameOf(it.path), true, 0, it.stamp) } }
+    val fixed = { chosen().any { Volumes.readOnly(it.path) } }
+    if (seen) SelectionBar(
+        sel, { desk.main(sel, chosen, fixed()) },
+        { desk.more(sel, chosen, { keys }, chosen().map { parentOf(it.path) }.distinct().singleOrNull().takeIf { chosen().none { kept(it.path) } }, fixed()) },
+        { keys },
+    )
     val grid = rememberLazyGridState()
-    TopTap(rememberScroller(grid), desk) { false }
+    val scroller = rememberScroller(grid)
+    val scope = rememberCoroutineScope()
+    val step = with(LocalDensity.current) { ROW.toPx() }
+    TopTap(scroller, desk) { false }
     val page = remember { Origin() }
     Page(paneName(0), Modifier.origin(page), actions = {
         val own = volumes?.let { l -> l.find { it.kind == VolumeKind.Internal } ?: l.firstOrNull() }
@@ -137,7 +175,7 @@ fun HomePage() {
             )
         }
     }) { pad ->
-        LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize(), grid, SidePad(pad, 12.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(108.dp), Modifier.fillMaxSize().dragSelect(scroller, sel, keys), grid, SidePad(pad, 12.dp)) {
             val wide: androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
             if (recent?.isEmpty() != true) item("new", wide) { Recent(recent, Modifier.animateItem()) }
             item("fh", wide) {
@@ -151,7 +189,17 @@ fun HomePage() {
                     }
                 }
             }
-            items(shelves.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { x -> FolderLine(x, Modifier.animateItem()) }
+            val row: @Composable (Shelf, Modifier) -> Unit = { x, m -> FolderLine(x, sel.active, x.path in sel, m) { if (sel.active) sel.toggle(x.path) else desk.open(x.path, true) } }
+            items(shelves?.main.orEmpty(), { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { row(it, Modifier.animateItem()) }
+            val quiet = shelves?.quiet.orEmpty()
+            if (quiet.isNotEmpty()) item("quiet\u0000", wide) {
+                QuietRow(quiet.size, more, Modifier.animateItem()) {
+                    more = !more
+                    // what opens below the last row comes into sight
+                    if (more) scope.launch { withFrameNanos { }; grid.animateScrollBy(step * minOf(quiet.size, 3)) }
+                }
+            }
+            if (more) items(quiet, { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { row(it, Modifier.animateItem()) }
         }
     }
 }
@@ -162,6 +210,7 @@ private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val full by animateFloatAsState(if (total > 0) 1f - (free.toFloat() / total).coerceIn(0f, 1f) else 0f, M.settle(), label = "")
+    val ink by animateColorAsState(if (lowSpace(free, total)) p.danger else p.text, M.color, label = "")
     // the gap is towards the title
     Box(Modifier.padding(start = 10.dp).heightIn(min = 44.dp).tap(S.pill, .06f, label = Fmt.size(free).let { tr("$it آزاد", "$it free") }) { onClick(at.rect) }.padding(horizontal = 6.dp), Alignment.Center) {
         // a drive as full as the storage, and the space still free
@@ -169,15 +218,10 @@ private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
             Spacer(
                 Modifier.size(22.dp).drawBehind {
                     clipRect(top = size.height * (20f - 16f * full) / 24f) { scale(size.width / 24f, Offset.Zero) { drawPath(Ic.storage.path, p.accent, alpha = .38f) } }
-                    glyph(Ic.storage, p.text)
+                    glyph(Ic.storage, ink)
                 },
             )
-            // number first, then GB, on every page
-            Hands { Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                val (n, unit) = Fmt.sizeParts(free)
-                Rolling(n, Modifier.alignByBaseline(), T.strong, p.text)
-                SwapText(unit, Modifier.alignByBaseline(), T.small, p.dim)
-            } }
+            Free(free, T.strong, ink)
         }
     }
 }
@@ -223,29 +267,43 @@ private fun New(x: Found, all: List<Found>, modifier: Modifier) {
     }
 }
 
-/** A folder on the first page: its inside looks out, its name and how much is in it stand beside. */
+/** A folder on the first page: its inside looks out, its name and how much is in it stand beside. While folders are chosen it carries the mark. */
 @Composable
-private fun FolderLine(x: Shelf, modifier: Modifier) {
-    val desk = LocalDesk.current
+private fun FolderLine(x: Shelf, picking: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val peek = rememberPeek(x.path, x.stamp)
-    val at = remember { Origin() }
-    var menu by remember { mutableStateOf(false) }
+    val p = C
+    val mark by animateFloatAsState(if (on) 1f else 0f, M.slowFade, label = "")
     Line(
-        if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path), modifier, sub = things(peek), pad = 8.dp, onLong = { menu = true },
+        if (x.path == rootOf(x.path)) Volumes.title(x.path) else nameOf(x.path),
+        modifier.semantics { selected = on }.drawBehind { if (mark > 0f) drawRoundRect(p.soft, cornerRadius = CornerRadius(S.small.toPx()), alpha = mark * .75f) },
+        sub = things(peek), pad = 8.dp,
         lead = {
-            Box(Modifier.size(48.dp, 43.dp).origin(at)) {
+            Box(Modifier.size(48.dp, 43.dp)) {
                 FolderArt(peek, Modifier.fillMaxSize(), 48.dp)
                 // the sign of the storage on the front of its folder
                 if (x.store != null) Glyph(x.store.icon, Modifier.align(BiasAlignment(0f, .5f)), 17.dp, C.text)
             }
         },
-        tail = { AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) } }, onward = true,
-    ) { desk.open(x.path, true) }
-    if (menu) Menu(at.rect, { menu = false }) {
-        listOf(
-            desk.pin(x.path),
-            Entry(tr("نقشه حافظه", "Storage map"), Ic.pie) { desk.stack.push(Place.Map(x.path)) },
-            Entry(tr("جزئیات", "Details"), Ic.info) { desk.job = Job.Details(listOf(x.path)) },
-        )
-    }
+        tail = {
+            AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) }
+            EndSign(picking, on)
+        },
+        onClick = onClick,
+    )
 }
+
+/** The arrow of a row that opens, or its mark while folders are chosen. */
+@Composable
+private fun EndSign(picking: Boolean, on: Boolean) = Box(contentAlignment = Alignment.Center) {
+    AnimatedVisibility(!picking, enter = M.popIn, exit = M.popOut) { Onward() }
+    AnimatedVisibility(picking, enter = M.popIn, exit = M.popOut) { Check(on) }
+}
+
+/** The one row that the empty folders of Android wait behind. */
+@Composable
+private fun QuietRow(n: Int, open: Boolean, modifier: Modifier, onClick: () -> Unit) = Line(
+    tr("پوشه‌های دیگر", "Other folders"), modifier, sub = Fmt.count(n, "پوشه خالی", "empty folder", "empty folders"), pad = 8.dp,
+    lead = { Box(Modifier.size(48.dp, 43.dp)) { FolderArt(remember { Peek(0, emptyList()) }, Modifier.fillMaxSize(), 48.dp) } },
+    tail = { SwapIcon(if (open) Ic.chevronUp else Ic.chevronDown, 18.dp, C.faint) },
+    onClick = onClick,
+)

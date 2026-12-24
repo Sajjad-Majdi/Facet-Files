@@ -4,12 +4,17 @@ import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.fileText
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +77,7 @@ import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.S
 import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.SwapIcon
+import com.sm.ganjeh.design.Switch
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Tabs
@@ -137,9 +143,9 @@ private fun rememberAround(dir: String) = produceState<Around?>(null, dir) {
 private fun NameSheet(title: String, dir: String, start: String, isDir: Boolean, old: String?, action: String, icon: Icon, onClose: () -> Unit, onName: (String) -> Unit) = Sheet(onClose, title) {
     val close = LocalClose.current
     val around by rememberAround(dir)
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).heightIn(min = 54.dp)) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
         val a = around
-        if (a == null) { Box(Modifier.fillMaxWidth().heightIn(min = 54.dp).shimmer(S.small)); return@Box }
+        if (a == null) { Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 54.dp).shimmer(S.small)); return@Box }
         val state = rememberSaveable(saver = TextFieldState.Saver) {
             val s = if (old == null && start.lowercase() in a.names) Names.free(start, isDir) { it.lowercase() in a.names } else start
             TextFieldState(s, TextRange(0, Names.stemEnd(s, isDir)))
@@ -159,11 +165,11 @@ private fun NameSheet(title: String, dir: String, start: String, isDir: Boolean,
             }
         }
         Column {
-            Field(state, tr("نام", "Name"), icon = icon, error = wrong?.let { say(it) }, action = go, focus = true)
-            Hands { Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(10.dp)) {
+            Field(state, tr("نام", "Name"), Modifier.padding(horizontal = 16.dp, vertical = 6.dp), icon, error = wrong?.let { say(it) }, action = go, focus = true)
+            Buttons(field = true) {
                 Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)
                 Btn(action, go, Modifier.weight(1f), enabled = ok)
-            } }
+            }
         }
     }
 }
@@ -223,7 +229,7 @@ private fun ManySheet(items: List<Disk>, onClose: () -> Unit, onDone: (List<Stri
     }
     val change = names.indices.any { names[it] != items[it].name }
     val ok = change && wrong.all { it == null } && around != null
-    Buttons {
+    Buttons(field = true) {
         Btn(tr("انصراف", "Cancel"), close, Modifier.weight(1f), kind = BtnKind.SOFT)
         Btn(tr("تغییر نام", "Rename"), { FileOps.renameMany(items.mapIndexed { i, e -> e.path to names[i] }).tell { onDone(it.results) }; close() }, Modifier.weight(1f), enabled = ok)
     }
@@ -232,7 +238,6 @@ private fun ManySheet(items: List<Disk>, onClose: () -> Unit, onDone: (List<Stri
 /** View and order of one folder. */
 @Composable
 fun WaySheet(way: Way, onWay: (Way) -> Unit, onClose: () -> Unit) = Sheet(onClose, tr("نمایش و ترتیب", "View and order")) {
-    val close = LocalClose.current
     Tabs(listOf(tr("فهرست", "List"), tr("کاشی", "Tiles"), tr("کاشی ریز", "Small tiles")), way.level, icons = listOf(Ic.list, Ic.grid, Ic.grip)) { onWay(way.copy(level = it)) }
     for (b in By.entries) {
         val on = way.by == b
@@ -247,13 +252,9 @@ fun WaySheet(way: Way, onWay: (Way) -> Unit, onClose: () -> Unit) = Sheet(onClos
             tail = { AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { SwapIcon(if (way.down) Ic.arrowDown else Ic.arrowUp, color = C.accent) } },
         ) { onWay(if (on) way.copy(down = !way.down) else way.copy(by = b, down = b == By.DATE || b == By.SIZE)) }
     }
-    Buttons {
-        Btn(tr("برای همه پوشه‌ها", "For all folders"), {
-            FolderState.forAll(way)
-            Toaster.show(tr("همه پوشه‌ها این‌طور نشان داده می‌شود", "All folders are shown this way"))
-            close()
-        }, Modifier.weight(1f), kind = BtnKind.SOFT)
-    }
+    var all by remember { mutableStateOf(FolderState.oneForAll) }
+    fun set(on: Boolean) { all = on; FolderState.forAll(on, way) }
+    Line(tr("همین ترتیب برای همه پوشه‌ها", "Same order for all folders"), icon = Ic.folder, lines = 2, end = { Switch(all, onChange = ::set) }) { set(!all) }
 }
 
 fun kindName(k: Kind): String = when (k) {
@@ -412,7 +413,8 @@ private fun Sum(name: String, path: String) {
     }
 }
 
-private class Apk(val label: String, val pkg: String, val version: String, val installed: String?, val minSdk: Int)
+/** [installed] and [has] = name and number of the version on the phone; [launch] opens it. */
+private class Apk(val label: String, val code: Long, val version: String, val installed: String?, val has: Long?, val launch: Intent?, val minSdk: Int)
 
 /** What an app installer brings, and the button that hands it to the system. */
 @Composable
@@ -429,8 +431,8 @@ private fun ApkSheet(path: String, onClose: () -> Unit) = Sheet(onClose) {
                     val ai = i.applicationInfo ?: return@let null
                     ai.sourceDir = path
                     ai.publicSourceDir = path
-                    val old = runCatching { pm.getPackageInfo(i.packageName, 0).versionName }.getOrNull()
-                    Apk(ai.loadLabel(pm).toString(), i.packageName, i.versionName.orEmpty(), old, ai.minSdkVersion)
+                    val old = runCatching { pm.getPackageInfo(i.packageName, 0) }.getOrNull()
+                    Apk(ai.loadLabel(pm).toString(), i.longVersionCode, i.versionName.orEmpty(), old?.versionName, old?.longVersionCode, old?.let { pm.getLaunchIntentForPackage(i.packageName) }, ai.minSdkVersion)
                 }
             } catch (e: Exception) { warn("apk", e); null }
         }
@@ -441,10 +443,7 @@ private fun ApkSheet(path: String, onClose: () -> Unit) = Sheet(onClose) {
     val time by produceState(0L) { value = withContext(Io.disk) { f.lastModified() } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (time > 0) Thumb(Kinds.thumb(path, time), Modifier.size(64.dp), 64.dp, S.shapeCard, Kind.APK) else Box(Modifier.size(64.dp).shimmer(S.card))
-        Column(Modifier.weight(1f)) {
-            SwapText(a?.label ?: fileText(nameOf(path)), style = T.head)
-            Txt(a?.pkg ?: "", style = T.small, color = C.dim, middle = true)
-        }
+        SwapText(a?.label ?: fileText(nameOf(path)), Modifier.weight(1f), T.head)
     }
     Fact(tr("نسخه", "Version"), a?.version.orEmpty())
     a?.installed?.let { Fact(tr("نصب‌شده", "Installed"), it) }
@@ -453,11 +452,26 @@ private fun ApkSheet(path: String, onClose: () -> Unit) = Sheet(onClose) {
     AnimatedVisibility(read && a == null || old, enter = M.growIn, exit = M.growOut) {
         Txt(if (old) tr("این برنامه اندروید تازه‌تری می‌خواهد", "This app needs a newer Android") else tr("این فایل نصب خراب است", "This installer is damaged"), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = C.danger, lines = 2)
     }
-    Buttons {
-        Btn(tr("درون فایل", "Look inside"), { close(); desk.stack.push(Place.Zip(path)) }, Modifier.weight(1f), kind = BtnKind.SOFT)
-        Btn(tr("نصب", "Install"), {
-            if (!Out.install(c, path)) Toaster.show(tr("نصب‌کننده‌ای پیدا نشد", "No installer was found"), danger = true)
-            close()
-        }, Modifier.weight(1f), enabled = a != null && !old)
+    val has = a?.has
+    AnimatedVisibility(has != null && has > a!!.code, enter = M.growIn, exit = M.growOut) {
+        Txt(tr("نسخه تازه‌تری از این برنامه نصب است", "A newer version of this app is installed"), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = C.dim, lines = 2)
+    }
+    Line(tr("دیدن محتوا", "See the contents"), icon = Ic.zip, onward = true) { close(); desk.stack.push(Place.Zip(path)) }
+    fun install() {
+        if (!Out.install(c, path)) Toaster.show(tr("نصب‌کننده‌ای پیدا نشد", "No installer was found"), danger = true)
+        close()
+    }
+    // an older or the same one is on the phone, a newer one, or none
+    val state = a?.let { x -> x.has?.let { if (it < x.code) 1 else if (it == x.code) 2 else 3 } ?: 0 } ?: -1
+    AnimatedContent(state, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { st ->
+        Buttons {
+            val open = if (st >= 2) a?.launch else null
+            if (st == 2) Btn(tr("نصب دوباره", "Install again"), ::install, Modifier.weight(1f), kind = if (open != null) BtnKind.SOFT else BtnKind.MAIN, enabled = !old)
+            if (open != null) Btn(tr("باز کردن", "Open"), {
+                runCatching { c.startActivity(Intent(open).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { warn("open app", it); Toaster.show(tr("برنامه باز نشد", "The app did not open"), danger = true) }
+                close()
+            }, Modifier.weight(1f))
+            if (st < 2) Btn(if (st == 1) tr("به‌روزرسانی", "Update") else tr("نصب", "Install"), ::install, Modifier.weight(1f), enabled = st >= 0 && !old)
+        }
     }
 }

@@ -62,6 +62,7 @@ import com.sm.ganjeh.core.text.SubText
 import com.sm.ganjeh.core.text.SubTrack
 import com.sm.ganjeh.core.text.Subtitles
 import com.sm.ganjeh.core.text.VideoNames
+import com.sm.ganjeh.core.Seeker
 import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Lang
 import com.sm.ganjeh.design.Toaster
@@ -155,7 +156,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         ).setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1)), // a dead link says so within some seconds
     )
         .setLoadControl(
-            DefaultLoadControl.Builder().setBufferDurationsMsForLocalPlayback(3000, 25_000, 100, 400).setBufferDurationsMsForStreaming(30_000, 60_000, 800, 2500).build(),
+            // what was just seen stays in memory: a step back needs no reading
+            DefaultLoadControl.Builder().setBackBuffer(12_000, true).setBufferDurationsMsForLocalPlayback(3000, 25_000, 100, 200).setBufferDurationsMsForStreaming(30_000, 60_000, 800, 2500).build(),
         )
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
@@ -211,11 +213,14 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         private set
     var setup by mutableStateOf(Setup())
         private set
-    var frames by mutableStateOf<Frames?>(null)
-        private set
 
     /** where the film went on from, as long as it is told */
     var begun by mutableStateOf<Long?>(null)
+
+    private val seeker = Seeker(player)
+
+    /** where the film stood when the finger came */
+    val origin: Long get() = seeker.from
 
     /** where the finger wants to go, null = no finger */
     var scrub by mutableStateOf<Long?>(null)
@@ -302,7 +307,8 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
                 if (waiting) stuck = scope.launch { giveUp() }
                 ended = s == Player.STATE_ENDED
                 if (s == Player.STATE_READY) { fault = null; length() }
-                if (s == Player.STATE_ENDED) finished()
+                // the end that was only shown once more is no new end; under a finger it is none either
+                if (s == Player.STATE_ENDED) { if (again) again = false else if (scrub == null) finished() }
                 onState()
             }
 
@@ -349,12 +355,13 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     }
 
     private fun load(u: String, carry: Setup?, at: Long = -1) {
-        opening?.cancel(); reading?.cancel(); reading2?.cancel(); insideJob?.cancel(); insideJob = null; inside = null; frames?.close(); frames = null
+        opening?.cancel(); reading?.cancel(); reading2?.cancel(); insideJob?.cancel(); insideJob = null; inside = null
         loop?.cancel(); loop = null; offerAt?.cancel(); offerAt = null
         hunt.reset()
+        again = false
         key = u
         path = if (u.startsWith("/")) u else null
-        a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null; begun = null
+        a = -1; b = -1; dur = 0; known = false; offer = false; fault = null; ended = false; scrub = null; seeker.drop(); begun = null
         audios = emptyList(); texts = emptyList(); files = emptyList(); filesReady = false; badFiles.clear()
         subNow = ""; sub2Now = ""; cues = null; cues2 = null; live = emptyList(); synced = false
         neighbours()
@@ -465,11 +472,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     private fun length() { if (player.playbackState != Player.STATE_IDLE && player.duration > 0 && (!known || dur != player.duration)) { known = true; dur = player.duration; ready() } }
 
-    private fun ready() {
-        arm()
-        val k = key
-        if (!k.startsWith("http")) { frames?.close(); frames = Frames(scope, dur) { r -> if (k.startsWith("/")) r.setDataSource(k) else r.setDataSource(c, Uri.parse(k)) } }
-    }
+    private fun ready() = arm()
 
     fun next() { val u = next ?: return; save(); before = before + key; after = after.drop(1); load(u, setup.carried()) }
     fun prev() { val u = prev ?: return; save(); after = listOf(key) + after; before = before.dropLast(1); load(u, setup.carried()) }
@@ -541,11 +544,16 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
 
     /** The window is not seen: the decoders are given back, the place stays. */
     fun rest() { player.pause(); save(); if (!ended && fault == null) player.stop() }
-    fun wake() { if (player.playbackState == Player.STATE_IDLE && fault == null && key.isNotEmpty()) player.prepare() }
+    fun wake() {
+        if (player.playbackState == Player.STATE_IDLE && fault == null && key.isNotEmpty()) player.prepare()
+        // the window has a new surface: the last picture is drawn on it once more
+        else if (ended && fault == null && dur > 0) { again = true; player.pause(); player.seekTo(dur) }
+    }
+    private var again = false
 
     fun close() {
         save()
-        frames?.close()
+        seeker.drop()
         player.release()
     }
 
@@ -559,10 +567,12 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         }
     }
 
-    fun seek(ms: Long) = player.seekTo(ms.coerceIn(0, if (dur > 200) dur - 200 else Long.MAX_VALUE))
-    fun jump(by: Long) = seek(pos + by)
-    fun scrubTo(ms: Long) { val t = ms.coerceIn(0, dur.coerceAtLeast(0)); scrub = t; frames?.want(t) }
-    fun scrubEnd(go: Boolean = true) { val t = scrub; scrub = null; if (go && t != null) seek(t) }
+    fun seek(ms: Long) = player.seekTo(ms.coerceIn(0, last()))
+    fun jump(by: Long) { if (scrub == null) seeker.jump(by, last()) }
+    private fun last() = if (dur > 200) dur - 200 else Long.MAX_VALUE
+    /** The film itself follows the finger. */
+    fun scrubTo(ms: Long) { val t = ms.coerceIn(0, dur.coerceAtLeast(0)); scrub = t; seeker.to(t.coerceAtMost(last())) }
+    fun scrubEnd(go: Boolean = true) { scrub = null; seeker.end(go) }
 
     fun speed(v: Float) { change(setup.copy(speed = v)); player.setPlaybackSpeed(v) }
 

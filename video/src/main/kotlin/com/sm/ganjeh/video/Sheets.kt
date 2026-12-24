@@ -155,7 +155,7 @@ private fun SubChoice(cin: Cinema, desk: Desk) {
         val two = cin.sub2Now == c.id
         // the inside tracks come one at a time
         val able = !one && cin.subNow.isNotEmpty() && !(c.id.startsWith("t:") && cin.subNow.startsWith("t:"))
-        Line(c.name, icon = Ic.captions, sub = c.sub, tail = { Tick(one) }, end = if (!able && !two) null else ({ Chip(tr("دوم", "Second"), on = two) { cin.sub2(if (two) "" else c.id) } })) { cin.sub(c.id) }
+        Line(c.name, icon = Ic.captions, sub = c.sub, tail = { Tick(one) }, end = if (!able && !two) null else ({ Chip(tr("زیرنویس دوم", "Second line"), on = two) { cin.sub2(if (two) "" else c.id) } })) { cin.sub(c.id) }
     }
     if (cin.path != null) Line(tr("جستجو در اینترنت", "Search online"), icon = Ic.globe) { desk.leaf = Leaf.ONLINE }
     Line(tr("فایل دیگر", "Another file"), icon = Ic.folder) { desk.leaf = Leaf.FILES }

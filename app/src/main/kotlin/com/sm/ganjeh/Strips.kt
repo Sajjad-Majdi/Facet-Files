@@ -1,6 +1,11 @@
 package com.sm.ganjeh
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +39,8 @@ import com.sm.ganjeh.core.ops.Op
 import com.sm.ganjeh.core.ops.OpKind
 import com.sm.ganjeh.core.ops.OpState
 import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.files.isKept
+import com.sm.ganjeh.files.rootOf
 import com.sm.ganjeh.design.HandRow
 import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.Bar
@@ -76,10 +83,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Puts files on the tray and says so. */
-fun pickUp(paths: List<String>) {
+fun pickUp(paths: List<String>, move: Boolean? = null) {
     Core.scope.launch {
         val l = paths.map { p -> val f = File(p); Carried(p, f.isDirectory, f.length(), f.lastModified()) }
-        withContext(Dispatchers.Main) { Tray.add(l) }
+        withContext(Dispatchers.Main) { Tray.add(l, move) }
     }
 }
 
@@ -101,18 +108,36 @@ fun TrayStrip(pane: Int) {
     // in a folder the full strip with its two actions; elsewhere only a small pill, so that the bottom stays calm
     AnimatedVisibility(items.isNotEmpty() && folder == null && Toaster.now == null, enter = M.growIn, exit = M.growOut) {
         Hands { Glass {
-            Row(Modifier.tap(S.pill, .05f) { open = true }.padding(start = 8.dp, end = 14.dp).height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Fan(last, 26)
-                Lying(last.size, T.small)
+            Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.tap(S.pill, .05f) { open = true }.padding(start = 8.dp, end = 2.dp).height(40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Fan(last, 26)
+                    Lying(last.size, T.small)
+                }
+                IconBtn(Ic.close, tr("خالی کردن سینی", "Empty the tray"), size = 17.dp) { emptyTray() }
             }
         } }
     }
+    // everything on it comes from this very folder: there is nothing to put down here yet
+    val here = folder != null && last.all { it.path.substringBeforeLast('/') == folder }
+    val wish by Tray.move.collectAsStateWithLifecycle()
+    // a main folder can be copied, never moved away
+    val fixed = remember(last) { last.any { isKept(it.path, rootOf(it.path)) } }
     Strip(items.isNotEmpty() && folder != null && Toaster.now == null, Modifier.tap(S.card, .015f) { open = true }, hand = {
-        Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT, enabled = !busy)
-        Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp), enabled = !busy)
+        AnimatedContent(if (here) 0 else if (fixed) 3 else if (wish == null) 1 else if (wish == true) 2 else 3, transitionSpec = { M.popIn.togetherWith(M.popOut).using(SizeTransform(false)) }, contentAlignment = Alignment.CenterEnd, label = "") { k ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // both weigh the same when nobody said which one it is
+                if (k == 1) Btn(tr("انتقال", "Move"), { putDown(folder, true) }, Modifier.height(40.dp), kind = BtnKind.SOFT, enabled = !busy)
+                if (k == 1) Btn(tr("کپی", "Copy"), { putDown(folder, false) }, Modifier.height(40.dp), kind = BtnKind.SOFT, enabled = !busy)
+                if (k == 2) Btn(tr("انتقال به اینجا", "Move here"), { putDown(folder, true) }, Modifier.height(40.dp), enabled = !busy)
+                if (k == 3) Btn(tr("کپی در اینجا", "Copy here"), { putDown(folder, false) }, Modifier.height(40.dp), enabled = !busy)
+            }
+        }
+        IconBtn(Ic.close, tr("خالی کردن سینی", "Empty the tray"), size = 18.dp) { emptyTray() }
     }) {
         Fan(last, 34)
-        Box(Modifier.weight(1f)) { Lying(last.size, T.body) }
+        Box(Modifier.weight(1f)) { AnimatedContent(here, transitionSpec = { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)).using(SizeTransform(false)) }, label = "") { h ->
+            if (h) Reads { Txt(tr("پوشه مقصد را باز کنید", "Open the target folder"), Modifier.fillMaxWidth(), T.body) } else Lying(last.size, T.body)
+        } }
     }
     if (open) TraySheet { open = false }
 }
@@ -137,13 +162,15 @@ private fun Fan(l: List<Carried>, side: Int) {
 
 private fun emptyTray() {
     val old = Tray.items.value
+    val to = Tray.move.value
     Tray.clear()
-    Toaster.undo(tr("سینی خالی شد", "The tray is empty")) { Tray.add(old) }
+    Toaster.undo(tr("سینی خالی شد", "The tray is empty")) { Tray.add(old, to) }
 }
 
 private fun putDown(folder: String?, move: Boolean) {
     folder ?: return
     val paths = Tray.items.value.map { it.path }
+    if (move && paths.any { isKept(it, rootOf(it)) }) { Toaster.show(tr("پوشه‌های اصلی حذف یا جابه‌جا نمی‌شوند", "Main folders cannot be deleted or moved"), danger = true); return }
     // what was stopped or failed stays on the tray
     (if (move) FileOps.move(paths, folder) else FileOps.copy(paths, folder)).tell(whole = { Tray.clear() })
 }

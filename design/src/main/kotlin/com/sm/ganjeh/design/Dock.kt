@@ -1,5 +1,7 @@
 package com.sm.ganjeh.design
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -113,23 +115,25 @@ fun rememberProgress(now: Now?): () -> Float {
  */
 @Composable
 fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Origin) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier, strips: @Composable () -> Unit = {}) = Hands {
+    // a lying phone has no height to give away: the bar stands at the right side ([RAIL]), only messages, tray and selection come up from below
+    val side = lying
     val density = LocalDensity.current
     val away by animateFloatAsState(if (shell.hidden > 0) 1f else 0f, M.settle(), label = "")
     val p = C
     Column(
         modifier.fillMaxWidth()
             // content goes dark behind the bars, so glass edges stay calm
-            .drawBehind { drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .86f), p.bg.copy(alpha = .94f), p.bg)), alpha = 1f - away) }
+            .drawBehind { if (!side) drawRect(Brush.verticalGradient(listOf(p.bg.copy(alpha = 0f), p.bg.copy(alpha = .86f), p.bg.copy(alpha = .94f), p.bg)), alpha = 1f - away) }
             .graphicsLayer { translationY = away * (size.height + 40) }
             .onSizeChanged { shell.bottom = with(density) { it.height.toDp() - 16.dp } }
             .navigationBarsPadding()
-            .padding(start = 8.dp, end = 8.dp, top = 26.dp, bottom = 8.dp),
+            .padding(start = 8.dp, end = 8.dp, top = if (side) 16.dp else 26.dp, bottom = 8.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
     ) {
         Reads(strips)
         val sel = shell.selection
         // a message takes the place of the strip for its few seconds: never more than two bars
-        AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null && Toaster.now == null, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
+        AnimatedVisibility(now != null && pane == Pane.MUSIC && sel == null && Toaster.now == null && !side, enter = M.growIn + slideInVertically(M.place) { it / 2 }, exit = M.growOut) {
             var last by remember { mutableStateOf(now) }
             if (now != null) last = now
             last?.let { MusicStrip(it, now != null, onDisc) }
@@ -146,7 +150,7 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
                 var ui by remember { mutableStateOf(shell.selection) }
                 shell.selection?.let { ui = it }
                 ui?.let { SelectBar(it) }
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
+            } else if (side) Spacer(Modifier.size(1.dp)) else Row(verticalAlignment = Alignment.CenterVertically) {
                 // the place of the disc stays free in the music pane: the icons must not move away under the finger
                 val room by animateDpAsState(if (now != null) 64.dp else 0.dp, M.move(), label = "")
                 Box(Modifier.width(room.coerceAtLeast(0.dp)).wrapContentWidth(Alignment.End, true)) {
@@ -161,6 +165,45 @@ fun Dock(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Ori
                 Glass(Modifier.size(56.dp)) { IconBtn(Ic.search, tr("جستجو", "Search"), Modifier.align(Alignment.Center), 23.dp, onClick = onSearch) }
             }
         }
+    }
+}
+
+/** Width of the bar at the side while the phone lies. */
+val RAIL = 68.dp
+
+/** The dock of a lying phone: disc, panes and search one under the other at the right thumb. */
+@Composable
+fun Rail(shell: Shell, pane: Int, onPane: (Int) -> Unit, now: Now?, onDisc: (Origin) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) = Hands {
+    val p = C
+    val away by animateFloatAsState(if (shell.hidden > 0) 1f else 0f, M.settle(), label = "")
+    val y by animateFloatAsState(pane.toFloat(), M.move(), label = "")
+    val four = com.sm.ganjeh.core.Prefs.colour.value < 0
+    Column(
+        modifier.width(RAIL).fillMaxHeight().graphicsLayer { translationX = away * size.width }.statusBarsPadding().navigationBarsPadding(),
+        Arrangement.spacedBy(6.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        AnimatedVisibility(now != null, enter = M.growIn + scaleIn(M.move(), .5f), exit = M.growOut + scaleOut(M.move(), .5f)) {
+            var last by remember { mutableStateOf(now) }
+            if (now != null) last = now
+            last?.let { Disc(it, now != null, onDisc) }
+        }
+        Glass {
+            Column(Modifier.width(50.dp).drawBehind {
+                val cell = 48.dp.toPx()
+                val c = Offset(size.width / 2, cell * (y + .5f))
+                drawCircle(p.accent.copy(alpha = .2f), 21.dp.toPx(), c)
+                drawCircle(Brush.radialGradient(listOf(p.accent.copy(alpha = .3f), p.accent.copy(alpha = 0f)), c, 22.dp.toPx()), 21.dp.toPx(), c)
+            }) {
+                for (i in 0..3) {
+                    val on by animateFloatAsState(if (i == pane) 1f else 0f, M.move(), label = "")
+                    Box(Modifier.size(50.dp, 48.dp).tap(S.pill, .1f, label = paneName(i), role = Role.Tab) { if (i == pane) shell.toTop++ else onPane(i) }.semantics { selected = i == pane }, Alignment.Center) {
+                        val rest = if (four) androidx.compose.ui.graphics.lerp(p.dim, p.tone(Pane.hues[i]), .6f) else p.dim
+                        Spacer(Modifier.size(23.dp).drawBehind { glyph(paneIcons[i], androidx.compose.ui.graphics.lerp(rest, p.accent, on.coerceIn(0f, 1f)), stroke = 1.8f + .3f * on) })
+                    }
+                }
+            }
+        }
+        Glass(Modifier.size(50.dp)) { IconBtn(Ic.search, tr("جستجو", "Search"), Modifier.align(Alignment.Center), 22.dp, onClick = onSearch) }
     }
 }
 
@@ -227,7 +270,7 @@ private fun Disc(now: Now, on: Boolean, onDisc: (Origin) -> Unit) {
     val p = C
     val at = remember { Origin() }
     val part = rememberProgress(now)
-    Glass(Modifier.padding(end = 8.dp).size(56.dp).flingAway(if (on) true else null, Music::stop).origin(at)) {
+    Glass((if (lying) Modifier else Modifier.padding(end = 8.dp)).size(56.dp).flingAway(if (on) true else null, Music::stop).origin(at)) {
         Box(
             Modifier.size(56.dp).tap(S.pill, .08f, label = now.song.title) { onDisc(at) }.drawWithContent {
                 drawContent()
@@ -335,14 +378,13 @@ private fun Modifier.flingAway(key: Any?, onGone: () -> Unit): Modifier {
 private fun SelectBar(ui: SelectionUi) {
     val p = C
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-        Row(Modifier.height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Ic.close, tr("لغو انتخاب", "Cancel selection"), onClick = ui.onClose)
-            Rolling(com.sm.ganjeh.core.text.Fmt.num(ui.count), Modifier.padding(horizontal = 4.dp), T.head, p.accent)
-            Spacer(Modifier.weight(1f))
+        // how many, the way out and "all" stand in the head of the page
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            val own = ui.main.any { it.main }
             val more = ui.more()
             if (more.isNotEmpty()) MenuButton(Ic.more, tr("بیشتر", "More"), entries = ui.more)
             ui.main.forEachIndexed { i, e ->
-                val main = i == ui.main.lastIndex && !e.danger
+                val main = if (own) e.main else i == ui.main.lastIndex && !e.danger
                 val c = if (main) p.onAccent else if (e.danger) p.danger else p.text
                 Column(
                     Modifier.padding(start = if (main) 4.dp else 0.dp).tap(S.pill, .08f, label = e.text, onClick = e.onClick).width(if (main) 66.dp else 56.dp).height(46.dp)

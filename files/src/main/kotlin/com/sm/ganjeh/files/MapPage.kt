@@ -1,9 +1,20 @@
 package com.sm.ganjeh.files
 
+import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.HandRow
 import android.graphics.Paint
 import android.text.TextPaint
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
+import com.sm.ganjeh.design.Ask
+import com.sm.ganjeh.design.LocalGo
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +74,7 @@ import com.sm.ganjeh.core.ops.Cleaner
 import com.sm.ganjeh.core.ops.DiskMap
 import com.sm.ganjeh.core.ops.DiskNode
 import com.sm.ganjeh.core.ops.FileOps
+import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.Bar
 import com.sm.ganjeh.design.Btn
@@ -97,7 +109,9 @@ import com.sm.ganjeh.core.ops.Entry as Disk
 
 /** One pane of glass of the map. [l]..[b] is its place when nothing moves. */
 private class Block(
-    val path: String, val name: String, val isDir: Boolean, val size: Long, val kind: Kind, val level: Int, val l: Float, val t: Float, val r: Float, val b: Float,
+    val path: String, val name: String, val isDir: Boolean, val size: Long,
+    /** the part of the storage that gives the colour, null = the many small rest */
+    val group: Group?, val level: Int, val l: Float, val t: Float, val r: Float, val b: Float,
     /** what fits on it, null = nothing */
     val title: String?, val sub: String?,
 )
@@ -105,6 +119,8 @@ private class Block(
 /** A folder as blocks: its children, and the children of those that are large enough. Parents come before what lies on them. */
 private class Scene(val node: DiskNode?, val blocks: List<Block>, val w: Float, val h: Float) {
     val at = HashMap<String, Int>(blocks.size * 2).apply { blocks.forEachIndexed { i, b -> put(b.path, i) } }
+    /** one bit for every [Group] that has a colour on the map */
+    val groups = blocks.fold(0) { all, b -> if (b.group != null) all or (1 shl b.group.ordinal) else all }
 
     companion object { val none = Scene(null, emptyList(), 0f, 0f) }
 }
@@ -117,7 +133,7 @@ private class Pens(face: android.graphics.Typeface, val title: TextPaint, val su
     val both = head + h(sub)
 
     fun fit(s: String, isDir: Boolean, p: TextPaint, w: Float): String? =
-        if (w < 30 * dp) null else mapLabel(s, isDir, { p.measureText(it) <= w - 12 * dp })
+        if (w < 30 * dp) null else mapLabel(s, isDir, { p.measureText(it) <= w - 12 * dp }, 2)
 }
 
 /** The type that fills most of a folder; it gives the folder its colour. */
@@ -146,11 +162,12 @@ private fun build(node: DiskNode, w: Float, h: Float, pens: Pens, rtl: Boolean):
             val trash = k != null && k.name == ".ganjeh-trash"
             val name = when { k == null -> Fmt.count(n.restFiles, "فایل دیگر", "more file", "more files"); trash -> tr("سطل زباله", "Trash"); else -> k.name }
             // a count of files cut short means nothing: whole or not at all
-            val title = if (bh > pens.head + 3 * pens.dp) pens.fit(name, k?.isDir != false, pens.title, bw)?.takeIf { k != null || it == name } else null
+            val title = if (bh <= pens.head + 3 * pens.dp) null else if (k != null) pens.fit(name, k.isDir, pens.title, bw)
+                else listOf(name, "+" + Fmt.num(n.restFiles)).firstOrNull { pens.title.measureText(it) <= bw - 12 * pens.dp }
             val open = k != null && k.isDir && !trash && level == 0 && k.children.isNotEmpty() && bw > 54 * pens.dp && bh > pens.head + 34 * pens.dp && title != null
             val sub = if (!open && title != null && bh > pens.both + 4 * pens.dp) Fmt.size(k?.size ?: n.restSize).takeIf { pens.sub.measureText(it) <= bw - 12 * pens.dp } else null
             val path = if (k == null) n.path + "/\u0000" else k.path
-            out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, if (k == null) Kind.OTHER else kindOf(k), level, if (rtl) w - rr else l, t, if (rtl) w - l else rr, b, title, sub)
+            out += Block(path, name, k?.isDir == true, k?.size ?: n.restSize, k?.let { Group.entries[Group.of[kindOf(it).ordinal]] }, level, if (rtl) w - rr else l, t, if (rtl) w - l else rr, b, title, sub)
             if (open) lay(k, l + 2 * pens.dp, t + pens.head, bw - 4 * pens.dp, bh - pens.head - 2 * pens.dp, 1)
         }
     }
@@ -217,7 +234,7 @@ private class Stage {
         val dim = p.dim.toArgb()
         fun block(b: Block, l: Float, t: Float, r: Float, bb: Float, a: Float, label: Float) {
             if (a <= 0f || r <= l || bb <= t || r < 0 || bb < 0 || l > size.width || t > size.height) return
-            val c = p.of(b.kind)
+            val c = if (b.group == null) p.faint else p.part(b.group)
             val rad = CornerRadius((if (b.level == 0) S.small else S.tile).toPx())
             val o = Offset(l, t)
             val z = Size(r - l, bb - t)
@@ -276,7 +293,14 @@ fun MapPage(root: String) {
     // goes up when files were changed: everything is measured again, the old picture stays until the new one is whole
     var round by remember { mutableIntStateOf(0) }
     val sel = rememberSelection()
-    LaunchedEffect(seen) { if (seen) FileOps.active.drop(1).collect { if (it.isEmpty()) round++ } }
+    LaunchedEffect(seen) {
+        if (seen) FileOps.active.drop(1).collect { a ->
+            if (a.isNotEmpty()) return@collect
+            // what is gone leaves the lists at once: the new search takes its time
+            clean = clean?.let { c -> withContext(Io.disk) { c.only { File(it).exists() } } }
+            round++
+        }
+    }
     LaunchedEffect(root, round) {
         val first = top == null
         DiskMap.scan(root).collect { if (first || it.complete) top = it }
@@ -288,15 +312,39 @@ fun MapPage(root: String) {
     }
     LaunchedEffect(clean) {
         val c = clean ?: return@LaunchedEffect
-        rows = withContext(Dispatchers.Default) { Sweep(c, rows(c)) }
+        rows = withContext(Dispatchers.Default) {
+            // hidden and cache folders are no business of the clean-up
+            val tidy = CleanResult(c.files, c.largest, c.duplicates.mapNotNull { g -> g.filter { !isJunk(it.path, root) }.takeIf { it.size > 1 } }, c.empty.filter { !isJunk(it.path, root) && !kept(it.path) }, c.progress)
+            Sweep(tidy, rows(tidy))
+        }
     }
     val node = top?.let { t -> t.find(at) ?: t }
     LaunchedEffect(tab) { sel.clear() }
     val chosen: () -> List<Disk> = {
         if (tab == 0) sel.toSet().map { p -> File(p).let { f -> Disk(p, f.name, f.isDirectory, f.length(), f.lastModified()) } }
-        else items[tab - 1].orEmpty().filter { it.path in sel }.map { it.e }
+        else {
+            // of equal files one always stays, also when the groups changed under the selection
+            val stay = if (tab != 2) emptySet() else rows?.clean?.duplicates.orEmpty().filter { g -> g.all { it.path in sel } }.mapTo(HashSet()) { keeper(it).path }
+            items[tab - 1].orEmpty().filter { it.path in sel && it.path !in stay }.map { it.e }
+        }
     }
-    if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { if (tab == 0) emptyList() else if (tab == 2) spare(rows?.clean).toList() else items[tab - 1].orEmpty().map { it.path } }, null, fixed) })
+    val keys = { if (tab == 0) emptyList() else if (tab == 2) spare(rows?.clean).toList() else items[tab - 1].orEmpty().map { it.path } }
+    val scope = rememberCoroutineScope()
+    val go = LocalGo.current
+    // the empty folders can only be deleted, and only those that are still empty: another app may have put something in since
+    fun drop() {
+        val l = chosen().map { it.path }
+        scope.launch {
+            val sure = withContext(Io.disk) { l.filter { !kept(it) && stillEmpty(File(it)) } }
+            if (sure.isNotEmpty()) go.trash(sure) { sel.clear() } else { sel.clear(); round++ }
+        }
+    }
+    if (seen) SelectionBar(
+        sel, { if (tab != 3) desk.main(sel, chosen, fixed) else if (fixed) emptyList() else listOf(Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { drop() }) }, { if (tab == 3) desk.moreEmpty(sel, chosen, keys) else desk.more(sel, chosen, keys, null, fixed) },
+        if (tab == 0) null else keys,
+    )
+    // the folders that are asked about, to be deleted all together
+    var sweep by remember { mutableStateOf<List<String>?>(null) }
     BackHandler(seen && tab == 0 && node != null && node.path != root && !sel.active) { at = parentOf(at) }
     val name = if (root == rootOf(root)) Volumes.title(root) else nameOf(root)
     Page(
@@ -307,16 +355,24 @@ fun MapPage(root: String) {
     ) { pad ->
         Swap(tab) { i ->
             when (i) {
-                0 -> Treemap(node, root, pad, sel, { at = it }) { desk.show(parentOf(it), it) }
+                0 -> { BackHome { desk.stack.root() }; Treemap(node, root, pad, sel, { at = it }) { desk.show(parentOf(it), it) } }
                 // the scan and its rows of the same moment: a row without its data would be an empty gap
                 2 -> Doubles(rows?.clean, items[1].orEmpty(), sel, pad)
                 else -> {
                     val l = items[i - 1]
                     Swap(l?.isEmpty()) { none ->
+                        if (none != false) BackHome { desk.stack.root() }
                         when (none) {
                             null -> Box(Modifier.padding(pad)) { Loading() }
                             true -> Box(Modifier.padding(pad).fillMaxSize(), Alignment.Center) { if (i == 1) Empty(Ic.file, tr("فایلی نیست", "No files")) else Empty(Ic.check, tr("پوشه خالی نیست", "No empty folders")) }
-                            else -> FileRows(l.orEmpty(), sel, pad, { parts(if (i == 1) Fmt.size(it.e.size) else null, placeOf(it.path)) }, { if (i == 1) Fmt.size(it.e.size) else it.name.take(1) }) { x, r ->
+                            else -> FileRows(
+                                l.orEmpty(), sel, pad, { parts(if (i == 1) Fmt.size(it.e.size) else null, placeOf(it.path)) }, { if (i == 1) Fmt.size(it.e.size) else it.name.take(1) },
+                                head = if (i != 3 || fixed) null else ({
+                                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                        Btn(tr("حذف همه پوشه‌های خالی", "Delete all empty folders"), { sweep = l.orEmpty().map { it.path } }, Modifier.fillMaxWidth(), Ic.trash, BtnKind.SOFT, enabled = !sel.active)
+                                    }
+                                }),
+                            ) { x, r ->
                                 if (i == 1) desk.open(x.path, false, l.orEmpty().map { it.path }, r) else sel.toggle(x.path)
                             }
                         }
@@ -325,7 +381,24 @@ fun MapPage(root: String) {
             }
         }
     }
+    sweep?.let { l ->
+        val n = Fmt.count(l.size, "پوشه خالی", "empty folder", "empty folders")
+        Ask(tr("$n حذف شود؟", "Delete $n?"), tr("حذف", "Delete"), { sweep = null }, text = tr("به سطل زباله می‌رود", "They go to the trash")) {
+            // looked at once more: nothing with a file in it goes
+            scope.launch {
+                val sure = withContext(Io.disk) { l.filter { stillEmpty(File(it)) } }
+                if (sure.isNotEmpty()) FileOps.trash(sure).tell()
+            }
+        }
+    }
 }
+
+/** Without a single file below it, as far as can be seen: a folder that cannot be read is not called empty. */
+private fun stillEmpty(dir: File): Boolean = dir.listFiles()?.all { it.isDirectory && stillEmpty(it) } == true
+
+private fun CleanResult.only(there: (String) -> Boolean) = CleanResult(
+    files, largest.filter { there(it.path) }, duplicates.mapNotNull { g -> g.filter { there(it.path) }.takeIf { it.size > 1 } }, empty.filter { there(it.path) }, progress,
+)
 
 /** A scan and its rows, per tab: largest, duplicates, empty folders. */
 private class Sweep(val clean: CleanResult, val items: Array<List<Item>?>)
@@ -398,6 +471,15 @@ private fun Treemap(node: DiskNode?, root: String, pad: PaddingValues, sel: Sele
                 }
                 .drawBehind { with(stage) { draw(p, pens, sel) } },
         )
+        // what the colours say; its height stays, so that the map does not change its size
+        Row(Modifier.fillMaxWidth().height(28.dp).padding(bottom = 6.dp).horizontalScroll(rememberScrollState()), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            for (g in Group.entries) AnimatedVisibility(stage.now.groups and (1 shl g.ordinal) != 0, enter = fadeIn(M.slowFade) + expandHorizontally(M.size), exit = fadeOut(M.fade) + shrinkHorizontally(M.size)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.size(9.dp).drawBehind { drawCircle(p.part(g)) })
+                    Txt(g.title, style = T.tiny, color = p.dim)
+                }
+            }
+        }
     }
 }
 
@@ -416,9 +498,11 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
     val state = rememberLazyListState()
     val scroller = rememberScroller(state)
     // selecting a whole group is taken back in the same moment: one copy stays
-    LaunchedEffect(sel.count) {
+    LaunchedEffect(sel.count, groups) {
         for (g in groups.orEmpty()) if (g.all { it.path in sel }) sel.set(keeper(g).path, false)
     }
+    val desk = LocalDesk.current
+    TopTap(scroller, desk) { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     Column(Modifier.fillMaxSize()) {
         Swap(if (groups == null || groups.isEmpty() && !c.done) 0 else if (groups.isEmpty()) 1 else 2) { ph ->
             when (ph) {
@@ -441,7 +525,6 @@ private fun Doubles(c: CleanResult?, items: List<Item>, sel: Selection<String>, 
                         val keep = keeper(g)
                         items(g.sortedByDescending { it === keep }, { it.path }) { e ->
                             val x = byPath[e.path] ?: return@items
-                            val desk = LocalDesk.current
                             Cell(
                                 x, Modifier.animateItem(), picking = sel.active, on = e.path in sel,
                                 note = parts(Fmt.size(e.size), placeOf(e.path), if (e === keep) tr("می‌ماند", "stays") else null),

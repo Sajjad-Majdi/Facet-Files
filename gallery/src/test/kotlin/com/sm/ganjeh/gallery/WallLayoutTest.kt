@@ -178,6 +178,41 @@ class WallLayoutTest {
         assertTrue("$ms ms", ms < 15)
     }
 
+    /** Days with few pictures stand side by side, each with the part of the date line that is above it. */
+    @Test fun shortGroupsShareALine() {
+        val s = LevelSpec(3, 8, 11, 121, share = 1)
+        // 1, 2 | 1 | 6 (alone) | 1 (nothing after it)
+        val g = intArrayOf(0, 1, 3, 4, 10, 11)
+        for (rtl in listOf(false, true)) {
+            val l = WallLayout.build(aspects(11), g, 1080, s, rtl)
+            assertTrue(l.shares)
+            assertEquals(listOf(0, 0, 1, 2, 4, 5), l.groupRow.toList())
+            assertEquals(listOf(0, 3, 4, 7, 10, 11), l.rows.toList())
+            assertEquals(l.headTop(0), l.headTop(1))
+            assertEquals(l.headTop(2), l.nextHead(0))
+            assertEquals(l.height, l.nextHead(4))
+            assertTrue(l.shared(0) && l.shared(1) && !l.shared(2) && !l.shared(3) && !l.shared(4))
+            assertEquals("the first of a line", 0, l.groupAt(l.top[0]))
+            assertEquals(2, l.groupAt(l.headTop(2)))
+            for (i in 0 until 11) {
+                val r = l.rowOf(i)
+                val px = l.x(i) + l.w(i) / 2f
+                assertEquals(i, l.hit(px, l.top[r] + l.high[r] / 2))
+                assertEquals(l.groupOf(i), l.partAt(l.groupAt(l.top[r]), px))
+            }
+            // the parts follow each other in the direction of reading and do not overlap
+            val way = if (rtl) -1 else 1
+            assertEquals(if (rtl) 1069 else 11, l.lineStart(0))
+            assertTrue((l.lineEnd(0) - l.lineStart(0)) * way > 0)
+            assertTrue((l.lineStart(1) - l.lineEnd(0)) * way > 0)
+            assertEquals(if (rtl) 11 else 1069, l.lineEnd(1))
+        }
+        // a full row stands alone, and a part keeps the room of its date
+        assertEquals(2, WallLayout.build(aspects(4), intArrayOf(0, 3, 4), 1080, s).rowCount)
+        assertEquals(2, WallLayout.build(aspects(2), intArrayOf(0, 1, 2), 1080, LevelSpec(3, 8, 11, 121, share = 2)).rowCount)
+        assertEquals(1, WallLayout.build(aspects(2), intArrayOf(0, 1, 2), 1080, LevelSpec(5, 6, 11, 121, share = 2)).rowCount)
+    }
+
     /** In Persian every row begins at the right: the same cells, seen in a mirror, and fingers find them there. */
     @Test fun fromTheRight() {
         val g = intArrayOf(9, 9, 250, 3000)

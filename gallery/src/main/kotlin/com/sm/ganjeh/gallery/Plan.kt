@@ -4,6 +4,7 @@ import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.text.Fmt
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicReferenceArray
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -45,6 +46,7 @@ internal class Plan private constructor(
     fun keep(a: Int, b: Int) { for (i in specs.indices) if (i < a || i > b) made[i] = null }
 
     private val dayTitles = arrayOfNulls<String>(days.size)
+    private val shortTitles = arrayOfNulls<String>(days.size)
     private val monthTitles = arrayOfNulls<String>(months.size)
     private val yearTitles = arrayOfNulls<String>(years.size)
 
@@ -52,8 +54,12 @@ internal class Plan private constructor(
     fun title(level: Int, g: Int): String = when (Level.kind(level)) {
         Level.MONTH -> monthTitles[g] ?: Fmt.monthTitle(items[months[g]].time, System.currentTimeMillis()).also { monthTitles[g] = it }
         Level.YEAR -> yearTitles[g] ?: Fmt.yearTitle(items[years[g]].time).also { yearTitles[g] = it }
-        else -> dayTitles[g] ?: Fmt.dayTitleOf(day[days[g]], today).also { dayTitles[g] = it }
+        // a day of this week says its date beside its name; asked "a week later", the day answers with its date
+        else -> dayTitles[g] ?: shortTitle(g).let { if (today - day[days[g]] in 2..6) it + " " + Fmt.dayTitleOf(day[days[g]], day[days[g]] + 7) else it }.also { dayTitles[g] = it }
     }
+
+    /** The title of a day where there is little room: without the date beside the week day. */
+    fun shortTitle(g: Int): String = shortTitles[g] ?: Fmt.dayTitleOf(day[days[g]], today).also { shortTitles[g] = it }
 
     /** The month an item belongs to. */
     fun monthOf(i: Int): Int { val k = months.binarySearch(i); return (if (k >= 0) k else -k - 2).coerceIn(0, max(0, months.size - 2)) }
@@ -92,7 +98,14 @@ internal class Plan private constructor(
                 val kind = Level.kind(l)
                 val head = px(if (!dated) 0f else if (kind == Level.YEAR) 54f else if (kind == Level.MONTH) 48f else 42f)
                 if (l == Level.WHOLE) LevelSpec(0, px(3f), px(4f), head, 150 * dp)
-                else LevelSpec((Level.across[l] * more).roundToInt(), px(if (kind == Level.YEAR) 1f else if (kind == Level.MONTH) 2f else 3f), px(4f), head)
+                else {
+                    val cols = (Level.across[l] * more).roundToInt()
+                    val gap = px(if (kind == Level.YEAR) 1f else if (kind == Level.MONTH) 2f else 3f)
+                    val margin = px(4f)
+                    // by day, days with few pictures share a line; each needs the room of a short date
+                    val share = if (!dated || kind != Level.DAY) 0 else ceil((84 * dp + gap) / ((width - 2f * margin - (cols - 1) * gap) / cols + gap)).toInt().coerceAtLeast(1)
+                    LevelSpec(cols, gap, margin, head, share = share)
+                }
             }
             val cells = FloatArray(specs.size) { val s = specs[max(it, 1)]; (width - 2f * s.margin - (s.cols - 1) * s.gap) / s.cols }
             // rows of whole pictures have no cell of their own: about as much larger than three across

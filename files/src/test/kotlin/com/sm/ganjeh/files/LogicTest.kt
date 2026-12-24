@@ -172,4 +172,33 @@ class LogicTest {
         assertEquals(listOf(Kind.IMAGE, Kind.AUDIO), Kind.entries.filter { Bin.shows(two, it) })
         assertEquals(Kind.entries - listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO), Kind.entries.filter { Bin.shows(Bin.FILES.bit, it) })
     }
+
+    @Test fun systemFoldersAndStoragesAreKept() {
+        val r = "/storage/emulated/0"
+        assertTrue(isKept(r, r)); assertTrue(isKept("$r/DCIM", r)); assertTrue(isKept("$r/Android/media", r)); assertTrue(isKept("$r/.ganjeh-trash", r))
+        assertFalse(isKept("$r/Backups", r)); assertFalse(isKept("$r/Download/DCIM", r)); assertFalse(isKept("$r/DCIM/Camera", r))
+    }
+
+    @Test fun firstPageOrder() {
+        val (main, quiet) = homeOrder(listOf("Alarms", "Backups", "DCIM", "Download", "Recordings", "Ringtones", "Zed"), { it }, { it != "Recordings" })
+        assertEquals(listOf("Download", "DCIM", "Recordings", "Backups", "Zed"), main)
+        assertEquals(listOf("Alarms", "Ringtones"), quiet)
+    }
+
+    @Test fun helpersJunkAndLowSpace() {
+        assertTrue(isHelper("a.lrc")); assertTrue(isHelper(".nomedia")); assertTrue(isHelper("film.fa.SRT")); assertFalse(isHelper("a.mp3"))
+        val r = "/s"
+        assertTrue(isJunk("/s/DCIM/.thumbnails/1.jpg", r)); assertTrue(isJunk("/s/Android/media/x/cache/1", r)); assertTrue(isJunk("/s/Android/data", r))
+        assertFalse(isJunk("/s/DCIM/1.jpg", r)); assertFalse(isJunk("/s/Android/media/x/sent/1", r))
+        assertTrue(lowSpace(44_000_000, 8_000_000_000)); assertFalse(lowSpace(20_000_000_000, 128_000_000_000))
+    }
+
+    @Test fun thinPartsOfTheBandAreSeen() {
+        val w = widen(floatArrayOf(.001f, 0f, .5f, .499f), .02f)
+        assertEquals(.02f, w[0], 1e-6f); assertEquals(0f, w[1], 0f); assertEquals(1f, w.sum(), 1e-5f)
+    }
+
+    @Test fun wayOfAFolderReadsFromTheStorage() {
+        assertEquals("\u200E\u2068Phone\u2069 \u200E> \u2068DCIM\u2069 \u200E> \u2068Camera\u2069", wayText("/s/DCIM/Camera", "/s", "Phone", false))
+    }
 }

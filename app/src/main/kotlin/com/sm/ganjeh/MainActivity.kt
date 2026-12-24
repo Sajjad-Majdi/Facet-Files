@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -33,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.sm.ganjeh.core.Core
@@ -162,8 +162,13 @@ private fun Welcome(refused: Boolean, onAsk: () -> Unit) {
         PaneTitle(tr("فایل‌نما", "Facet Files"), size = 44f)
         Spacer(Modifier.weight(1.2f))
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-            AnimatedVisibility(refused, enter = M.growIn, exit = M.growOut) {
-                com.sm.ganjeh.design.Txt(tr("فایل‌نما بدون این اجازه نمی‌تواند فایل‌ها را نشان دهد", "Without this Facet Files cannot show your files"), style = com.sm.ganjeh.design.T.body, color = p.dim, lines = 3, align = androidx.compose.ui.text.style.TextAlign.Center)
+            // why it is asked; arrives with the mark, and turns into the other line when it was refused
+            AnimatedContent(refused, Modifier.graphicsLayer { alpha = t[2].value.coerceIn(0f, 1f) }, { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { no ->
+                com.sm.ganjeh.design.Txt(
+                    if (!no) tr("برای نمایش فایل‌ها این دسترسی لازم است. فایل‌ها روی همین گوشی می‌مانند.", "This access is needed to show your files. They stay on this phone.")
+                    else tr("فایل‌نما بدون این اجازه نمی‌تواند فایل‌ها را نشان دهد", "Without this Facet Files cannot show your files"),
+                    Modifier.fillMaxWidth(), com.sm.ganjeh.design.T.body, p.dim, 3, androidx.compose.ui.text.style.TextAlign.Center,
+                )
             }
             Btn(tr("اجازه دسترسی به فایل‌ها", "Allow access to files"), onAsk, Modifier.fillMaxWidth())
         }

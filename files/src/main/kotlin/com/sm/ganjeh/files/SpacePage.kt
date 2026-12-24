@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -61,6 +64,7 @@ import com.sm.ganjeh.design.Icon
 import com.sm.ganjeh.design.Line
 import com.sm.ganjeh.design.LocalOnScreen
 import com.sm.ganjeh.design.M
+import com.sm.ganjeh.design.Palette
 import com.sm.ganjeh.design.Page
 import com.sm.ganjeh.design.Reads
 import com.sm.ganjeh.design.Rolling
@@ -77,6 +81,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 val VolumeKind.icon: Icon get() = when (this) { VolumeKind.Internal -> Ic.phone; VolumeKind.Sd -> Ic.memoryStick; VolumeKind.Usb -> Ic.usb }
+
+/** The colour of a part of the storage, the same on the band, on its row and on the map. "Other files" must not look like the grey of the system. */
+fun Palette.part(g: Group): Color = if (g == Group.REST) tone(310f) else of(g.kind)
 
 /** "9.3 GB free": the number rolls, the words stand beside it. */
 @Composable
@@ -171,7 +178,7 @@ private fun Storage(v: Volume, types: LongArray?, one: Boolean, modifier: Modifi
         Column(Modifier.animateContentSize(M.size).padding(top = 6.dp, bottom = 8.dp)) {
             for (two in Group.entries.filter { (types?.get(it.ordinal) ?: 0) > 0 }.chunked(wide)) Row(Modifier.fillMaxWidth()) {
                 for (g in two) Line(
-                    g.title, Modifier.weight(1f), pad = 14.dp, onward = true, lead = { Glyph(g.icon, color = p.of(g.kind)) },
+                    g.title, Modifier.weight(1f), pad = 14.dp, onward = true, lead = { Glyph(g.icon, color = p.part(g)) },
                     tail = { SwapText(Fmt.size(types!![g.ordinal]), style = T.small, color = p.dim) },
                 ) { desk.stack.push(Place.Type(v.path, g)) }
                 if (two.size < wide) Spacer(Modifier.weight(1f))
@@ -192,15 +199,21 @@ private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Grou
     val p = C
     val n = Group.entries.size
     // parts: the groups, then what the system and the apps use
-    val goal = remember(v.total, v.free, types) {
+    var width by remember { mutableIntStateOf(0) }
+    val thin = with(LocalDensity.current) { 8.dp.toPx() }
+    val goal = remember(v.total, v.free, types, width) {
         val total = v.total.coerceAtLeast(1).toFloat()
-        FloatArray(n + 1) { if (it < n) (types?.get(it) ?: 0) / total else ((v.total - v.free - (types?.sum() ?: 0)).coerceAtLeast(0)) / total }
+        val parts = FloatArray(n + 2) { if (it < n) (types?.get(it) ?: 0) / total else if (it == n) ((v.total - v.free - (types?.sum() ?: 0)).coerceAtLeast(0)) / total else 0f }
+        // the free rest is a part too: it gives room and keeps its own
+        parts[n + 1] = (1f - parts.sum()).coerceAtLeast(0f)
+        // a part that is there is seen
+        if (width > 0) widen(parts, thin / width) else parts
     }
-    val from = remember { arrayOf(FloatArray(n + 1), goal) }
+    val from = remember { arrayOf(FloatArray(n + 2), goal) }
     val t = remember { Animatable(0f) }
     LaunchedEffect(goal) {
         val k = t.value
-        if (from[1] !== goal) { from[0] = FloatArray(n + 1) { from[0][it] + (from[1][it] - from[0][it]) * k }; from[1] = goal }
+        if (from[1] !== goal) { from[0] = FloatArray(n + 2) { from[0][it] + (from[1][it] - from[0][it]) * k }; from[1] = goal }
         t.snapTo(0f)
         t.animateTo(1f, M.settle())
     }
@@ -209,7 +222,7 @@ private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Grou
     val rtl = fromRight
     val name = tr("نقشه حافظه", "Storage map")
     Spacer(
-        modifier.fillMaxWidth().height(26.dp).semantics { contentDescription = name }.pointerInput(rtl) {
+        modifier.fillMaxWidth().height(26.dp).onSizeChanged { width = it.width }.semantics { contentDescription = name }.pointerInput(rtl) {
             detectTapGestures { o ->
                 val at = if (rtl) size.width - o.x else o.x
                 var x = 0f
@@ -227,7 +240,7 @@ private fun Band(v: Volume, types: LongArray?, modifier: Modifier, onPart: (Grou
                     val k = t.value
                     for (i in 0..n) {
                         val w = (from[0][i] + (from[1][i] - from[0][i]) * k) * size.width
-                        if (w > gap) drawRect(if (i < n) p.of(Group.entries[i].kind) else p.faint, Offset(if (rtl) size.width - x - w + gap else x, 0f), Size(w - gap, size.height), alpha = if (i < n) 1f else .7f)
+                        if (w > gap) drawRect(if (i < n) p.part(Group.entries[i]) else p.faint, Offset(if (rtl) size.width - x - w + gap else x, 0f), Size(w - gap, size.height))
                         x += w
                     }
                 }

@@ -1,5 +1,7 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.Leap
+import com.sm.ganjeh.core.Touch
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
@@ -229,6 +231,37 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     /** The film of the present picture. It lives from the moment its page rests until it has left the screen. */
     var film by mutableStateOf<Clip?>(null)
         private set
+
+    // ---- the answers to a finger on the film ----
+
+    /** The finger that seeks on the film itself. */
+    var hand by mutableStateOf(Offset.Unspecified)
+        private set
+    var leap by mutableStateOf<Leap?>(null)
+        private set
+    var pulse by mutableIntStateOf(0)
+        private set
+
+    /** A resting finger lets the film run twice as fast. */
+    var fast by mutableStateOf(false)
+        private set
+    var restAt = Offset.Zero
+        private set
+
+    /** Something of the film was touched: the bars wait anew before they go. */
+    var woke by mutableIntStateOf(0)
+
+    /** Where the film stands on the screen now. */
+    val filmBox: Rect get() {
+        tick
+        val l = cur ?: return Rect(0f, 0f, w.toFloat(), h.toFloat())
+        val k = zoom * (1f - (abs(dropY) / h.coerceAtLeast(1) * .9f).coerceAtMost(.45f))
+        val pw = l.w * l.fit * k
+        val ph = l.h * l.fit * k
+        val cx = w / 2f + ox + dropX + (index - page) * w * way
+        val cy = h / 2f + oy + dropY
+        return Rect(cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2)
+    }
 
     /** sound is off for the films of this visit */
     private var mute = false
@@ -622,12 +655,30 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
         // 0 = undecided, 1 = pages, 2 = move the zoomed picture, 3 = drag down, 4 = drag up, 5 = two fingers
         var mode = 0
         val whole = zoom <= 1.01f
+        val f = film?.takeIf { cur?.pic?.isVideo == true && !it.broken && !busy }
+        // a finger on the film itself: thrown = the next picture, drawn calmly = seek. Beside, above and below the film it always turns the page
+        val onFilm = f != null && whole && filmBox.contains(first.position) && first.position.x > EDGE.toPx() && first.position.x < w - EDGE.toPx()
+        var start = 0L
+        var dx = 0f
         while (true) {
-            val e = awaitPointerEvent()
+            // on a running film the wait for the first move ends: resting = twice as fast, moving = thrown or drawn
+            val most = if (mode == 0 && onFilm && f!!.on) 420L else if (mode == 6) SURE else 0L
+            var e = if (most == 0L) awaitPointerEvent() else {
+                val left = most - (android.os.SystemClock.uptimeMillis() - first.uptimeMillis)
+                if (left > 0) withTimeoutOrNull(left) { awaitPointerEvent() } else null
+            }
+            if (e == null) {
+                if (mode == 0) { mode = 7; restAt = first.position; fast = true; f!!.fast(true) }
+                else if (abs(speed.calculateVelocity().x) > THROWN.toPx()) mode = 1
+                else { mode = 8; f!!.look(); start = f.at; dx = 0f }
+                e = awaitPointerEvent()
+            }
             val down = e.changes.count { it.pressed }
             if (down == 0) break
             val c = e.changes.firstOrNull { it.pressed } ?: break
             if (down > 1) {
+                if (mode == 8) { f!!.drop(false); hand = Offset.Unspecified }
+                if (mode == 7) { f!!.fast(false); fast = false }
                 if (mode != 5 && mode != 3) { mode = 5; page = page.roundToInt().toFloat() }
                 if (mode == 5) {
                     val m = e.calculateCentroid()
@@ -644,7 +695,7 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
             if (mode == 0 && gone.getDistance() > slop) {
                 val side = abs(gone.x) > abs(gone.y)
                 val edge = zoom > 1.01f && side && abs(ox) >= limitX() - 1 && sign(gone.x) == sign(ox).let { if (limitX() == 0f) sign(gone.x) else it }
-                mode = if (whole) if (side) 1 else if (gone.y > 0) 3 else 4 else if (edge) 1 else 2
+                mode = if (whole) if (side) if (onFilm) 6 else 1 else if (gone.y > 0) 3 else 4 else if (edge) 1 else 2
                 if (mode == 3) { hide(); bars = true }
             }
             when (mode) {
@@ -658,11 +709,16 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
                 2, 5 -> { ox = soft(ox + d.x, limitX(), d.x); oy = soft(oy + d.y, limitY(), d.y) }
                 3 -> { dropX += d.x * .8f; dropY = max(0f, dropY + d.y) }
                 4 -> dropY = (dropY + d.y * .35f).coerceAtMost(0f)
+                8 -> { dx += d.x; hand = c.position; f!!.scrub(start + Touch.seekBy(dx / w, f.dur)) }
             }
             if (mode != 0) c.consume()
         }
         val v = speed.calculateVelocity()
         when (mode) {
+            // a short throw was over before it was sure
+            6 -> turn(from, v.x * way, gap)
+            7 -> { f!!.fast(false); fast = false }
+            8 -> { f!!.drop(); hand = Offset.Unspecified; woke++ }
             0 -> if (still) tapped(first.position) else rest(Velocity.Zero)
             1 -> turn(from, v.x * way, gap)
             2 -> rest(v)
@@ -673,8 +729,8 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
     }
 
     private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tapped(at: Offset) {
-        // a film has no second tap to wait for
-        if (cur?.pic?.isVideo == true) { bars = !bars; return }
+        val f = film
+        if (cur?.pic?.isVideo == true && f != null && !f.broken) { tapped(f, at); return }
         val second = withTimeoutOrNull(viewConfiguration.doubleTapTimeoutMillis.coerceAtMost(260)) { awaitFirstDown(false) }
         if (second == null) {
             bars = !bars
@@ -687,6 +743,26 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
             // the touched point stays where it is
             glide(z, ((w / 2f - at.x) * (z - 1)).coerceIn(-limitX(z), limitX(z)), ((h / 2f - at.y) * (z - 1)).coerceIn(-limitY(z), limitY(z)))
         }
+    }
+
+    /** On a film as in the film player: one tap = the bars, two in the middle = play or pause, two at a side = ten seconds, and every further one ten more. */
+    private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.tapped(f: Clip, at: Offset) {
+        var p = at
+        var n = 0
+        while (true) {
+            val next = withTimeoutOrNull(if (n == 0) 240L else 600L) { awaitFirstDown(false) }
+            if (next == null || n > 0 && Touch.side(next.position.x / w) != Touch.side(p.x / w)) break
+            while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break }
+            p = next.position
+            n++
+            val s = Touch.side(p.x / w)
+            if (s == 0) { f.toggle(); pulse++; break }
+            f.jump(s * 10_000L)
+            leap = Leap(s, n, p)
+        }
+        if (n == 0) bars = !bars
+        woke++
+        if (leap != null) scope.launch { val l = leap; kotlinx.coroutines.delay(200); if (leap === l) leap = null }
     }
 
     private fun soft(v: Float, limit: Float, d: Float): Float = if (abs(v) <= limit || sign(d) != sign(v)) v else v - d * .65f
@@ -745,6 +821,15 @@ internal class Stage(list: List<Pic>, start: Int, val scope: CoroutineScope) {
             animate(page, goal.toFloat(), v, spring(1f, if (abs(v) > 6) 70f else 600f, .004f)) { p, _ -> page = p.coerceIn(0f, max(0, list.lastIndex).toFloat()) }
             page = goal.toFloat()
         } finally { scrubbing = false; tick++ }
+    }
+
+    private companion object {
+        /** the edges of the screen turn the page, whatever lies there */
+        val EDGE = 28.dp
+
+        /** so long the first move is watched (ms after the touch), and so fast (dp a second) it is a throw */
+        const val SURE = 120L
+        val THROWN = 700.dp
     }
 
     fun holdStrip() { finish(); scrubbing = true; zoom = 1f; ox = 0f; oy = 0f }

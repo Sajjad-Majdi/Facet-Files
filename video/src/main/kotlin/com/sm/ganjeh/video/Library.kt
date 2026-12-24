@@ -173,7 +173,7 @@ fun VideoPane(active: Boolean) {
         sel,
         {
             listOf(
-                Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(sel.toSet().toList()); sel.clear() },
+                Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { go.trash(sel.toSet().toList()) { sel.clear() } },
                 Entry(tr("سینی", "Tray"), Ic.tray) { go.carry(sel.toSet().toList()); sel.clear() },
                 Entry(tr("فرستادن", "Share"), Ic.share) { go.share(sel.toSet().toList()) },
             )

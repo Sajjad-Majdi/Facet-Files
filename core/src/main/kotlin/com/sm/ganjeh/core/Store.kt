@@ -218,6 +218,9 @@ object Tray {
     private val f by lazy { MutableStateFlow(load()) }
     val items: StateFlow<List<Carried>> get() = f
 
+    /** What the things were taken for: true = to be moved, false = to be copied, null = not said. */
+    val move = MutableStateFlow<Boolean?>(null)
+
     private fun load() = saved.value.split('\n').mapNotNull { l ->
         val p = l.split('\t')
         if (p.size == 4) Carried(p[3], p[0] == "d", p[1].toLongOrNull() ?: 0, p[2].toLongOrNull() ?: 0) else null
@@ -225,10 +228,16 @@ object Tray {
 
     private fun set(l: List<Carried>) {
         f.value = l
+        if (l.isEmpty()) move.value = null
         saved.value = l.joinToString("\n") { "${if (it.isDir) "d" else "f"}\t${it.size}\t${it.modified}\t${it.path}" }
     }
 
-    fun add(l: List<Carried>) { val have = f.value.mapTo(HashSet()) { it.path }; set(f.value + l.filter { it.path !in have }) }
+    /** [to] = copy or move. Things with different wishes on one tray: nothing is decided for the user, both ways are offered again. */
+    fun add(l: List<Carried>, to: Boolean? = null) {
+        move.value = if (f.value.isEmpty() || move.value == to) to else null
+        val have = f.value.mapTo(HashSet()) { it.path }
+        set(f.value + l.filter { it.path !in have })
+    }
     fun remove(path: String) = set(f.value.filter { it.path != path })
     fun clear() = set(emptyList())
     internal fun moved(m: Moves) {

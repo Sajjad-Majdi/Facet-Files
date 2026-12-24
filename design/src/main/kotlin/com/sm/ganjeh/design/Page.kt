@@ -13,7 +13,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +31,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,9 +102,9 @@ class Shell {
 
 val LocalShell = compositionLocalOf { Shell() }
 
-/** [main] = up to four icon actions, the most important LAST (right end); [more] = the rest in a menu. */
+/** [main] = up to four icon actions, the most important LAST (right end) or the one with [Entry.main]; [more] = the rest in a menu. [whole] = everything is chosen; [onAll] = choose everything, or nothing again. */
 @Stable
-class SelectionUi(val count: Int, val onClose: () -> Unit, val main: List<Entry>, val more: () -> List<Entry>)
+class SelectionUi(val count: Int, val onClose: () -> Unit, val main: List<Entry>, val whole: Boolean = false, val onAll: (() -> Unit)? = null, val more: () -> List<Entry>)
 
 /** Hides the dock while this is on screen. */
 @Composable
@@ -132,17 +136,18 @@ class Selection<K : Any> {
     fun keep(alive: Collection<K>) { if (m.size > 0) { val s = alive as? Set<K> ?: alive.toHashSet(); m.keys.toList().forEach { if (it !in s) { rev++; m.remove(it) } } } }
 }
 
-/** Turns the dock into the selection bar while [sel] holds something. Back clears it. */
+/** Turns the dock into the selection bar, and the head of the [Page] into the count, while [sel] holds something. Back clears it. [all] = every key of the list: gives the head its "select all". */
 @Composable
-fun SelectionBar(sel: Selection<*>, main: () -> List<Entry>, more: () -> List<Entry> = { emptyList() }) {
+fun <K : Any> SelectionBar(sel: Selection<K>, main: () -> List<Entry>, more: () -> List<Entry> = { emptyList() }, all: (() -> Collection<K>)? = null) {
     val shell = LocalShell.current
     val n = sel.count
     BackHandler(n > 0) { sel.clear() }
     val m by rememberUpdatedState(main)
     val e by rememberUpdatedState(more)
+    val a by rememberUpdatedState(all)
     val ui = remember { mutableStateOf<SelectionUi?>(null) }
     LaunchedEffect(n) {
-        val new = if (n > 0) SelectionUi(n, sel::clear, m()) { e() } else null
+        val new = if (n > 0) SelectionUi(n, sel::clear, m(), a?.invoke()?.size == n, if (a == null) null else ({ a?.invoke()?.let { l -> if (sel.count >= l.size) sel.clear() else sel.setAll(l) } })) { e() } else null
         if (new != null || shell.selection === ui.value) shell.selection = new
         ui.value = new
     }
@@ -197,6 +202,8 @@ fun Page(
     val pad = remember(shell) { PagePadding(top, shell) }
     val scope = rememberCoroutineScope()
     val pull = remember { Animatable(0f) }
+    // a lying phone has little height: title and tabs share one row
+    val low = lying
     val nested = remember(shell) {
         val full = with(density) { 260.dp.toPx() }
         val step = with(density) { 90.dp.toPx() }
@@ -239,18 +246,25 @@ fun Page(
             Box(Modifier.fillMaxSize().nestedScroll(nested)) { content(pad) }
             Column(
                 Modifier.fillMaxWidth().drawBehind {
-                    // content fades out under the title instead of being cut
-                    val solid = (1f - 10.dp.toPx() / size.height).coerceIn(0f, 1f)
-                    drawRect(Brush.verticalGradient(0f to p.bg, solid to p.bg.copy(alpha = .97f), 1f to p.bg.copy(alpha = 0f)))
-                }.then(if (pool) Modifier.lightPoolOnly(p) { 1f + pull.value } else Modifier).statusBarsPadding().padding(bottom = 10.dp),
+                    // nothing shines through the head; the content fades out only below it
+                    val solid = size.height - 10.dp.toPx()
+                    drawRect(p.bg, size = Size(size.width, solid))
+                    drawRect(Brush.verticalGradient(listOf(p.bg, p.bg.copy(alpha = 0f)), solid, size.height), Offset(0f, solid), Size(size.width, size.height - solid))
+                }.then(if (pool && !low) Modifier.lightPoolOnly(p) { 1f + pull.value } else Modifier).statusBarsPadding().padding(bottom = 10.dp),
             ) {
-                AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { HandRow(
+                val sel = shell.selection
+                AnimatedVisibility(!bare, enter = M.growIn, exit = M.growOut) { AnimatedContent(
+                    sel != null, transitionSpec = { (fadeIn(M.slowFade) + slideInVertically(M.place) { if (targetState) -it / 3 else it / 3 }).togetherWith(fadeOut(M.fade)).using(SizeTransform(false)) }, label = "",
+                ) { picking -> if (picking) Picked(shell) else HandRow(
                     Modifier.fillMaxWidth().padding(start = if (onBack == null) S.margin else 4.dp, end = 4.dp).heightIn(min = 52.dp),
                     left = if (onBack == null) null else ({ BackBtn(onBack); Spacer(Modifier.width(2.dp)) }),
                     // without buttons the title keeps the margin of the page
                     hand = { Row(Modifier.layout { m, c -> val r = m.measure(c); layout(if (r.width == 0) 12.dp.roundToPx() else r.width, r.height) { r.place(0, 0) } }, verticalAlignment = Alignment.CenterVertically, content = actions) },
-                ) { Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } } } }
-                under?.invoke()
+                ) {
+                    if (low && under != null) { Box(Modifier.widthIn(max = 240.dp)) { PaneTitle(title, size = 21f) { pull.value } }; Box(Modifier.weight(1f)) { under() } }
+                    else Box(Modifier.weight(1f)) { PaneTitle(title, size = titleSize) { pull.value } }
+                } } }
+                if (under != null && (!low || sel != null || bare)) under()
             }
         },
         modifier.fillMaxSize(),
@@ -260,6 +274,24 @@ fun Page(
         if (top.value != d) top.value = d
         val b = m[0].measure(c)
         layout(c.maxWidth, c.maxHeight) { b.place(0, 0); h.place(0, 0) }
+    }
+}
+
+/** The head while things are chosen: the way out, how many, and all of them at once. */
+@Composable
+private fun Picked(shell: Shell) {
+    var ui by remember { mutableStateOf(shell.selection) }
+    shell.selection?.let { ui = it }
+    val u = ui ?: return
+    HandRow(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp).heightIn(min = 52.dp),
+        left = { IconBtn(Ic.close, tr("لغو انتخاب", "Cancel selection"), color = C.text, onClick = u.onClose); Spacer(Modifier.width(4.dp)) },
+        hand = u.onAll?.let { f -> { Chip(tr("انتخاب همه", "Select all"), on = u.whole, icon = Ic.selectAll, onClick = f) } },
+    ) {
+        Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+            Rolling(com.sm.ganjeh.core.text.Fmt.num(u.count), style = T.head, color = C.accent)
+            Txt(tr("مورد انتخاب شد", "selected"), style = T.strong)
+        }
     }
 }
 

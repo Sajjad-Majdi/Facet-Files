@@ -21,6 +21,7 @@ import com.sm.ganjeh.design.S
 import com.sm.ganjeh.design.Selection
 import com.sm.ganjeh.design.T
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.min
@@ -59,11 +60,12 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     /** dates, marks and signs start at the right */
     private var rtl = false
 
-    // the date line that is held under the title, for taps
-    private var pinGroup = -1
-    private var pinY = 0f
-    private var pinLeft = 0f
-    private var pinRight = 0f
+    // the date lines that are held under the title, for taps; several when days share a line
+    private var pins = 0
+    private val pinGroup = IntArray(8)
+    private val pinY = FloatArray(8)
+    private val pinLeft = FloatArray(8)
+    private val pinRight = FloatArray(8)
 
     /** Marks of the date lines while selecting, a few at a time. */
     private class GroupMark { var g = -1; var level = -1; var rev = -1; var plan: Plan? = null; var on = false; var v = 0f }
@@ -219,8 +221,8 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         layer(c, plan, lb, yb, sb, 1f - gone * gone)
         layer(c, plan, la, ya, sa, gone)
         if (m > .5f) wish(plan, lb, yb, sb) else wish(plan, la, ya, sa)
-        // the same days stay readable, other words wait until the old ones have gone
-        val same = Level.kind(s.wide) == Level.kind(s.dense)
+        // the same days stay readable, other words wait until the old ones have gone; days that share a line stand elsewhere in each level
+        val same = Level.kind(s.wide) == Level.kind(s.dense) && !la.shares && !lb.shares
         dates(c, plan, s.wide, ya, if (same) 1f - m else 1f - smooth(m * 2), sa)
         dates(c, plan, s.dense, yb, if (same) m else smooth(m * 2 - 1), sb)
     }
@@ -303,15 +305,20 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         skin?.draw(c, iw, ih, r, alpha * fade)
         // a film is known at the first look, however small it is
         if (q.pic.isVideo && side > 16 * dp) {
-            val z = (side * .36f).coerceIn(13 * dp, 42 * dp)
-            fill.color = p.scrim.toArgb()
-            fill.alpha = (140 * alpha).toInt()
-            c.drawCircle(iw / 2, ih / 2, z / 2, fill)
-            line.color = WHITE
-            line.alpha = (235 * alpha).toInt()
-            line.strokeWidth = (z * .045f).coerceAtLeast(.8f * dp)
-            c.drawCircle(iw / 2, ih / 2, z / 2, line)
-            icon(c, play, iw / 2 + z * .03f, ih / 2, z * .5f, Color.White, alpha, true)
+            // the round sign grows with the tile; on the small ones only a tiny mark in the corner stays, one fading into the other
+            val round = ((side - 50 * dp) / (8 * dp)).coerceIn(0f, 1f)
+            if (round > 0f) {
+                val z = (side * .27f).coerceIn(15 * dp, 36 * dp)
+                fill.color = p.scrim.toArgb()
+                fill.alpha = (140 * alpha * round).toInt()
+                c.drawCircle(iw / 2, ih / 2, z / 2, fill)
+                line.color = WHITE
+                line.alpha = (235 * alpha * round).toInt()
+                line.strokeWidth = (z * .045f).coerceAtLeast(.8f * dp)
+                c.drawCircle(iw / 2, ih / 2, z / 2, line)
+                icon(c, play, iw / 2 + z * .03f, ih / 2, z * .5f, Color.White, alpha * round, true)
+            }
+            if (round < 1f) icon(c, play, if (rtl) iw - 7 * dp else 7 * dp, 7 * dp, 8 * dp, Color.White, alpha * (1f - round), true)
         }
         if (side > 48 * dp) {
             val e = 6 * dp
@@ -334,9 +341,9 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         }
         val pick = select * alpha
         if (pick > 0f && (q.mark > 0f || side > 48 * dp)) {
-            val big = min(24 * dp, side * .5f)
-            val side0 = big * .5f + 5 * dp * (big / (24 * dp))
-            check(c, if (rtl) side0 else iw - side0, big * .5f + 5 * dp * (big / (24 * dp)), big, q.mark, pick, true)
+            val big = (side * .22f).coerceIn(11 * dp, 22 * dp)
+            val from = big * .71f
+            check(c, if (rtl) from else iw - from, from, big, q.mark, pick, true)
         }
         c.restore()
     }
@@ -373,7 +380,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
             }
             line.color = if (onPicture) WHITE else p.faint.toArgb()
             line.alpha = (230 * alpha * (1 - on)).toInt()
-            line.strokeWidth = 1.7f * dp
+            line.strokeWidth = min(1.7f * dp, size * .09f)
             c.drawCircle(cx, cy, r, line)
         }
         if (on > 0f) {
@@ -396,7 +403,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
     /** [scale] = growth around the fingers during a pinch; the lines move with it, their letters keep their size. */
     private fun dates(c: Canvas, plan: Plan, level: Int, y: Int, alpha: Float, scale: Float = 1f) {
         val l = plan.level(level)
-        pinGroup = -1
+        pins = 0
         if (l.spec.head == 0 || l.groupCount == 0 || alpha <= .004f) return
         val m = s.morph
         val v = s.morphed
@@ -407,8 +414,13 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         while (g < l.groupCount) {
             var a = alpha
             var at = l.headTop(g) - y + l.spec.head * .56f
-            var next = l.headTop(g + 1) - y + l.spec.head * .56f
+            var next = l.nextHead(g) - y + l.spec.head * .56f
             if (scale != 1f) { at = s.grabY + (at - s.grabY) * scale; next = s.grabY + (next - s.grabY) * scale }
+            // the part of the line that belongs to this group: from where the reading starts, to its end
+            val shared = l.shared(g)
+            var start = l.lineStart(g).toFloat()
+            var end = l.lineEnd(g).toFloat()
+            if (shared && scale != 1f) { start = s.grabX + (start - s.grabX) * scale; end = s.grabX + (end - s.grabX) * scale }
             if (moving) {
                 val o = m!!.from.level(m.level)
                 val oy = floor(m.scroll).toInt()
@@ -416,35 +428,48 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
                 if (k < 0) a *= v.coerceIn(0f, 1f) else {
                     val og = o.groupOf(k)
                     val a0 = o.headTop(og) - oy + l.spec.head * .56f
-                    val n0 = o.headTop(og + 1) - oy + l.spec.head * .56f
+                    val n0 = o.nextHead(og) - oy + l.spec.head * .56f
                     at = a0 + (at - a0) * v
                     next = n0 + (next - n0) * v
+                    val s0 = o.lineStart(og)
+                    val e0 = o.lineEnd(og)
+                    start = s0 + (start - s0) * v
+                    end = e0 + (end - e0) * v
                 }
             }
             if (at > s.viewH + l.spec.head) { if (moving && at < 2 * s.viewH) { g++; continue }; break }
             if (next < 0) { g++; continue }
-            val text = plan.title(level, g)
+            var text = plan.title(level, g)
             // the line of the group that is being looked at stays under the title until the next one pushes it away
             val pin = at < held
             val cy = if (pin) min(held, next - l.spec.head * .8f) else at
             val lift = ((held - at) / (10 * dp)).coerceIn(0f, 1f)
-            val w = if (rtl || lift > 0f) ink.measureText(text) else 0f
-            val x = if (rtl) s.viewW - 13 * dp - w else 13 * dp
+            var w = if (rtl || lift > 0f || shared) ink.measureText(text) else 0f
+            if (shared) {
+                // a narrow part: the shorter words, and what is still too long is pressed together, also while the mark comes in
+                val part = abs(end - start)
+                if (w * .78f > part - 13 * dp) { text = plan.shortTitle(g); w = ink.measureText(text) }
+                val room = part - 13 * dp - if (pin) 0f else 22 * dp * select
+                if (w > room && room > 0f) { ink.textScaleX = room / w; w = room }
+            }
+            val x = if (rtl) start - 9 * dp - w else start + 9 * dp
             // the pill grows towards the middle, its text steps in from the edge
             val step = if (rtl) -4 * dp * lift else 4 * dp * lift
             if (lift > 0f) {
-                val from = if (rtl) x - 13 * dp else x - 5 * dp
-                val to = if (rtl) x + w + 5 * dp else x + w + 13 * dp
+                val wideSide = if (shared) 7 * dp else 13 * dp
+                val from = if (rtl) x - wideSide else x - 5 * dp
+                val to = if (rtl) x + w + 5 * dp else x + w + wideSide
                 val hh = 15 * dp + (if (ink === bigInk) 2 * dp else 0f)
                 fill.color = p.raised.toArgb()
                 fill.alpha = (235 * lift * a).toInt()
                 c.drawRoundRect(from, cy - hh, to, cy + hh, hh, hh, fill)
-                if (cy > s.topPad - 20 * dp) { pinGroup = g; pinY = cy; pinLeft = from; pinRight = to }
+                if (cy > s.topPad - 20 * dp && pins < pinGroup.size) { pinGroup[pins] = g; pinY[pins] = cy; pinLeft[pins] = from; pinRight[pins] = to; pins++ }
             }
             ink.color = p.text.toArgb()
             ink.alpha = (255 * a).toInt()
             c.drawText(text, x + step, cy - (ink.ascent() + ink.descent()) / 2, ink)
-            if (select > 0f && !pin) check(c, if (rtl) 20 * dp else s.viewW - 20 * dp, cy, 24 * dp, mark(plan, l, level, g), select * a, false)
+            ink.textScaleX = 1f
+            if (select > 0f && !pin) check(c, if (rtl) end + 16 * dp else end - 16 * dp, cy, 24 * dp, mark(plan, l, level, g), select * a, false)
             g++
         }
     }
@@ -474,11 +499,11 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         val plan = s.plan ?: return -1
         val l = plan.level(s.level)
         if (s.grabbed || l.spec.head == 0 || l.groupCount == 0) return -1
-        if (pinGroup >= 0 && kotlin.math.abs(y - pinY) < 18 * dp && x > pinLeft - 8 * dp && x < pinRight + 6 * dp) return pinGroup
+        for (i in 0 until pins) if (abs(y - pinY[i]) < 18 * dp && x > pinLeft[i] - 8 * dp && x < pinRight[i] + 6 * dp) return pinGroup[i]
         val cy = (y + s.y).toInt()
         if (cy < 0 || y < s.topPad) return -1
         val g = l.groupAt(cy)
-        return if (cy < l.headTop(g) + l.spec.head) g else -1
+        return if (cy < l.headTop(g) + l.spec.head) l.partAt(g, x) else -1
     }
 
     private companion object { const val WHITE = -1 }

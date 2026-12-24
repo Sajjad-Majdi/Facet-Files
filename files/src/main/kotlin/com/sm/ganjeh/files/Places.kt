@@ -145,7 +145,7 @@ object Home {
 
 
     suspend fun refreshRecent() = withContext(Io.disk) {
-        try { _recent.value = Finder.recent(30) } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { warn("recent", e); if (_recent.value == null) _recent.value = emptyList() }
+        try { _recent.value = Finder.recent(90).filterNot { isHelper(it.name) }.take(30) } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { warn("recent", e); if (_recent.value == null) _recent.value = emptyList() }
     }
 
     suspend fun refreshTypes() = withContext(Io.disk) {
@@ -232,7 +232,7 @@ class FolderState(val path: String) {
 
     suspend fun show(w: Way) {
         if (w == way) return
-        Core.sp.edit().putString("files.way:$path", w.save()).apply()
+        Core.sp.edit().putString(if (oneForAll) "files.way" else "files.way:$path", w.save()).apply()
         val sameOrder = w.by == way.by && w.down == way.down
         way = w
         if (!sameOrder) lock.withLock { withContext(Io.disk) { publish(items) } }
@@ -287,10 +287,16 @@ class FolderState(val path: String) {
             return if (files >= 9 && seen * 10 >= files * 8) Way(By.DATE, true, 1) else null
         }
 
-        fun forAll(w: Way) {
-            val e = Core.sp.edit()
-            for (k in Core.sp.all.keys) if (k.startsWith("files.way:")) e.remove(k)
-            e.putString("files.way", w.save()).apply()
+        /** One view and order for every folder: a change in any of them is a change of all. */
+        val oneForAll get() = Core.sp.getBoolean("files.way.all", false)
+
+        fun forAll(on: Boolean, w: Way) {
+            val e = Core.sp.edit().putBoolean("files.way.all", on)
+            if (on) {
+                for (k in Core.sp.all.keys) if (k.startsWith("files.way:")) e.remove(k)
+                e.putString("files.way", w.save())
+            }
+            e.apply()
         }
     }
 }

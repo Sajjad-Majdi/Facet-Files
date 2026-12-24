@@ -87,7 +87,7 @@ private class Moved(val list: List<Song>, val here: Int, val keys: List<String>)
 @Composable
 fun QueueSheet(acts: Acts, onClose: () -> Unit) = Sheet(
     onClose, tr("صف پخش", "Queue"), scroll = false,
-    actions = { IconBtn(Ic.listPlus, tr("افزودن همه به فهرست", "Add all to a playlist")) { acts.toPlaylist(Music.queue.value.filter { it.isFile }) } },
+    actions = { IconBtn(Ic.listPlus, tr("افزودن همه به فهرست پخش", "Add all to a playlist")) { acts.toPlaylist(Music.queue.value.filter { it.isFile }) } },
 ) {
     val queue by Music.queue.collectAsStateWithLifecycle()
     val now by Music.now.collectAsStateWithLifecycle()

@@ -262,3 +262,63 @@ fun isClosed(path: String, root: String): Boolean {
 }
 
 private val CLOSED = arrayOf("/android/data", "/android/obb")
+
+/** The folders Android makes itself, right under a storage. */
+private val STANDARD = setOf("alarms", "android", "audiobooks", "dcim", "documents", "download", "movies", "music", "notifications", "pictures", "podcasts", "recordings", "ringtones")
+
+/** A storage, a folder of Android itself or the trash: it is never deleted, renamed or moved. */
+fun isKept(path: String, root: String): Boolean {
+    if (path == root) return true
+    if (!path.startsWith("$root/")) return false
+    val rel = path.substring(root.length + 1).lowercase()
+    return rel in STANDARD || rel == ".ganjeh-trash" || rel == "android/data" || rel == "android/obb" || rel == "android/media"
+}
+
+private val LEAD = listOf("download", "documents", "dcim", "pictures", "movies", "music", "recordings")
+private val QUIET = setOf("alarms", "android", "audiobooks", "notifications", "podcasts", "recordings", "ringtones")
+
+/**
+ * The folders of the first page. First: the main ones of the phone in a fixed order, then every other one as given.
+ * Second: the empty ones that only Android uses, by name. They wait behind one row. [empty] is asked for those only.
+ */
+fun <T> homeOrder(folders: List<T>, name: (T) -> String, empty: (T) -> Boolean): Pair<List<T>, List<T>> {
+    val quiet = folders.filter { name(it).lowercase() in QUIET && empty(it) }.sortedBy { name(it).lowercase() }
+    val left = folders.filter { it !in quiet }
+    val lead = LEAD.mapNotNull { n -> left.find { name(it).lowercase() == n } }
+    return lead + left.filter { it !in lead } to quiet
+}
+
+/** Little space is left: under 1 GB, or under a twentieth of a small storage. */
+fun lowSpace(free: Long, total: Long): Boolean = total > 0 && (free < 1_000_000_000L || free < minOf(total / 20, 5_000_000_000L))
+
+private val HELPERS = setOf("lrc", "srt", "ass", "ssa", "vtt", "sub", "idx", "sup", "smi", "cue", "nfo", "nomedia", "tmp", "part", "crdownload", "ini")
+
+/** A file that only serves another one: lyrics, subtitles, marks of the system. */
+fun isHelper(name: String): Boolean = name.startsWith('.') || name.substringAfterLast('.', "").lowercase() in HELPERS || name.equals("Thumbs.db", true)
+
+/** It lies in a hidden or cache folder below [root] (or is hidden itself): no business of the clean-up. */
+fun isJunk(path: String, root: String): Boolean {
+    if (path.length <= root.length) return false
+    val inside = path.substring(root.length + 1)
+    if (inside.startsWith('.') || "/." in inside) return true
+    val all = "${path.lowercase()}/"
+    return "/android/data/" in all || "/android/obb/" in all || "/android/media/" in all && "/cache/" in all.substringAfter("/android/media/")
+}
+
+/** The parts of a band (they add up to 1): one that is there but too thin to be seen gets [min], the large ones give the room. */
+fun widen(parts: FloatArray, min: Float): FloatArray {
+    var small = 0
+    var big = 0f
+    for (p in parts) if (p > 0f) if (p < min) small++ else big += p
+    if (small == 0 || big <= 0f) return parts
+    val k = (1f - small * min) / big
+    return FloatArray(parts.size) { val p = parts[it]; if (p <= 0f) 0f else if (p < min) min else p * k }
+}
+
+/** A folder as people say it: the storage first, then each folder under it, in the order of the reading. */
+fun wayText(dir: String, root: String, rootName: String, rtl: Boolean): String {
+    val mark = if (rtl) "\u200F" else "\u200E"
+    val names = listOf(rootName) + dir.removePrefix(root).split('/').filter { it.isNotEmpty() }
+    // ">" turns by itself where the text runs from the right
+    return names.joinToString(" $mark> ", mark) { "\u2068$it\u2069" }
+}

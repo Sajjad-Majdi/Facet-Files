@@ -141,15 +141,14 @@ fun SongList(
             sel,
             {
                 listOf(
-                    Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { acts.go.trash(picked().map { it.path }); sel.clear() },
+                    Entry(tr("حذف", "Delete"), Ic.trash, danger = true) { acts.go.trash(picked().map { it.path }) { sel.clear() } },
                     Entry(tr("سینی", "Tray"), Ic.tray) { acts.go.carry(picked().map { it.path }); sel.clear() },
-                    Entry(tr("فهرست", "Playlist"), Ic.listPlus) { acts.toPlaylist(picked()); sel.clear() },
+                    Entry(tr("فهرست پخش", "Playlist"), Ic.listPlus) { acts.toPlaylist(picked()); sel.clear() },
                     Entry(tr("پخش بعدی", "Play next"), Ic.playNext) { acts.playNext(picked()); sel.clear() },
                 )
             },
             {
                 listOfNotNull(
-                    Entry(tr("انتخاب همه", "Select all"), Ic.selectAll) { sel.setAll(ids) },
                     Entry(tr("برعکس کردن انتخاب", "Invert selection"), Ic.invert) { sel.setAll(ids.filter { it !in sel }) },
                     Entry(tr("افزودن به صف", "Add to queue"), Ic.enqueue) { acts.enqueue(picked()); sel.clear() },
                     Entry(tr("محبوب", "Favourite"), Ic.heart) { acts.heart(picked()); sel.clear() },
@@ -157,6 +156,7 @@ fun SongList(
                     edit?.let { e -> Entry(e.word, Ic.minus) { e.onRemove(picked()); sel.clear() } },
                 )
             },
+            { ids },
         )
     }
 }
@@ -298,8 +298,8 @@ fun ListsTab(active: Boolean, acts: Acts, pad: PaddingValues, open: (Place, Rect
         }
         item("new") {
             Hands { Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
-                Btn(tr("وارد کردن فهرست", "Import"), onImport, Modifier.weight(1f), Ic.download, BtnKind.SOFT)
-                Btn(tr("فهرست تازه", "New playlist"), { acts.newList { open(Place.OfList(it), null) } }, Modifier.weight(1f), Ic.plus)
+                Btn(tr("وارد کردن فهرست پخش", "Import"), onImport, Modifier.weight(1f), Ic.download, BtnKind.SOFT)
+                Btn(tr("فهرست پخش تازه", "New playlist"), { acts.newList { open(Place.OfList(it), null) } }, Modifier.weight(1f), Ic.plus)
             } }
         }
         items(lists, { it.id }, { 0 }) { l ->
@@ -317,7 +317,7 @@ private fun listMenu(acts: Acts, l: Playlist, songs: List<Song>, after: () -> Un
     listOf(
         Entry(tr("تغییر نام", "Rename"), Ic.edit) { acts.rename(l) },
         Entry(tr("خروجی گرفتن", "Export"), Ic.save) { acts.export(l.name, songs) },
-        Entry(tr("حذف فهرست", "Delete the playlist"), Ic.trash, danger = true) { after(); drop(l) },
+        Entry(tr("حذف فهرست پخش", "Delete the playlist"), Ic.trash, danger = true) { after(); drop(l) },
     ),
 )
 
@@ -325,7 +325,7 @@ private fun listMenu(acts: Acts, l: Playlist, songs: List<Song>, after: () -> Un
 private fun drop(l: Playlist) {
     val order = Store.playlists.value.map { it.id }
     Store.deleteList(l.id)
-    Toaster.undo(tr("فهرست «${l.name}» حذف شد", "“${l.name}” deleted")) {
+    Toaster.undo(tr("فهرست پخش «${l.name}» حذف شد", "“${l.name}” deleted")) {
         Core.scope.launch {
             val id = runCatching { Store.newList(l.name, l.paths) }.onFailure { warn("playlist back", it) }.getOrNull()
             withContext(Dispatchers.Main) { if (id == null) Toaster.show(tr("انجام نشد", "It did not work"), danger = true) else Store.orderLists(order.map { if (it == l.id) id else it }) }
@@ -355,9 +355,9 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
                 { gone ->
                     val set = gone.mapTo(HashSet()) { it.path }
                     Store.setList(l.id, l.paths.filter { it !in set })
-                    Toaster.undo(tr("${songsText(gone.size)} از فهرست برداشته شد", "${songsText(gone.size)} removed")) { Store.setList(l.id, l.paths) }
+                    Toaster.undo(tr("${songsText(gone.size)} از فهرست پخش برداشته شد", "${songsText(gone.size)} removed")) { Store.setList(l.id, l.paths) }
                 },
-                tr("برداشتن از فهرست", "Remove from the list"),
+                tr("برداشتن از فهرست پخش", "Remove from the list"),
             )
 
             id == Place.HEARTS -> Edit(
@@ -388,7 +388,7 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
                 }
             },
             empty = {
-                if (l != null) Empty(Ic.queue, tr("این فهرست خالی است", "This playlist is empty"), action = tr("افزودن آهنگ", "Add songs")) { picking = true }
+                if (l != null) Empty(Ic.queue, tr("این فهرست پخش خالی است", "This playlist is empty"), action = tr("افزودن آهنگ", "Add songs")) { picking = true }
                 else Empty(listIcon(id), when (id) { Place.HEARTS -> tr("هنوز آهنگ محبوبی نیست", "No favourites yet"); Place.MOST -> tr("هنوز آهنگی پخش نشده", "Nothing played yet"); else -> tr("آهنگی نیست", "No songs") })
             },
         )
@@ -398,7 +398,7 @@ fun ListPage(id: Long, active: Boolean, acts: Acts, onBack: () -> Unit) {
 
 /** The m3u files of the phone; a tap brings one in. */
 @Composable
-fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("وارد کردن فهرست", "Import a playlist"), scroll = false) {
+fun ImportSheet(onClose: () -> Unit) = Sheet(onClose, tr("وارد کردن فهرست پخش", "Import a playlist"), scroll = false) {
     val close = LocalClose.current
     val scope = rememberCoroutineScope()
     val files by produceState<List<com.sm.ganjeh.core.Found>?>(null) {

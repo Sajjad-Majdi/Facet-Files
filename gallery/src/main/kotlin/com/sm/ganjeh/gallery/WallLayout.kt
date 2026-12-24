@@ -6,8 +6,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** How one level looks, in pixels. [cols] 0 = justified rows of whole pictures, about [target] high. */
-internal class LevelSpec(val cols: Int, val gap: Int, val margin: Int, val head: Int, val target: Float = 0f)
+/**
+ * How one level looks, in pixels. [cols] 0 = justified rows of whole pictures, about [target] high. [share] above 0 = groups with less
+ * than a row of pictures stand side by side, each at least this many cells wide (room for its date).
+ */
+internal class LevelSpec(val cols: Int, val gap: Int, val margin: Int, val head: Int, val target: Float = 0f, val share: Int = 0)
 
 /**
  * Where every cell of one level lies: plain arrays, made once off the main thread, only read while drawing.
@@ -24,9 +27,12 @@ internal class WallLayout private constructor(
     val high: IntArray,
     private val left: ShortArray,
     private val wide: ShortArray,
-    /** first row of every group, and the number of rows at the end */
+    /** first row of every group, and the number of rows at the end; groups that share a line have the same one */
     val groupRow: IntArray,
     val height: Int,
+    private val width: Int,
+    /** some groups stand side by side */
+    val shares: Boolean,
     /** the first cell of a row lies at the right */
     private val rtl: Boolean,
 ) {
@@ -38,13 +44,30 @@ internal class WallLayout private constructor(
     /** y of the date line of a group */
     fun headTop(g: Int): Int = if (g >= groupCount) height else top[groupRow[g]] - spec.head
 
+    /** y of the next date line below that of [g] */
+    fun nextHead(g: Int): Int {
+        var k = g + 1
+        while (k < groupCount && groupRow[k] == groupRow[g]) k++
+        return headTop(k)
+    }
+
+    /** Does [g] stand in one line with other groups? */
+    fun shared(g: Int): Boolean = g > 0 && groupRow[g - 1] == groupRow[g] || g + 1 < groupCount && groupRow[g + 1] == groupRow[g]
+
+    /** Where the date line of [g] begins, at the side the reading starts. */
+    fun lineStart(g: Int): Int = if (!shared(g)) (if (rtl) width - spec.margin else spec.margin) else groups[g].let { if (rtl) x(it) + w(it) else x(it) }
+
+    /** Where it ends: at the next group of the same line, or at the edge. */
+    fun lineEnd(g: Int): Int = if (g + 1 < groupCount && groupRow[g + 1] == groupRow[g]) lineStart(g + 1) + (if (rtl) spec.gap else -spec.gap)
+    else if (rtl) spec.margin else width - spec.margin
+
     fun rowOf(i: Int): Int = last(rows, rowCount, i)
     fun groupOf(i: Int): Int = last(groups, groupCount, i)
 
     /** The last row that starts at or above [y]; 0 above the first. */
     fun rowAt(y: Int): Int = last(top, rowCount, y)
 
-    /** The group whose date line or cells hold [y]. */
+    /** The group whose date line or cells hold [y]; the first one of a shared line. */
     fun groupAt(y: Int): Int {
         var lo = 0
         var hi = groupCount - 1
@@ -52,7 +75,15 @@ internal class WallLayout private constructor(
             val m = (lo + hi + 1) ushr 1
             if (headTop(m) <= y) lo = m else hi = m - 1
         }
+        while (lo > 0 && groupRow[lo - 1] == groupRow[lo]) lo--
         return lo
+    }
+
+    /** The group of the line of [first] whose part holds [px]. */
+    fun partAt(first: Int, px: Float): Int {
+        var k = first
+        while (k + 1 < groupCount && groupRow[k + 1] == groupRow[k] && if (rtl) px <= lineStart(k + 1) else px >= lineStart(k + 1)) k++
+        return k
     }
 
     /** The cell under a point, -1 when there is none (gap, date line, empty end of a row). */
@@ -114,20 +145,39 @@ internal class WallLayout private constructor(
                 r++
                 y += h + s.gap
             }
+            var shares = false
             if (s.cols > 0) {
                 val cell = (inner - (s.cols - 1) * s.gap).toFloat() / s.cols
                 val cx = ShortArray(s.cols) { (s.margin + it * (cell + s.gap)).roundToInt().toShort() }
                 val cw = ShortArray(s.cols) { ((s.margin + it * (cell + s.gap) + cell).roundToInt() - cx[it]).toShort() }
                 val h = max(1, cell.roundToInt())
-                for (k in 0 until g) {
-                    groupRow[k] = r
+                // cells a group takes in a shared line; a full row of pictures stands alone
+                fun room(k: Int): Int { val c = groups[k + 1] - groups[k]; return if (s.share == 0 || c >= s.cols) s.cols + 1 else max(c, s.share) }
+                var k = 0
+                while (k < g) {
                     y += s.head
-                    var i = groups[k]
-                    while (i < groups[k + 1]) {
-                        row(i, h)
-                        val e = min(i + s.cols, groups[k + 1])
-                        for (c in i until e) { left[c] = cx[c - i]; wide[c] = cw[c - i] }
-                        i = e
+                    var end = k + 1
+                    var used = room(k)
+                    while (end < g && used + room(end) <= s.cols) used += room(end++)
+                    if (end - k > 1) {
+                        shares = true
+                        row(groups[k], h)
+                        var col = 0
+                        while (k < end) {
+                            groupRow[k] = r - 1
+                            for (c in groups[k] until groups[k + 1]) { val at = col + c - groups[k]; left[c] = cx[at]; wide[c] = cw[at] }
+                            col += room(k++)
+                        }
+                    } else {
+                        groupRow[k] = r
+                        var i = groups[k]
+                        while (i < groups[k + 1]) {
+                            row(i, h)
+                            val e = min(i + s.cols, groups[k + 1])
+                            for (c in i until e) { left[c] = cx[c - i]; wide[c] = cw[c - i] }
+                            i = e
+                        }
+                        k++
                     }
                 }
             } else for (k in 0 until g) {
@@ -167,7 +217,7 @@ internal class WallLayout private constructor(
             if (rtl) for (i in 0 until n) left[i] = (width - left[i] - wide[i]).toShort()
             rows = rows.copyOf(r + 1)
             rows[r] = n
-            return WallLayout(n, s, groups, rows, top.copyOf(r), high.copyOf(r), left, wide, groupRow, y, rtl)
+            return WallLayout(n, s, groups, rows, top.copyOf(r), high.copyOf(r), left, wide, groupRow, y, width, shares, rtl)
         }
     }
 }

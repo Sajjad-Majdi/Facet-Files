@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 /** Content runs from the right in this place. */
 val fromRight: Boolean @Composable get() = LocalLayoutDirection.current == LayoutDirection.Rtl
 
+/** The phone lies and has little height: heads take one row, the dock stands at the side. */
+val lying: Boolean @Composable get() = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenHeightDp < 480 && it.screenWidthDp > it.screenHeightDp }
+
 /** Names over several lines start where the content starts, whatever letters they have. */
 val nameAlign: TextAlign @Composable get() = if (fromRight) TextAlign.Right else TextAlign.Left
 

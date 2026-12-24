@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -162,7 +163,9 @@ val TILE_GAP = 4.dp
 @Composable
 fun Cell(
     x: Item, modifier: Modifier = Modifier, level: Int = 0, side: Dp = ROW_PIC, morph: Morph = Morph.still, picking: Boolean = false, on: Boolean = false, lit: Boolean = false,
-    note: String? = null, inside: Peek? = null, onClick: (Rect) -> Unit,
+    note: String? = null, inside: Peek? = null,
+    /** a button at the end of a row; while things are chosen the mark stands in its place */
+    end: (@Composable () -> Unit)? = null, onClick: (Rect) -> Unit,
 ) {
     val p = C
     val at = remember { Origin() }
@@ -190,7 +193,10 @@ fun Cell(
                 Txt(x.name, style = if (level == 0) T.body else if (level == 1) T.small else T.tiny, middle = true)
                 if (level < 2) Txt(sub, style = if (level == 0) T.small else T.tiny, color = p.dim, middle = note != null)
             }
-            Box { AnimatedVisibility(picking, enter = M.popIn, exit = M.popOut) { Check(on, Modifier.padding(if (level == 0) 0.dp else 5.dp), if (level == 2) 20.dp else 24.dp, level > 0) } }
+            Box(contentAlignment = Alignment.Center) {
+                AnimatedVisibility(picking, enter = M.popIn, exit = M.popOut) { Check(on, Modifier.padding(if (level == 0) 0.dp else 5.dp), if (level == 2) 20.dp else 24.dp, level > 0) }
+                if (end != null) AnimatedVisibility(!picking, enter = M.popIn, exit = M.popOut) { end() }
+            }
         },
         modifier.semantics { selected = on }.tap(if (level == 0) 0.dp else S.small, if (level == 0) .012f else .03f) { onClick(at.rect) }.drawBehind {
             if (mark > 0f) drawRoundRect(p.soft, cornerRadius = CornerRadius(if (level == 0) 0f else S.small.toPx()), alpha = mark * .75f)

@@ -43,4 +43,6 @@ object M {
     val popOut: ExitTransition = fadeOut(fade) + scaleOut(tween(100), .8f)
     val growIn: EnterTransition = fadeIn(slowFade) + expandVertically(size)
     val growOut: ExitTransition = fadeOut(fade) + shrinkVertically(size)
+    val sideIn: EnterTransition = fadeIn(slowFade) + androidx.compose.animation.expandHorizontally(size)
+    val sideOut: ExitTransition = fadeOut(fade) + androidx.compose.animation.shrinkHorizontally(size)
 }

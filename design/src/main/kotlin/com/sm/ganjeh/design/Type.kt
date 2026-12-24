@@ -99,15 +99,26 @@ fun Txt(
     middle: Boolean = false,
     /** paths, addresses: left to right whatever letters they begin with */
     ltr: Boolean = false,
-) = BasicText(
-    text, modifier,
+) {
+    // several lines end at a whole word: the cut of the system leaves half of a Persian word
+    var cut by remember(text, lines) { mutableStateOf<String?>(null) }
+    BasicText(
+    cut ?: text, modifier,
     // names of every script start where the content starts
     style.merge(
         color = color, textDirection = if (ltr) TextDirection.Ltr else TextDirection.Content,
         textAlign = if (align != TextAlign.Unspecified) align else if (fromRight) TextAlign.Right else if (lines == 1) TextAlign.Left else align,
     ),
+    onTextLayout = if (lines == 1 || lines > 4 || cut != null) null else { r ->
+        if (r.hasVisualOverflow && r.lineCount == lines) {
+            val end = r.getLineEnd(lines - 1, true).coerceAtMost(text.length)
+            val at = text.lastIndexOf(' ', (end - 2).coerceAtLeast(0))
+            if (at > r.getLineStart(lines - 1)) cut = text.substring(0, at).trimEnd(' ', '،', ',', '-', ':') + "…"
+        }
+    },
     overflow = if (middle && lines == 1) TextOverflow.MiddleEllipsis else TextOverflow.Ellipsis, maxLines = lines,
-)
+    )
+}
 
 /** A path whose pieces keep their order also when some of them are Persian. Show it with `ltr = true`. */
 fun pathText(path: String) = path.replace("/", "/\u200E")

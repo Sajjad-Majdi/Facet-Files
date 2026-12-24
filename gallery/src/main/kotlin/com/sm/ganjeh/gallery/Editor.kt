@@ -286,12 +286,15 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     ) {
         val w = work
         val head: @Composable () -> Unit = {
-            Hands { Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Ic.close, tr("بستن", "Close")) { quit() }
-                Spacer(Modifier.weight(1f))
-                IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
-                IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
-            } }
+            // the way out stands where the reading starts; undo and redo keep the order of time at the other end
+            HandRow(
+                Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp),
+                left = { IconBtn(Ic.close, tr("بستن", "Close")) { quit() } },
+                hand = { Hands { Row {
+                    IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
+                    IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
+                } } },
+            ) {}
         }
         val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) } }
         val tools: @Composable (Modifier) -> Unit = { m ->

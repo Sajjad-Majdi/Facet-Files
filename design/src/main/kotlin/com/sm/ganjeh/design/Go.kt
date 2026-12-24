@@ -38,11 +38,11 @@ interface Go {
     fun share(paths: List<String>)
     fun openWith(path: String)
 
-    /** Puts things on the tray, with a short message. */
-    fun carry(paths: List<String>)
+    /** Puts things on the tray. [move] = what they are taken for: true = to be moved, false = to be copied, null = not said. */
+    fun carry(paths: List<String>, move: Boolean? = null)
 
-    /** To the trash with undo, from any pane. */
-    fun trash(paths: List<String>)
+    /** Asks where these go, to the trash (with undo) or away for good, and does it. [done] = one of the two was chosen. */
+    fun trash(paths: List<String>, done: () -> Unit = {})
 
     fun search(inside: String? = null)
     fun settings()

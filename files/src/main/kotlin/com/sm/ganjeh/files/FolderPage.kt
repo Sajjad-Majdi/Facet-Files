@@ -128,6 +128,15 @@ fun TopTap(s: Scroller, root: () -> Unit, atTop: () -> Boolean) {
     ToTop(s)
 }
 
+/** A page with nothing to scroll: a tap on the active pane icon goes straight to [root]. */
+@Composable
+fun BackHome(root: () -> Unit) {
+    if (!LocalOnScreen.current) return
+    val shell = LocalShell.current
+    val first = remember { shell.toTop }
+    LaunchedEffect(shell.toTop) { if (shell.toTop != first) root() }
+}
+
 /** Rows that wait for their content; they show only when reading takes longer than a blink. */
 @Composable
 fun Waiting(pad: PaddingValues) {
@@ -228,7 +237,7 @@ fun FolderPage(path: String, mark: String?) {
     val last = remember { arrayOfNulls<Any>(1) }
     SideEffect { if (last[0] !== items) { if (last[0] != null && (grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 || (last[0] as? List<*>)?.isEmpty() == true)) grid.requestScrollToItem(0); last[0] = items } }
     val chosen = { st.items.orEmpty().filter { it.path in sel }.map { it.e } }
-    if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { keys }, path, fixed) })
+    if (seen) SelectionBar(sel, { desk.main(sel, chosen, fixed) }, { desk.more(sel, chosen, { keys }, path, fixed) }, { keys })
     TopTap(scroller, desk) { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 }
 
     val above = remember(path, volumes, com.sm.ganjeh.design.Lang.fa) { crumbs(path, root, Volumes.title(root)) }

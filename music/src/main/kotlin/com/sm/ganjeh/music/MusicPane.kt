@@ -179,7 +179,7 @@ private fun Root(active: Boolean, acts: Acts, open: (Place, Rect?) -> Unit) {
         },
         under = {
             Tabs(
-                listOf(tr("آهنگ‌ها", "Songs"), tr("آلبوم‌ها", "Albums"), tr("هنرمندان", "Artists"), tr("پوشه‌ها", "Folders"), tr("فهرست‌ها", "Playlists")), pager.targetPage,
+                listOf(tr("آهنگ‌ها", "Songs"), tr("آلبوم‌ها", "Albums"), tr("هنرمندان", "Artists"), tr("پوشه‌ها", "Folders"), tr("فهرست‌های پخش", "Playlists")), pager.targetPage,
             ) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = M.settle()) } }
         },
     ) { pad ->

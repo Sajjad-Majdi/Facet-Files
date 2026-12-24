@@ -6,7 +6,6 @@ import kotlin.math.log10
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sign
 
 /** The sums of the player: how the picture stands in the window and what a finger means. No Android here. */
 object Frame {
@@ -90,18 +89,9 @@ object Frame {
     // ---- fingers ----
 
     /** -1 left, 0 middle, 1 right */
-    fun side(x: Float): Int = if (x < .36f) -1 else if (x > .64f) 1 else 0
+    fun side(x: Float): Int = com.sm.ganjeh.core.Touch.side(x)
 
-    /**
-     * How far a sideways drag seeks. [part] = dragged part of the window, -1..1. Short moves are fine (a third of the window = 25 s),
-     * long ones run through the film.
-     */
-    fun seekBy(part: Float, dur: Long): Long {
-        val p = min(abs(part), 1f)
-        val near = min(75_000f, dur * .8f)
-        val far = min(dur * .9f, 20 * 60_000f)
-        return (sign(part) * (near * p + max(0f, far - near) * p * p * p)).toLong()
-    }
+    fun seekBy(part: Float, dur: Long): Long = com.sm.ganjeh.core.Touch.seekBy(part, dur)
 
     /** Dragging the bar with the finger lifted away from it moves slower. [away] in dp. */
     fun fineness(away: Float): Float = if (away < 40f) 1f else max(.08f, 1f / (1f + (away - 40f) / 45f))

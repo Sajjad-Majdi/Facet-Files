@@ -18,6 +18,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -174,7 +176,8 @@ fun Switch(on: Boolean, modifier: Modifier = Modifier, label: String? = null, on
             val r = size.height * (.32f + .07f * t.coerceIn(0f, 1f))
             // the knob is long while it travels
             val long = (1f - kotlin.math.abs(t * 2 - 1f)).coerceIn(0f, 1f) * r * .7f
-            val x = size.height / 2 + (size.width - size.height) * t
+            // "on" is where the reading goes to
+            val x = size.height / 2 + (size.width - size.height) * if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) 1f - t else t
             drawRoundRect(knob, Offset(x - r - long / 2, size.height / 2 - r), Size(2 * r + long, 2 * r), CornerRadius(r))
         },
     )
@@ -298,6 +301,11 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
             val mode = androidx.compose.ui.graphics.BlendMode.DstIn
             if (l > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 1f - l), Color.Black), 0f, w), size = Size(w, size.height), blendMode = mode)
             if (r > 0f && sc.maxValue != Int.MAX_VALUE) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Black.copy(alpha = 1f - r)), size.width - w, size.width), Offset(size.width - w, 0f), Size(w, size.height), blendMode = mode)
+            // a small arrow says that there are more
+            val g = 16.dp.toPx()
+            if (sc.maxValue != Int.MAX_VALUE) for ((side, on) in arrayOf(-1 to l, 1 to r)) if (on > 0f) translate(if (side < 0) 0f else size.width - g, (size.height - g) / 2) {
+                scale(g / 24f, Offset.Zero) { drawPath((if (side < 0) Ic.chevronLeft else Ic.chevronRight).path, p.dim, on, Stroke(2.4f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+            }
         }.horizontalScroll(sc).padding(pad).drawBehind {
             if (w.value > 0f) drawRoundRect(p.soft, Offset(if (rtl) size.width - x.value - w.value else x.value, size.height / 2 - 17.dp.toPx()), Size(w.value, 34.dp.toPx()), CornerRadius(17.dp.toPx()))
         },

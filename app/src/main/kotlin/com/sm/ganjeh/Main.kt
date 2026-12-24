@@ -1,5 +1,9 @@
 package com.sm.ganjeh
 
+import androidx.compose.foundation.layout.absolutePadding
+import com.sm.ganjeh.design.RAIL
+import com.sm.ganjeh.design.Rail
+import com.sm.ganjeh.design.lying
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.core.Animatable
@@ -48,9 +52,11 @@ import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalOnScreen
 import com.sm.ganjeh.design.LocalPalette
 import com.sm.ganjeh.design.Clashes
+import com.sm.ganjeh.design.Deleting
 import com.sm.ganjeh.design.Palette
 import com.sm.ganjeh.design.flowing
 import com.sm.ganjeh.design.LocalShell
+import com.sm.ganjeh.design.Over
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Pane
 import com.sm.ganjeh.design.Shell
@@ -62,10 +68,8 @@ import com.sm.ganjeh.design.panePalette
 import com.sm.ganjeh.design.rememberBackdrop
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
-import com.sm.ganjeh.files.Bin
 import com.sm.ganjeh.files.FilesDoor
 import com.sm.ganjeh.files.FilesPane
-import com.sm.ganjeh.files.TrashPage
 import com.sm.ganjeh.gallery.GalleryDoor
 import com.sm.ganjeh.gallery.GalleryPane
 import com.sm.ganjeh.gallery.PhotoViewer
@@ -81,8 +85,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** What lies over the panes. */
-private class Viewing(val list: List<Pic>, val index: Int, val from: Rect?)
+/** What lies over the panes. [over] = it was opened from the search, which waits under it. */
+private class Viewing(val list: List<Pic>, val index: Int, val from: Rect?, val over: Boolean)
 
 /** The frame of the app: four panes kept alive, the floating bars, and the pages over them. */
 @Composable
@@ -92,6 +96,7 @@ fun Main(activity: MainActivity, first: Int) {
     var viewing by remember { mutableStateOf<Viewing?>(null) }
     var playing by remember { mutableStateOf<Rect?>(null) }
     var search by rememberSaveable { mutableStateOf<String?>(null) }
+    var seek by remember { mutableStateOf(Seek()) }
     var settings by rememberSaveable { mutableStateOf(false) }
     val shell = remember { Shell() }
     val back = rememberBackdrop()
@@ -134,12 +139,29 @@ fun Main(activity: MainActivity, first: Int) {
                 }
             }
 
-            private fun ask(path: String, k: FilesDoor.Ask.Kind) { away(); FilesDoor.ask = FilesDoor.Ask(path, null, k); show(Pane.FILES) }
-            override fun folder(path: String, mark: String?) { away(); FilesDoor.ask = FilesDoor.Ask(path, mark); show(Pane.FILES) }
+            private fun ask(path: String, k: FilesDoor.Ask.Kind) {
+                val a = FilesDoor.Ask(path, null, k)
+                if (search == null || k != FilesDoor.Ask.Kind.TEXT && k != FilesDoor.Ask.Kind.PDF) { files(a); return }
+                // the reader of the Files pane lies over the search itself
+                if (Pane.FILES !in alive) alive.add(Pane.FILES)
+                viewing = null; playing = null; readerUp = true
+                FilesDoor.ask = a
+            }
+
+            /** The Files pane for [a]. A search steps aside: Back on the first page of its result brings it back. */
+            private fun files(a: FilesDoor.Ask) {
+                val s = search
+                if (s == null) { seek.parked = null; FilesDoor.ask = a } else seek.park(s, pane, a)
+                readerUp = false
+                away()
+                show(Pane.FILES)
+            }
+
+            override fun folder(path: String, mark: String?) = files(FilesDoor.Ask(path, mark))
             override fun album(dir: String) { away(); GalleryDoor.album = dir; show(Pane.GALLERY) }
             override fun songs(dir: String) { away(); MusicDoor.folder = dir; show(Pane.MUSIC) }
             override fun films(dir: String) { away(); VideoDoor.folder = dir; show(Pane.VIDEO) }
-            override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) { search = null; settings = false; viewing = Viewing(list, index, from) } }
+            override fun photos(list: List<Pic>, index: Int, from: Rect?) { if (list.isNotEmpty()) { settings = false; viewing = Viewing(list, index, from, search != null) } }
             override fun play(songs: List<Song>, index: Int) = Music.play(songs, index)
             override fun nowPlaying(from: Rect?) { if (Music.now.value != null) playing = from ?: Rect.Zero }
             override fun film(uri: String, next: List<String>, from: Rect?, at: Long) {
@@ -157,9 +179,9 @@ fun Main(activity: MainActivity, first: Int) {
             }
 
             override fun openWith(path: String) { if (!Out.openWith(activity, path)) Toaster.show(tr("برنامه‌ای برای باز کردن آن نیست", "No app can open it"), danger = true) }
-            override fun carry(paths: List<String>) = pickUp(paths)
-            override fun trash(paths: List<String>) { FileOps.trash(paths).tell() }
-            override fun search(inside: String?) { search = inside ?: "" }
+            override fun carry(paths: List<String>, move: Boolean?) = pickUp(paths, move)
+            override fun trash(paths: List<String>, done: () -> Unit) = Deleting.files(paths, done)
+            override fun search(inside: String?) { seek = Seek(); search = inside ?: "" }
             override fun settings() { settings = true }
         }
     }
@@ -180,22 +202,31 @@ fun Main(activity: MainActivity, first: Int) {
         val started = LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle().value.isAtLeast(Lifecycle.State.STARTED)
         val turn = rememberTurn(pane)
         val glass = List(4) { flowing(panePalette(it)) }
-        Box(Modifier.fillMaxSize()) {
-            Panes(turn, glass, pane, alive, back, covered, started)
+        ParkedSearch(seek, pane, search, settings) { inside, from -> show(from); search = inside }
+        Box(Modifier.fillMaxSize().goesOn { seek }) {
+            val side = lying
+            // the bar at the side is not part of the pages
+            Box(Modifier.fillMaxSize().drawBehind { drawRect(lerp(glass[turn.from].bg, glass[turn.to].bg, turn.part.coerceIn(0f, 1f))) }.absolutePadding(right = if (side) RAIL else 0.dp)) { Panes(turn, glass, pane, alive, back, covered, started) }
             // the dock takes its colours from the same motion as the pages
             CompositionLocalProvider(LocalPalette provides Palette.mix(glass[turn.from], glass[turn.to], turn.part), LocalOnScreen provides (started && !covered)) {
-                Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter)) {
+                Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter).absolutePadding(right = if (side) RAIL else 0.dp)) {
                     ToastStrip()
                     OpStrip()
                     TrayStrip(pane)
                 }
+                if (side) Rail(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(androidx.compose.ui.AbsoluteAlignment.CenterRight))
             }
         }
-        search?.let { s -> Tint(panePalette(pane)) { SearchPage(s) { search = null } } }
+        search?.let { s -> Tint(panePalette(pane)) { SearchPage(s, seek) { search = null; readerUp = false; seek = Seek() } } }
         if (settings) Tint(panePalette(pane)) { SettingsPage(::show) { settings = false } }
-        viewing?.let { v -> Tint(panePalette(Pane.GALLERY)) { PhotoViewer(v.list, v.index, v.from) { if (viewing === v) viewing = null } } }
+        viewing?.let { v ->
+            Tint(panePalette(Pane.GALLERY)) {
+                val viewer = @Composable { PhotoViewer(v.list, v.index, v.from) { if (viewing === v) viewing = null } }
+                if (v.over) Over(viewer) else viewer()
+            }
+        }
         playing?.let { r -> Tint(panePalette(Pane.MUSIC)) { NowPlaying(r.takeIf { it != Rect.Zero }) { playing = null } } }
-        Clashes()
+        Tint(panePalette(if (viewing != null) Pane.GALLERY else pane)) { Clashes() }
     }
 }
 
@@ -251,12 +282,11 @@ private fun Panes(turn: Turn, glass: List<Palette>, pane: Int, alive: List<Int>,
                 },
             ) {
                 val active = i == pane && !covered
-                val go = LocalGo.current
                 // glass inside of the panes must not look at the layer it is part of (it would draw itself for ever)
-                CompositionLocalProvider(LocalOnScreen provides (on && !covered && started), LocalBackdrop provides null, LocalPalette provides glass[i]) {
+                CompositionLocalProvider(LocalOnScreen provides (started && (on && !covered || readerUp && i == Pane.FILES)), LocalBackdrop provides null, LocalPalette provides glass[i]) {
                         when (i) {
                             Pane.FILES -> FilesPane(active)
-                            Pane.GALLERY -> GalleryPane(active) { back, root -> TrashPage(back, root, go::folder, Bin.PHOTOS.bit or Bin.FILMS.bit) }
+                            Pane.GALLERY -> GalleryPane(active)
                             Pane.MUSIC -> MusicPane(active)
                             else -> VideoPane(active)
                         }

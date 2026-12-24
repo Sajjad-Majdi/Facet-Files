@@ -108,6 +108,13 @@ fun PhotoWall(
     var width by remember { mutableIntStateOf(0) }
     val fa = Lang.fa
     val open by rememberUpdatedState(onOpen)
+    val list by rememberUpdatedState(items)
+    // the wall may still show the list before this one: what the finger sees is what opens
+    fun tapped(i: Int) {
+        val q = state.plan?.items?.getOrNull(i) ?: return
+        val at = if (list.getOrNull(i)?.id == q.id) i else list.indexOfFirst { it.id == q.id }
+        if (at >= 0) open(at, state.rectOf(i))
+    }
     LaunchedEffect(items, dated, width, density.density, fa) {
         val before = state.plan
         if (width == 0 || before?.fits(items, dated, width, density.density, fa) == true) return@LaunchedEffect
@@ -125,7 +132,7 @@ fun PhotoWall(
         {
             Box(Modifier.fillMaxWidth()) { head?.invoke() }
             Box(Modifier.fillMaxSize()) { com.sm.ganjeh.design.Hands { Scrub(state, pad) } }
-            Spoken(state, sel) { open(it, state.rectOf(it)) }
+            Spoken(state, sel) { tapped(it) }
         },
         modifier.fillMaxSize().clipToBounds()
             .onGloballyPositioned { state.origin = it.positionInRoot() }
@@ -134,7 +141,7 @@ fun PhotoWall(
                 scrollBy { _, dy -> scope.launch { state.by(dy) }; true }
             }
             .scrollable(state.scroll, Orientation.Vertical)
-            .pointerInput(state, sel, painter) { touch(state, painter, sel, scope, buzz) { i -> open(i, state.rectOf(i)) } }
+            .pointerInput(state, sel, painter) { touch(state, painter, sel, scope, buzz) { i -> tapped(i) } }
             .drawBehind { painter.p = p; painter.sel = sel; with(painter) { paint() } },
     ) { m, c ->
         val h = m[0].measure(Constraints(minWidth = c.maxWidth, maxWidth = c.maxWidth))
@@ -348,10 +355,16 @@ private fun Scrub(s: WallState, pad: PaddingValues) {
                 },
         )
         if (grow > .01f && plan.dated) {
+            val under = with(LocalDensity.current) { 19.dp.toPx() }
             val month by remember(plan, level) {
                 derivedStateOf {
                     val l = plan.level(level)
-                    if (l.count == 0) "" else plan.title(Level.MONTH, plan.monthOf(l.rows[l.rowAt((s.y + s.topPad).toInt())]))
+                    if (l.count == 0) "" else {
+                        // never older or newer than the date line that is held under the title: the same rule as the painter's
+                        val line = (s.y + s.topPad).toInt()
+                        val held = l.groups[l.groupAt(line + (under - l.spec.head * .56f).toInt())]
+                        plan.title(Level.MONTH, plan.monthOf(max(l.rows[l.rowAt(line)], held)))
+                    }
                 }
             }
             LaunchedEffect(month) { if (held) buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }

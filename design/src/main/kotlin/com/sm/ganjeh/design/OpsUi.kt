@@ -110,9 +110,51 @@ fun Op.tell(quiet: Boolean = false, whole: () -> Unit = {}, then: (Summary) -> U
     return this
 }
 
-/** Opens the question of the running operation, wherever the user is. Every window that starts operations has it once. */
+/** Every delete button of the app asks here where the things go: to the trash, or away for good. The sheet itself is the question, nothing asks again. */
+object Deleting {
+    internal class Wish(val title: String, val trash: () -> Unit, val forever: () -> Unit)
+
+    internal var now by mutableStateOf<Wish?>(null)
+
+    fun ask(title: String, trash: () -> Unit, forever: () -> Unit) { now = Wish(title, trash, forever) }
+
+    /** For plain files; [done] is called when one of the two was chosen, so that a selection stays when nothing was. */
+    fun files(paths: List<String>, done: () -> Unit = {}) {
+        if (paths.isEmpty()) return
+        // "forever" takes all that lies in a folder: the question says so
+        val dirs = if (paths.size > 300) 0 else paths.count { java.io.File(it).isDirectory }
+        val what = when (dirs) {
+            0 -> things(paths.size)
+            paths.size -> tr("${Fmt.count(dirs, "پوشه", "folder", "folders")} با همه محتوا", "${Fmt.count(dirs, "پوشه", "folder", "folders")} with everything inside")
+            else -> tr("${things(paths.size)} با همه محتوای پوشه‌ها", "${things(paths.size)} with everything inside the folders")
+        }
+        ask(tr("حذف $what", "Delete $what"), { FileOps.trash(paths).tell(); done() }, { FileOps.deleteForever(paths).tell(); done() })
+    }
+}
+
+@Composable
+private fun DeleteSheet() {
+    val w = Deleting.now ?: return
+    key(w) {
+        // a question nobody answered goes with its window; it must not come up over another one
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (Deleting.now === w) Deleting.now = null }
+        Sheet({ if (Deleting.now === w) Deleting.now = null }, w.title) {
+            val close = LocalClose.current
+            // two quick taps are one answer
+            var said by remember { mutableStateOf(false) }
+            fun say(f: () -> Unit) { if (said) return; said = true; f(); close() }
+            Buttons {
+                Btn(tr("حذف همیشگی", "Delete forever"), { say(w.forever) }, Modifier.weight(1f), kind = BtnKind.DANGER)
+                Btn(tr("سطل زباله", "To the trash"), { say(w.trash) }, Modifier.weight(1f), icon = Ic.trash)
+            }
+        }
+    }
+}
+
+/** Opens the question of the running operation and the one of [Deleting], wherever the user is. Every window that starts operations has it once. */
 @Composable
 fun Clashes() {
+    DeleteSheet()
     val op by FileOps.current.collectAsStateWithLifecycle()
     var held by remember { mutableStateOf<Pair<Op, Clash>?>(null) }
     op?.let { o ->

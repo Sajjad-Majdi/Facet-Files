@@ -207,13 +207,13 @@ fun Ask(title: String, action: String, onClose: () -> Unit, danger: Boolean = tr
     }
 }
 
-/** The button row at the end of a sheet: the main one goes last (right). */
+/** The button row at the end of a sheet: the main one goes last (right). [field] = a text field stands right above: the handles of its selection need room. */
 @Composable
-fun Buttons(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
-    Hands { Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), content = content) }
+fun Buttons(modifier: Modifier = Modifier, field: Boolean = false, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
+    Hands { Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (field) 30.dp else 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), content = content) }
 
 /** One entry of a menu. */
-class Entry(val text: String, val icon: Icon? = null, val checked: Boolean = false, val danger: Boolean = false, val onClick: () -> Unit)
+class Entry(val text: String, val icon: Icon? = null, val checked: Boolean = false, val danger: Boolean = false, /** the filled one of a selection bar */ val main: Boolean = false, /** a line above it: not one of the harmless ones */ val apart: Boolean = false, val onClick: () -> Unit)
 
 /** An icon button that opens a menu growing out of it. A second tap (or a tap anywhere) closes it. */
 @Composable
@@ -263,7 +263,7 @@ fun Menu(from: Rect, onClose: () -> Unit, entries: () -> List<Entry>) = Over {
                 .verticalScroll(rememberScrollState())
                 .padding(6.dp),
         ) {
-            for (e in list) Row(
+            for (e in list) { if (e.apart) Spacer(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).height(1.dp).background(p.line)); Row(
                 Modifier.fillMaxWidth().tap(S.small, .02f) { leave(e.onClick) }.padding(horizontal = 12.dp).height(44.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
@@ -271,7 +271,7 @@ fun Menu(from: Rect, onClose: () -> Unit, entries: () -> List<Entry>) = Over {
                 if (e.icon != null) Glyph(e.icon, size = 20.dp, color = if (e.danger || e.checked) col else p.dim)
                 Txt(e.text, Modifier.weight(1f), if (e.checked) T.strong else T.body, col)
                 if (e.checked) Glyph(Ic.check, size = 18.dp, color = p.accent)
-            }
+            } }
         }
     }
 }
