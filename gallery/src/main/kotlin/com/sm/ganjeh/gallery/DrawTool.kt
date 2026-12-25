@@ -44,7 +44,6 @@ import com.sm.ganjeh.design.Buttons
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Field
 import com.sm.ganjeh.design.Ic
-import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.LocalClose
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.S
@@ -234,7 +233,7 @@ internal fun straight(angle: Float, upright: Float): Float {
     return if (abs(off) < 3f) angle - off else angle
 }
 
-/** Thickness and tools, below them the colours. */
+/** Thickness, below it the colours. */
 @Composable
 internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
     val p = C
@@ -251,7 +250,6 @@ internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
     val thick by animateFloatAsState(pen.dp(v), M.move(), label = "")
     val ring by animateFloatAsState(if (pen == Pen.ERASER) 1f else 0f, M.slowFade, label = "")
     val see by animateFloatAsState(if (pen == Pen.MARKER) .5f else 1f, M.slowFade, label = "")
-    fun choose(x: Pen) { if (pad.pen != x) { pad.pen = x; pad.pick(0) } }
     // tools for the hand: the same places in every language
     Hands { Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(
@@ -271,10 +269,6 @@ internal fun DrawTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.Spac
             },
             Modifier.weight(1f), label = tr("ضخامت", "Thickness"), onDone = { held?.let(w::step); held = null },
         )
-        IconBtn(Ic.eraser, tr("پاک‌کن", "Eraser"), active = pen == Pen.ERASER) { choose(Pen.ERASER) }
-        IconBtn(Ic.type, tr("نوشته", "Text"), active = pen == Pen.TEXT) { choose(Pen.TEXT) }
-        IconBtn(Ic.highlighter, tr("ماژیک", "Highlighter"), active = pen == Pen.MARKER) { choose(Pen.MARKER) }
-        IconBtn(Ic.edit, tr("قلم", "Pen"), active = pen == Pen.PEN) { choose(Pen.PEN) }
     } }
     Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).usable(pen != Pen.ERASER)) {
         for (x in COLOURS) {
