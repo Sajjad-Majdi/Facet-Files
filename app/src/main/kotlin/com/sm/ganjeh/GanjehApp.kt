@@ -24,6 +24,7 @@ class GanjehApp : Application() {
         language(resources.configuration)
         Index.repair = Repair::tag
         Store.start()
+        ShotWatch.start(this)
         com.sm.ganjeh.core.Music.picture = ::windowOf
         MusicWidget.watch()
         FileOps.start(this)

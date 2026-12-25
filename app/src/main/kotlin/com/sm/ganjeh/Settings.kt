@@ -1,5 +1,13 @@
 package com.sm.ganjeh
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.sm.ganjeh.design.Toaster
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawWithContent
@@ -95,9 +103,30 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
             val keep = listOf(7, 30, 90, 0)
             Tabs(keep.map { if (it == 0) tr("همیشه", "Always") else Fmt.count(it, "روز", "day", "days") }, keep.indexOf(days).coerceAtLeast(0)) { Prefs.trashDays.value = keep[it] }
             Line(tr("فایل‌های پنهان", "Hidden files"), Modifier.padding(top = 8.dp), Ic.eye, end = { Switch(hidden, onChange = null) }) { Prefs.showHidden.value = !hidden }
+            ShotOffer()
             Head(tr("آیکون جدا روی صفحه اصلی", "Own icon on the home screen"))
             for (i in 0..3) Line(paneName(i), icon = paneIcon(i), end = { com.sm.ganjeh.design.Glyph(Ic.plus, color = C.accent) }) { pin(i) }
             Txt(tr("فایل‌نما", "Facet Files") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
+        }
+    }
+}
+
+/** The switch of [ShotWatch]; it asks for the notification permission when it needs it. */
+@Composable
+private fun ShotOffer() {
+    val c = LocalContext.current
+    val on by ShotWatch.on.flow.collectAsStateWithLifecycle()
+    fun refused() = Toaster.show(tr("اجازه‌ی اعلان داده نشده", "Notifications are not allowed"), tr("تنظیمات", "Settings"), danger = true) {
+        c.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, c.packageName))
+    }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) ShotWatch.set(c, true) else refused() }
+    Head(tr("اسکرین‌شات", "Screenshots"))
+    Line(tr("اعلان برای ویرایش اسکرین‌شات", "Offer to edit new screenshots"), icon = Ic.edit, end = { Switch(on, onChange = null) }) {
+        when {
+            on -> ShotWatch.set(c, false)
+            c.getSystemService(NotificationManager::class.java).areNotificationsEnabled() -> ShotWatch.set(c, true)
+            Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED -> ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else -> refused()
         }
     }
 }
