@@ -69,11 +69,16 @@ internal class Library(
     val videos: Album,
     val shots: Album,
     val memories: List<Memory>,
+    /** photos with a face, and photos of documents: found by [Finds] */
+    val faces: Album = Album(Albums.FACES, "", emptyList()),
+    val docs: Album = Album(Albums.DOCS, "", emptyList()),
 ) {
     fun album(key: String): Album? = when (key) {
         Albums.FAV -> favourites
         Albums.VIDEOS -> videos
         Albums.SHOTS -> shots
+        Albums.FACES -> faces
+        Albums.DOCS -> docs
         else -> places.find { it.key == key }
     }
 
@@ -85,6 +90,8 @@ internal object Albums {
     const val FAV = "*fav"
     const val VIDEOS = "*videos"
     const val SHOTS = "*shots"
+    const val FACES = "*faces"
+    const val DOCS = "*docs"
     /** the photos and videos in the trash */
     const val BIN = "*bin"
 
@@ -93,7 +100,7 @@ internal object Albums {
 
     /** null = not read yet */
     val library: StateFlow<Library?> by lazy {
-        combine(Index.pics.filterNotNull(), combine(Marks.hidden.flow, Marks.pinned.flow, Marks.made.flow) { _, _, _ -> }, snapshotFlow { Lang.fa }, leaving) { pics, _, _, gone -> make(pics, gone) }
+        combine(Index.pics.filterNotNull(), combine(Marks.hidden.flow, Marks.pinned.flow, Marks.made.flow) { _, _, _ -> }, snapshotFlow { Lang.fa }, leaving, Finds.found) { pics, _, _, gone, found -> make(pics, gone, found) }
             .flowOn(Dispatchers.Default).stateIn(Core.scope, SharingStarted.WhileSubscribed(5000), null)
     }
 
@@ -105,6 +112,8 @@ internal object Albums {
         dir == FAV -> tr("پسندیده‌ها", "Favourites")
         dir == VIDEOS -> tr("ویدیوها", "Videos")
         dir == SHOTS -> tr("اسکرین‌شات‌ها", "Screenshots")
+        dir == FACES -> tr("افراد", "People")
+        dir == DOCS -> tr("مدارک", "Documents")
         isCamera(dir) -> tr("دوربین", "Camera")
         isShots(dir) -> tr("اسکرین‌شات‌ها", "Screenshots")
         dir.endsWith("/Download") -> tr("دانلودها", "Downloads")
@@ -114,7 +123,7 @@ internal object Albums {
 
     private const val ROOT = "/storage/emulated/0"
 
-    private fun make(pics: List<Pic>, gone: Set<String>): Library {
+    private fun make(pics: List<Pic>, gone: Set<String>, found: Kept): Library {
         val seen = if (gone.isEmpty()) pics else pics.filter { it.path !in gone }
         val hid = Marks.list(Marks.hidden).toHashSet()
         val pins = Marks.list(Marks.pinned)
@@ -130,7 +139,9 @@ internal object Albums {
         return Library(
             all, big, rest, off, screens,
             Album(FAV, tr("پسندیده‌ها", "Favourites"), seen.filter { it.fav }), Album(VIDEOS, tr("ویدیوها", "Videos"), all.filter { it.isVideo }),
-            Album(SHOTS, tr("اسکرین‌شات‌ها", "Screenshots"), shots), memories(all),
+            Album(SHOTS, tr("اسکرین‌شات‌ها", "Screenshots"), shots),
+            memories(all),
+            Album(FACES, tr("افراد", "People"), all.filter { it.id in found.faces }), Album(DOCS, tr("مدارک", "Documents"), all.filter { it.id in found.docs }),
         )
     }
 

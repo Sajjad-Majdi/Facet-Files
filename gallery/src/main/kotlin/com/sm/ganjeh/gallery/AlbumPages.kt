@@ -76,6 +76,7 @@ internal fun AlbumsTab(lib: Library, pad: PaddingValues, stack: Stack<String>, a
     var gone by remember { mutableStateOf(0) }
     LaunchedEffect(trash) { gone = binned().size }
     var menu by remember { mutableStateOf<Pair<Album, Rect>?>(null) }
+    if (active) LaunchedEffect(lib.all) { Finds.wake(lib.all) }
     LazyVerticalGrid(
         GridCells.Fixed(6), Modifier.fillMaxSize(), gs,
         PaddingValues(S.margin, pad.calculateTopPadding() + 4.dp, S.margin, pad.calculateBottomPadding()),
@@ -92,6 +93,12 @@ internal fun AlbumsTab(lib: Library, pad: PaddingValues, stack: Stack<String>, a
                 Quick(Ic.video, lib.videos.name, lib.videos.pics.size, Modifier.weight(1f)) { stack.push(Albums.VIDEOS) }
                 Quick(Ic.phone, lib.shots.name, lib.shots.pics.size, Modifier.weight(1f)) { stack.push(Albums.SHOTS) }
                 Quick(Ic.trash, tr("حذف‌شده‌ها", "Deleted"), gone, Modifier.weight(1f)) { stack.push(Albums.BIN) }
+            }
+        }
+        item("found", { GridItemSpan(6) }, 4) {
+            Row(Modifier.animateItem().fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                Quick(Ic.users, lib.faces.name, lib.faces.pics.size, Modifier.weight(1f)) { stack.push(Albums.FACES) }
+                Quick(Ic.file, lib.docs.name, lib.docs.pics.size, Modifier.weight(1f)) { stack.push(Albums.DOCS) }
             }
         }
         itemsIndexed(lib.rest, { _, a -> a.key }, { _, _ -> GridItemSpan(2) }, { _, _ -> 2 }) { _, a -> Card(a, 1f, false, Modifier.animateItem(), { menu = a to it }) { stack.push(a.key) } }
@@ -174,6 +181,9 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
     val sel = remember { Selection<Long>() }
     var adding by remember { mutableStateOf(false) }
     val shell = LocalShell.current
+    val looked = key == Albums.FACES || key == Albums.DOCS
+    val kept by Finds.found.collectAsStateWithLifecycle()
+    if (active && looked && lib != null) LaunchedEffect(lib.all) { Finds.wake(lib.all) }
     if (active) {
         PickBar(sel, a?.pics.orEmpty(), go)
         // the tray can be put down in an album as in a folder
@@ -194,7 +204,9 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
             lib == null -> Box(Modifier.padding(pad)) { Late { Loading() } }
             a == null || a.pics.isEmpty() -> Box(Modifier.fillMaxSize().padding(pad), Alignment.Center) {
                 Empty(
-                    when (key) { Albums.FAV -> Ic.heart; Albums.VIDEOS -> Ic.video; else -> Ic.image }, tr("این آلبوم خالی است", "This album is empty"),
+                    when (key) { Albums.FAV -> Ic.heart; Albums.VIDEOS -> Ic.video; Albums.FACES -> Ic.users; Albums.DOCS -> Ic.file; else -> Ic.image },
+                    if (looked && kept.seen < kept.of) tr("در حال بررسی عکس‌ها: ", "Looking through the photos: ") + Fmt.num(kept.seen) + tr(" از ", " of ") + Fmt.num(kept.of)
+                    else tr("این آلبوم خالی است", "This album is empty"),
                     action = if (key.startsWith("/")) tr("افزودن عکس", "Add photos") else null,
                 ) { adding = true }
             }
