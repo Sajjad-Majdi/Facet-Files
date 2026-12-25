@@ -1,11 +1,11 @@
 package com.sm.ganjeh.gallery
 
+import androidx.exifinterface.media.ExifInterface
 import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.pathText
 import com.sm.ganjeh.design.parts
 import android.content.Intent
 import android.graphics.BitmapFactory
-import android.media.ExifInterface
 import android.media.MediaScannerConnection
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility

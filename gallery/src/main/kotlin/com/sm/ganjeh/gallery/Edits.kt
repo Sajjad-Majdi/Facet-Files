@@ -11,7 +11,8 @@ import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.media.ExifInterface
+import android.os.Build
+import androidx.exifinterface.media.ExifInterface
 import com.sm.ganjeh.core.Core
 import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.ops.Names
@@ -252,6 +253,7 @@ internal object Render {
             val out = Bitmap.createBitmap(ow, oh, Bitmap.Config.ARGB_8888)
             if (!Facts.writable(pic.name) || pic.name.endsWith("jpg", true) || pic.name.endsWith("jpeg", true)) out.setHasAlpha(false)
             val c = Canvas(out)
+            val hdr = if (Build.VERSION.SDK_INT >= 34) Hdr(ow, oh) else null
             // from the upright picture to the result
             val m = Matrix()
             e.place(m, w, h)
@@ -264,9 +266,11 @@ internal object Render {
             if (soft != null) {
                 m.preScale(w.toFloat() / soft.width, h.toFloat() / soft.height)
                 c.drawBitmap(soft, m, paint)
-            } else { c.save(); pieces(p!!, c, m, paint, ow, oh, k); c.restore() }
+                hdr?.add(soft, m, RectF(0f, 0f, soft.width.toFloat(), soft.height.toFloat()))
+            } else { c.save(); pieces(p!!, c, m, paint, ow, oh, k, hdr); c.restore() }
             if (e.vignette > 0f) c.drawRect(0f, 0f, ow.toFloat(), oh.toFloat(), Paint(Paint.DITHER_FLAG).apply { shader = vignette(e.vignette, ow.toFloat(), oh.toFloat()) })
-            if (e.marks.isNotEmpty()) { c.concat(drawn); Painter().all(c, e.marks, e.flip) }
+            if (e.marks.isNotEmpty()) { c.concat(drawn); Painter().all(c, e.marks, e.flip); hdr?.cover(drawn, e.marks, e.flip) }
+            hdr?.into(out)
             return out
         } finally {
             p?.close()
@@ -274,7 +278,7 @@ internal object Render {
         }
     }
 
-    private fun pieces(p: Pieces, c: Canvas, upright: Matrix, paint: Paint, ow: Int, oh: Int, k: Float) {
+    private fun pieces(p: Pieces, c: Canvas, upright: Matrix, paint: Paint, ow: Int, oh: Int, k: Float, hdr: Hdr?) {
         val m = Matrix(p.turn).apply { postConcat(upright) }
         val sample = if (k <= .5f) 2 else 1
         val z = 1024
@@ -291,6 +295,7 @@ internal object Render {
             val r = Rect(max(0, x - 4), max(0, y - 4), min(p.w, x + z + 4), min(p.h, y + z + 4))
             val b = p.read(r, sample, true) ?: error("piece $r")
             c.drawBitmap(b, null, RectF(r), over)
+            hdr?.add(b, m, RectF(r))
             b.recycle()
         }
     }
@@ -308,7 +313,7 @@ internal object Render {
     }
 
     private val KEEP = arrayOf(
-        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, "LensMake", "LensModel", ExifInterface.TAG_DATETIME,
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL, ExifInterface.TAG_LENS_MAKE, ExifInterface.TAG_LENS_MODEL, ExifInterface.TAG_DATETIME,
         ExifInterface.TAG_DATETIME_ORIGINAL, ExifInterface.TAG_DATETIME_DIGITIZED, ExifInterface.TAG_OFFSET_TIME, ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
         ExifInterface.TAG_OFFSET_TIME_DIGITIZED, ExifInterface.TAG_SUBSEC_TIME, ExifInterface.TAG_SUBSEC_TIME_ORIGINAL, ExifInterface.TAG_SUBSEC_TIME_DIGITIZED,
         ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_ISO_SPEED_RATINGS, ExifInterface.TAG_FOCAL_LENGTH,

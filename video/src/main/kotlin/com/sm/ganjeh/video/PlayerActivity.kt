@@ -443,7 +443,7 @@ class PlayerActivity : ComponentActivity() {
             runCatching {
                 val v = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "$name.jpg"); put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Ganjeh"); put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/Facet Files"); put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val to = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
                 u = to
