@@ -1,5 +1,6 @@
 package com.sm.ganjeh.video
 
+import com.sm.ganjeh.design.ViewSwitch
 import com.sm.ganjeh.design.HandRow
 import com.sm.ganjeh.design.Onward
 import com.sm.ganjeh.design.nameAlign
@@ -316,11 +317,10 @@ private fun Home(room: Room?, sort: Int) {
         paneName(3),
         actions = {
             SortButton(sort)
+            val views = listOf(Triple(1, Ic.list, tr("فهرست", "List")), Triple(2, Ic.image, tr("کاشی بزرگ", "Large tiles")), Triple(3, Ic.grid, tr("کاشی کوچک", "Small tiles")))
+            ViewSwitch(views, views[cols.coerceIn(1, 3) - 1], { it.third }, { columns.value = it.first }) { v, ink -> Glyph(v.second, size = 18.dp, color = ink) }
             MenuButton(Ic.more, tr("بیشتر", "More")) {
                 listOf(
-                    Entry(tr("فهرست", "List"), Ic.list, cols == 1) { columns.value = 1 },
-                    Entry(tr("کاشی بزرگ", "Large tiles"), Ic.image, cols == 2) { columns.value = 2 },
-                    Entry(tr("کاشی کوچک", "Small tiles"), Ic.grid, cols == 3) { columns.value = 3 },
                     Entry(tr("باز کردن پیوند", "Open a link"), Ic.link) { link = true },
                     Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
                 )

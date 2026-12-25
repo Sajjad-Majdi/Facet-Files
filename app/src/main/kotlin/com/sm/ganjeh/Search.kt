@@ -421,11 +421,6 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
             }
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = if (tight) 0.dp else 18.dp, bottom = if (tight) 0.dp else 10.dp),
         ) {
-            androidx.compose.animation.AnimatedVisibility(now != null && !tight, enter = M.growIn, exit = M.growOut) {
-                var last by remember { mutableStateOf(now) }
-                if (now != null) last = now
-                last?.let { Playing(it) }
-            }
             androidx.compose.animation.AnimatedVisibility(!tight, enter = M.growIn, exit = M.growOut) { Filters(seek, inside, span[0]) { months = true } }
             Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = if (tight) 3.dp else 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = focus, plain = true)
         }
@@ -505,24 +500,6 @@ private fun Months(seek: Seek, sieve: Sieve, onClose: () -> Unit) = Sheet(onClos
                 ) { seek.month = m.key; seek.date = Spans.PICKED; close() }
             }
         }
-    }
-}
-
-/** What plays, right here: a song from the results can be stopped without leaving the search. */
-@Composable
-private fun Playing(now: Now) = HandRow(
-    Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp).clip(S.shapeCard).background(C.card).heightIn(min = 52.dp).padding(start = 6.dp, end = 2.dp), 10.dp, fixed = true,
-    hand = {
-        Row {
-            IconBtn(if (now.playing) Ic.pause else Ic.play, if (now.playing) tr("توقف", "Pause") else tr("پخش", "Play"), size = 24.dp, filled = true, color = C.accent) { Music.toggle() }
-            IconBtn(Ic.next, tr("بعدی", "Next"), size = 22.dp, filled = true) { Music.next() }
-        }
-    },
-) {
-    Thumb(now.song.thumb(), Modifier.size(40.dp), 40.dp, S.shapeSmall, Kind.AUDIO)
-    Column(Modifier.weight(1f)) {
-        SwapText(now.song.title, style = T.strong)
-        if (now.song.artist.isNotEmpty()) SwapText(now.song.artist, style = T.small, color = C.dim)
     }
 }
 

@@ -3,6 +3,7 @@ package com.sm.ganjeh.files
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
+import android.os.Environment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -97,14 +98,19 @@ class Desk(val go: Go, val stack: Stack<Place>, private val read: (String, Boole
 
     fun edit(path: String) = read(path, true)
 
+    /** The inside of the phone itself is what the first page shows. */
+    private fun isPhone(path: String) = path == Environment.getExternalStorageDirectory().path
+
     /** Shows a folder and lights [mark] up in it. */
     fun show(path: String, mark: String? = null) {
+        if (mark == null && isPhone(path)) { stack.root(); return }
         val t = stack.top.page
         if (t is Place.Folder && t.path == path) { if (mark != null) made = listOf(mark) } else { FolderState.ahead(path); stack.push(Place.Folder(path, mark)) }
     }
 
     /** Up to a folder of the path chips: back to its page when there is one below. */
     fun up(path: String) {
+        if (isPhone(path)) { stack.root(); return }
         val i = stack.list.indexOfLast { (it.page as? Place.Folder)?.path == path }
         if (i >= 0) { while (stack.list.lastIndex > i) stack.pop() } else stack.reset(listOf(Place.Home, Place.Folder(path)))
     }

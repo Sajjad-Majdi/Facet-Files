@@ -1,5 +1,6 @@
 package com.sm.ganjeh.files
 
+import android.os.Environment
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,7 +66,7 @@ fun FilesPane(active: Boolean) {
         if (gone(stack.top.page.base)) Toaster.show(tr("حافظه جدا شد", "The storage was removed"))
         stack.list.removeAll { gone(it.page.base) }
     }
-    val here = (stack.top.page as? Place.Folder)?.path?.takeIf { p -> !isClosed(p, rootOf(p)) && volumes?.find { it.path == rootOf(p) }?.readOnly != true }
+    val here = if (stack.top.page == Place.Home) Environment.getExternalStorageDirectory().path else (stack.top.page as? Place.Folder)?.path?.takeIf { p -> !isClosed(p, rootOf(p)) && volumes?.find { it.path == rootOf(p) }?.readOnly != true }
     LaunchedEffect(here, active) { if (active) shell.folder = here }
 
     CompositionLocalProvider(LocalDesk provides desk) {

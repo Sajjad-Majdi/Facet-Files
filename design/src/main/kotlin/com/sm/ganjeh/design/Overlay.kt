@@ -213,7 +213,7 @@ fun Buttons(modifier: Modifier = Modifier, field: Boolean = false, content: @Com
     Hands { Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (field) 30.dp else 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp), content = content) }
 
 /** One entry of a menu. */
-class Entry(val text: String, val icon: Icon? = null, val checked: Boolean = false, val danger: Boolean = false, /** the filled one of a selection bar */ val main: Boolean = false, /** a line above it: not one of the harmless ones */ val apart: Boolean = false, val onClick: () -> Unit)
+class Entry(val text: String, val icon: Icon? = null, val checked: Boolean = false, val danger: Boolean = false, /** the filled one of a selection bar */ val main: Boolean = false, /** a line above it: not one of the harmless ones */ val apart: Boolean = false, /** it cannot be taken back: a bar of it and one safe answer shows them as [SafeOrWipe] */ val wipe: Boolean = false, val onClick: () -> Unit)
 
 /** An icon button that opens a menu growing out of it. A second tap (or a tap anywhere) closes it. */
 @Composable

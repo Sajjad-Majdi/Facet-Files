@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.SafeOrWipe
 import com.sm.ganjeh.design.BackBtn
 import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.HandRow
@@ -291,8 +292,10 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
         Hands { Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (pic.isBinned) {
-                Btn(tr("حذف همیشگی", "Delete forever"), { ask = pic }, kind = BtnKind.SOFT, icon = Ic.trash)
-                Btn(tr("برگرداندن", "Restore"), { FileOps.restore(listOf(pic.dir.substringAfterLast('/'))).tell(); stage.remove(pic) }, icon = Ic.restore)
+                SafeOrWipe(
+                    tr("برگرداندن", "Restore"), Ic.restore, { FileOps.restore(listOf(pic.dir.substringAfterLast('/'))).tell(); stage.remove(pic) },
+                    tr("حذف همیشگی", "Delete forever"), { ask = pic },
+                )
                 return@Row
             }
             MenuButton(Ic.more, tr("بیشتر", "More")) { more(pic, ctx, go, onDetails, { name = pic }) { album = pic } }

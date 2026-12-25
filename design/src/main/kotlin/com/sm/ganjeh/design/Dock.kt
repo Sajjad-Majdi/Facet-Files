@@ -377,6 +377,14 @@ private fun Modifier.flingAway(key: Any?, onGone: () -> Unit): Modifier {
 @Composable
 private fun SelectBar(ui: SelectionUi) {
     val p = C
+    val wipe = ui.main.find { it.wipe }
+    val safe = ui.main.find { !it.wipe }
+    if (wipe != null && safe != null && ui.main.size == 2) {
+        Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+            SafeOrWipe(safe.text, safe.icon!!, safe.onClick, wipe.text, wipe.onClick, Modifier.padding(8.dp))
+        }
+        return
+    }
     Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
         // how many, the way out and "all" stand in the head of the page
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {

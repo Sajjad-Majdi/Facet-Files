@@ -1,5 +1,10 @@
 package com.sm.ganjeh.gallery
 
+import com.sm.ganjeh.design.ViewSwitch
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
+import com.sm.ganjeh.design.C
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -111,7 +116,7 @@ internal fun Late(content: @Composable () -> Unit) {
     AnimatedVisibility(on, enter = M.popIn, exit = M.popOut) { content() }
 }
 
-/** The four kinds of level; the pinch knows the steps between them. */
+/** The four kinds of level as a menu, for the photo picker. */
 internal fun levels(s: WallState): List<Entry> {
     val kind = Level.kind(s.level)
     fun entry(text: String, icon: Icon, l: Int) = Entry(text, icon, kind == l) { if (Level.kind(s.level) != l) s.zoomTo(l) }
@@ -119,6 +124,15 @@ internal fun levels(s: WallState): List<Entry> {
         entry(tr("عکس کامل", "Whole photos"), Ic.image, Level.WHOLE), entry(tr("روزها", "Days"), Ic.grid, Level.DAY),
         entry(tr("ماه‌ها", "Months"), Ic.calendar, Level.MONTH), entry(tr("سال‌ها", "Years"), Ic.clock, Level.YEAR),
     )
+}
+
+/** The four kinds of level side by side, out of any menu; the pinch knows the steps between them. */
+@Composable
+internal fun LevelSwitch(s: WallState, modifier: Modifier = Modifier) {
+    val names = mapOf(Level.WHOLE to tr("کامل", "Full"), Level.DAY to tr("روز", "Day"), Level.MONTH to tr("ماه", "Month"), Level.YEAR to tr("سال", "Year"))
+    ViewSwitch(names.keys.toList(), Level.kind(s.level), { names.getValue(it) }, { s.zoomTo(it) }, modifier) { l, ink ->
+        Txt(names.getValue(l), style = T.small.merge(fontWeight = T.strong.fontWeight), color = ink)
+    }
 }
 
 @Composable
@@ -133,10 +147,10 @@ private fun Root(lib: Library?, wall: WallState, stack: Stack<String>, active: B
     Page(
         paneName(1),
         actions = {
+            AnimatedVisibility(tab == 0 && !lib?.all.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) { LevelSwitch(wall) }
             AnimatedVisibility(tab == 1, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.plus, tr("آلبوم تازه", "New album")) { naming = true } }
             MenuButton(Ic.more, tr("بیشتر", "More")) {
-                (if (tab == 0) levels(wall) else emptyList()) +
-                    Entry(tr("سطل زباله", "Trash"), Ic.trash) { stack.push(Albums.BIN) } + Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() }
+                listOf(Entry(tr("سطل زباله", "Trash"), Ic.trash) { stack.push(Albums.BIN) }, Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() })
             }
         },
         under = { Tabs(listOf(tr("همه", "All"), tr("آلبوم‌ها", "Albums")), tab) { i ->

@@ -57,6 +57,7 @@ import com.sm.ganjeh.core.ops.FileOps
 import com.sm.ganjeh.core.ops.Volume
 import com.sm.ganjeh.core.ops.VolumeKind
 import com.sm.ganjeh.core.text.Fmt
+import com.sm.ganjeh.design.Hands
 import com.sm.ganjeh.design.C
 import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
@@ -85,16 +86,14 @@ val VolumeKind.icon: Icon get() = when (this) { VolumeKind.Internal -> Ic.phone;
 /** The colour of a part of the storage, the same on the band, on its row and on the map. "Other files" must not look like the grey of the system. */
 fun Palette.part(g: Group): Color = if (g == Group.REST) tone(310f) else of(g.kind)
 
-/** "9.3 GB free": the number rolls, the words stand beside it. */
+/** "۹٫۳ GB": the number rolls, the unit stands small beside it in Latin letters, the same order in both languages. */
 @Composable
-fun Free(bytes: Long, style: TextStyle, color: Color) = Reads {
-    // the marks around a Persian size belong to texts, not to rolling digits
-    val s = Fmt.size(bytes).filter { it !in '\u2066'..'\u2069' }
-    val i = s.indexOfFirst { it == ' ' || it == '\u00A0' }
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Rolling(s.substring(0, i), style = style, color = color)
-        val unit = s.substring(i + 1)
-        SwapText(tr("$unit آزاد", "$unit free"), style = style, color = color)
+fun Free(bytes: Long, style: TextStyle, color: Color) = Hands {
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        val (n, unit) = Fmt.sizeParts(bytes)
+        Rolling(n, Modifier.alignByBaseline(), style, color)
+        // plain text: a unit that changes (GB to MB) must stay on the line of the number
+        Txt(unit, Modifier.alignByBaseline(), T.small, C.dim)
     }
 }
 

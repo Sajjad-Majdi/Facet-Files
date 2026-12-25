@@ -1,5 +1,6 @@
 package com.sm.ganjeh.gallery
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,9 +49,9 @@ import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
 
 /** A picture or video in the trash. [Pic.id] is below zero: it is not in the library of the phone. Its time is the day it was deleted. */
-private class Binned(val item: TrashItem, val pic: Pic)
+internal class Binned(val item: TrashItem, val pic: Pic)
 
-private suspend fun binned(): List<Binned> = FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
+internal suspend fun binned(): List<Binned> = FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
     Binned(it, Pic(-(it.id.hashCode().toLong() and 0xFFFFFFFFL) - 2, it.path.substringBeforeLast('/'), it.path.substringAfterLast('/'), it.trashed, it.trashed, it.size, 0, 0, if (Kinds.of(it.name) == Kind.VIDEO) 0 else -1, false))
 }
 
@@ -83,7 +84,7 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
         sel,
         {
             listOf(
-                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { wipe = chosen() },
+                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true, wipe = true) { wipe = chosen() },
                 Entry(tr("برگرداندن", "Restore"), Ic.restore) { FileOps.restore(chosen()).tell(); sel.clear() },
             )
         },
@@ -93,16 +94,15 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
         tr("سطل زباله", "Trash"), onBack = { stack.pop() },
         actions = {
             AnimatedVisibility(!pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Btn(tr("خالی کردن", "Empty"), { wipe = seen.orEmpty().map { it.item.id }.takeIf { it.isNotEmpty() } }, kind = BtnKind.DANGER)
-                    MenuButton(Ic.more, tr("بیشتر", "More")) { levels(wall) }
-                }
+                Btn(tr("خالی کردن", "Empty"), { wipe = seen.orEmpty().map { it.item.id }.takeIf { it.isNotEmpty() } }, Modifier.padding(horizontal = 8.dp), kind = BtnKind.DANGER)
             }
         },
         under = if (items.isNullOrEmpty()) null else ({
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Chip(tr("عکس", "Photos"), on = kind == 1, icon = Ic.image) { kind = if (kind == 1) 0 else 1 }
                 Chip(tr("ویدیو", "Videos"), on = kind == 2, icon = Ic.video) { kind = if (kind == 2) 0 else 2 }
+                Spacer(Modifier.weight(1f))
+                LevelSwitch(wall)
             }
         }),
     ) { pad ->

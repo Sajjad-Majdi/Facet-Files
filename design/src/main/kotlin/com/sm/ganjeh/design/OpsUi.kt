@@ -143,10 +143,10 @@ private fun DeleteSheet() {
             // two quick taps are one answer
             var said by remember { mutableStateOf(false) }
             fun say(f: () -> Unit) { if (said) return; said = true; f(); close() }
-            Buttons {
-                Btn(tr("حذف همیشگی", "Delete forever"), { say(w.forever) }, Modifier.weight(1f), kind = BtnKind.DANGER)
-                Btn(tr("سطل زباله", "To the trash"), { say(w.trash) }, Modifier.weight(1f), icon = Ic.trash)
-            }
+            SafeOrWipe(
+                tr("سطل زباله", "To the trash"), Ic.trash, { say(w.trash) }, tr("حذف همیشگی", "Delete forever"), { say(w.forever) },
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), hold = true,
+            )
         }
     }
 }

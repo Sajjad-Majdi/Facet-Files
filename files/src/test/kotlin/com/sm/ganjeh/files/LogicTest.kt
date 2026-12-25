@@ -181,7 +181,7 @@ class LogicTest {
 
     @Test fun firstPageOrder() {
         val (main, quiet) = homeOrder(listOf("Alarms", "Backups", "DCIM", "Download", "Recordings", "Ringtones", "Zed"), { it }, { it != "Recordings" })
-        assertEquals(listOf("Download", "DCIM", "Recordings", "Backups", "Zed"), main)
+        assertEquals(listOf("Backups", "DCIM", "Download", "Recordings", "Zed"), main)
         assertEquals(listOf("Alarms", "Ringtones"), quiet)
     }
 

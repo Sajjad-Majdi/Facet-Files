@@ -99,13 +99,13 @@ import java.io.File
 /** [store] = it is a whole storage. */
 private class Shelf(val path: String, val stamp: Long, val pinned: Boolean, val store: VolumeKind? = null)
 
-/** [quiet] = the empty folders of Android, behind one row. */
-private class Shelves(val main: List<Shelf>, val quiet: List<Shelf>)
+/** [quiet] = the empty folders of Android, behind one row. [files] = what lies loose in the phone itself. */
+private class Shelves(val main: List<Shelf>, val quiet: List<Shelf>, val files: List<Disk>)
 
 /** The list as it was last: coming back to the page it is simply there. */
 private var known: Shelves? = null
 
-/** The first page of the pane: what is new, the storages and folders. The trash is in the menu. Of the space it tells only what is free. */
+/** The first page of the pane, which is the inside of the phone itself: what is new, the other storages, folders and loose files. The trash is in the menu. Of the space it tells only what is free. */
 @Composable
 fun HomePage() {
     val desk = LocalDesk.current
@@ -131,22 +131,26 @@ fun HomePage() {
         if (seen) value = withContext(Io.disk) {
             // the phone itself is there before the storages are read
             val stores = volumes?.sortedBy { it.kind }?.associate { it.path to it.kind }.orEmpty().ifEmpty { mapOf(main to VolumeKind.Internal) }
-            val first = stores.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
-            val up = pins.filter { it !in stores }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
+            val first = stores.filter { it.key != main }.map { (f, k) -> Shelf(f, File(f).lastModified(), f in pins, k) }
+            val up = pins.filter { it !in stores && it != main }.mapNotNull { f -> File(f).takeIf { it.isDirectory }?.let { Shelf(f, it.lastModified(), true) } }
             val name = Comparator<Shelf> { a, b -> NameOrder.compare(nameOf(a.path), nameOf(b.path)) }
-            val rest = File(main).listFiles { f -> f.path !in pins && f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') && f.isDirectory }.orEmpty()
+            val (dirs, loose) = File(main).listFiles { f -> f.name != ".ganjeh-trash" && (hidden || f.name[0] != '.') }.orEmpty().partition { it.isDirectory }
+            val rest = dirs.filter { it.path !in pins }
                 .map { Shelf(it.path, it.lastModified(), false) }.sortedWith(if (byDate) compareByDescending<Shelf> { it.stamp }.then(name) else name)
+            val files = loose.map { Disk(it.path, it.name, false, it.length(), it.lastModified()) }
+                .sortedWith(order(Way(if (byDate) By.DATE else By.NAME, down = byDate)))
             val (folders, quiet) = homeOrder(rest, { nameOf(it.path) }) { Dirs.count(it.path, hidden) == 0 }
-            // the storages, what is pinned, then the folders of the phone
-            Shelves(first + up + folders, quiet)
+            // the other storages, what is pinned, then the folders of the phone
+            Shelves(first + up + folders, quiet, files)
         }.also { known = it }
     }
     var more by rememberSaveable { mutableStateOf(false) }
     val shown = remember(shelves, more) { shelves?.let { if (more) it.main + it.quiet else it.main }.orEmpty() }
-    val keys = remember(shown) { shown.map { it.path } }
+    val loose = shelves?.files.orEmpty()
+    val keys = remember(shown, loose) { shown.map { it.path } + loose.map { it.path } }
     val sel = rememberSelection()
     LaunchedEffect(keys) { if (shelves != null) sel.keep(keys) }
-    val chosen = { shown.filter { it.path in sel }.map { Disk(it.path, if (it.store != null) Volumes.title(it.path) else nameOf(it.path), true, 0, it.stamp) } }
+    val chosen = { shown.filter { it.path in sel }.map { Disk(it.path, if (it.store != null) Volumes.title(it.path) else nameOf(it.path), true, 0, it.stamp) } + loose.filter { it.path in sel } }
     val fixed = { chosen().any { Volumes.readOnly(it.path) } }
     if (seen) SelectionBar(
         sel, { desk.main(sel, chosen, fixed()) },
@@ -169,6 +173,8 @@ fun HomePage() {
         }
         MenuButton(Ic.more, tr("بیشتر", "More")) {
             listOf(
+                Entry(tr("پوشه تازه", "New folder"), Ic.folderPlus) { desk.job = Job.New(main, true) },
+                Entry(tr("فایل متنی تازه", "New text file"), Ic.filePlus) { desk.job = Job.New(main, false) },
                 Entry(tr("فایل‌های پنهان", "Hidden files"), Ic.eye, checked = Prefs.showHidden.value) { Prefs.showHidden.value = !Prefs.showHidden.value },
                 Entry(tr("سطل زباله", "Trash"), Ic.trash) { desk.stack.push(Place.Trash) },
                 Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
@@ -200,6 +206,10 @@ fun HomePage() {
                 }
             }
             if (more) items(quiet, { it.path }, { GridItemSpan(maxLineSpan) }, { "folder" }) { row(it, Modifier.animateItem()) }
+            items(loose, { it.path }, { GridItemSpan(maxLineSpan) }, { "file" }) { x ->
+                val at = remember { Origin() }
+                FileLine(x, at, sel.active, x.path in sel, Modifier.animateItem()) { if (sel.active) sel.toggle(x.path) else desk.open(x.path, false, loose.map { it.path }, at.rect) }
+            }
         }
     }
 }
@@ -288,6 +298,26 @@ private fun FolderLine(x: Shelf, picking: Boolean, on: Boolean, modifier: Modifi
             AnimatedVisibility(x.pinned, enter = M.popIn, exit = M.popOut) { Glyph(Ic.pin, size = 14.dp, color = C.accent) }
             EndSign(picking, on)
         },
+        onClick = onClick,
+    )
+}
+
+/** A file that lies loose in the phone itself, a row like the folders above it. */
+@Composable
+private fun FileLine(x: Disk, at: Origin, picking: Boolean, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val p = C
+    val mark by animateFloatAsState(if (on) 1f else 0f, M.slowFade, label = "")
+    val kind = Kinds.of(x.name)
+    Line(
+        x.name,
+        modifier.semantics { selected = on }.drawBehind { if (mark > 0f) drawRoundRect(p.soft, cornerRadius = CornerRadius(S.small.toPx()), alpha = mark * .75f) },
+        sub = Fmt.size(x.size), pad = 8.dp,
+        lead = {
+            Box(Modifier.size(48.dp, 43.dp), Alignment.Center) {
+                Thumb(remember(x) { Kinds.thumb(x.path, x.modified) }, Modifier.size(43.dp).origin(at), 43.dp, S.shapeSmall, kind)
+            }
+        },
+        tail = { AnimatedVisibility(picking, enter = M.popIn, exit = M.popOut) { Check(on) } },
         onClick = onClick,
     )
 }

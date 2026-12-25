@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.design.SafeOrWipe
 import com.sm.ganjeh.design.BackBtn
 import com.sm.ganjeh.design.FullPage
 import com.sm.ganjeh.design.Glyph
@@ -215,7 +216,7 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
     if (seen) SelectionBar(
         sel, {
             listOf(
-                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true) { ids().let { if (it.isNotEmpty()) { seenOnly = false; ask = it } } },
+                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true, wipe = true) { ids().let { if (it.isNotEmpty()) { seenOnly = false; ask = it } } },
                 Entry(tr("برگرداندن", "Restore"), Ic.undo) { restore(ids(), show); sel.clear() },
             )
         }, all = { items.orEmpty().map { it.path } },
@@ -310,10 +311,10 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onRestore:
     }
     val was = if (t.original.isEmpty()) from(t) else parentOf(t.original).let { wayText(it, rootOf(it), Volumes.title(rootOf(it)), Lang.fa) }
     Line(was, icon = Ic.folder, sub = tr("جای پیشین", "Where it was"), lines = 3)
-    Buttons {
-        Btn(tr("حذف همیشگی", "Delete forever"), onDelete, Modifier.weight(1f), kind = BtnKind.SOFT)
-        Btn(tr("برگرداندن", "Restore"), { onRestore(); close() }, Modifier.weight(1f))
-    }
+    SafeOrWipe(
+        tr("برگرداندن", "Restore"), Ic.undo, { onRestore(); close() }, tr("حذف همیشگی", "Delete forever"), onDelete,
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+    )
 }
 
 /** A picture or a frame of a film over the whole window, to be sure before it is brought back. There is nothing to do with it here. */

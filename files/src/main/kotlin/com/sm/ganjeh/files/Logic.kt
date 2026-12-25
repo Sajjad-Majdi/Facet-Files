@@ -274,18 +274,15 @@ fun isKept(path: String, root: String): Boolean {
     return rel in STANDARD || rel == ".ganjeh-trash" || rel == "android/data" || rel == "android/obb" || rel == "android/media"
 }
 
-private val LEAD = listOf("download", "documents", "dcim", "pictures", "movies", "music", "recordings")
 private val QUIET = setOf("alarms", "android", "audiobooks", "notifications", "podcasts", "recordings", "ringtones")
 
 /**
- * The folders of the first page. First: the main ones of the phone in a fixed order, then every other one as given.
- * Second: the empty ones that only Android uses, by name. They wait behind one row. [empty] is asked for those only.
+ * The folders of the first page. First: all of them in the order as given (the one the user chose). Second: the empty ones that only
+ * Android uses, by name. They wait behind one row. [empty] is asked for those only.
  */
 fun <T> homeOrder(folders: List<T>, name: (T) -> String, empty: (T) -> Boolean): Pair<List<T>, List<T>> {
     val quiet = folders.filter { name(it).lowercase() in QUIET && empty(it) }.sortedBy { name(it).lowercase() }
-    val left = folders.filter { it !in quiet }
-    val lead = LEAD.mapNotNull { n -> left.find { name(it).lowercase() == n } }
-    return lead + left.filter { it !in lead } to quiet
+    return folders.filter { it !in quiet } to quiet
 }
 
 /** Little space is left: under 1 GB, or under a twentieth of a small storage. */

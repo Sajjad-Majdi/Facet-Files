@@ -1,13 +1,13 @@
 package com.sm.ganjeh.gallery
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,7 +50,6 @@ import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.Loading
 import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
-import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.MenuButton
 import com.sm.ganjeh.design.Page
@@ -67,12 +66,15 @@ import com.sm.ganjeh.design.tr
 
 private fun count(n: Int) = Fmt.count(n, "مورد", "item", "items")
 
-/** The albums: the camera and the pinned ones large, then every folder, then the shortcuts that hold something. */
+/** The albums: the camera and the pinned ones large, four shortcuts, then every folder. */
 @Composable
 internal fun AlbumsTab(lib: Library, pad: PaddingValues, stack: Stack<String>, active: Boolean) {
     val go = LocalGo.current
     val gs = rememberLazyGridState()
     Climb(rememberScroller(gs), stack, active)
+    val trash by FileOps.trashVersion.collectAsStateWithLifecycle()
+    var gone by remember { mutableStateOf(0) }
+    LaunchedEffect(trash) { gone = binned().size }
     var menu by remember { mutableStateOf<Pair<Album, Rect>?>(null) }
     LazyVerticalGrid(
         GridCells.Fixed(6), Modifier.fillMaxSize(), gs,
@@ -83,18 +85,16 @@ internal fun AlbumsTab(lib: Library, pad: PaddingValues, stack: Stack<String>, a
             val wide = i == lib.big.lastIndex && i % 2 == 0
             Card(a, if (wide) 3.1f else 1.4f, wide, Modifier.animateItem(), { menu = a to it }) { stack.push(a.key) }
         }
-        itemsIndexed(lib.rest, { _, a -> a.key }, { _, _ -> GridItemSpan(2) }, { _, _ -> 2 }) { _, a -> Card(a, 1f, false, Modifier.animateItem(), { menu = a to it }) { stack.push(a.key) } }
-        val quick = listOf(Ic.heart to lib.favourites, Ic.video to lib.videos, Ic.phone to lib.shots)
-        val some = quick.count { it.second.pics.isNotEmpty() }
-        if (some > 0) item("quick", { GridItemSpan(6) }, 1) {
-            Row(Modifier.animateItem().fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-                for ((icon, a) in quick) AnimatedVisibility(a.pics.isNotEmpty(), Modifier.weight(1f), enter = M.popIn, exit = M.popOut) {
-                    Quick(icon, a.name, a.pics.size, Modifier.fillMaxWidth()) { stack.push(a.key) }
-                }
-                // each keeps a third of the line, also when the others are not there
-                if (some < 3) Spacer(Modifier.weight((3 - some).toFloat()))
+        // under the camera, where the thumb finds them: all four are always there, also the empty ones
+        item("quick", { GridItemSpan(6) }, 1) {
+            Row(Modifier.animateItem().fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                Quick(Ic.heart, lib.favourites.name, lib.favourites.pics.size, Modifier.weight(1f)) { stack.push(Albums.FAV) }
+                Quick(Ic.video, lib.videos.name, lib.videos.pics.size, Modifier.weight(1f)) { stack.push(Albums.VIDEOS) }
+                Quick(Ic.phone, lib.shots.name, lib.shots.pics.size, Modifier.weight(1f)) { stack.push(Albums.SHOTS) }
+                Quick(Ic.trash, tr("حذف‌شده‌ها", "Deleted"), gone, Modifier.weight(1f)) { stack.push(Albums.BIN) }
             }
         }
+        itemsIndexed(lib.rest, { _, a -> a.key }, { _, _ -> GridItemSpan(2) }, { _, _ -> 2 }) { _, a -> Card(a, 1f, false, Modifier.animateItem(), { menu = a to it }) { stack.push(a.key) } }
         if (lib.hidden.isNotEmpty()) {
             item("hidden", { GridItemSpan(6) }, 3) { Head(tr("پنهان از «همه»", "Hidden from All"), Modifier.animateItem()) }
             itemsIndexed(lib.hidden, { _, a -> a.key }, { _, _ -> GridItemSpan(2) }, { _, _ -> 2 }) { _, a -> Card(a, 1f, false, Modifier.animateItem(), { menu = a to it }) { stack.push(a.key) } }
@@ -183,10 +183,11 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
         a?.name ?: Albums.name(key), onBack = { stack.pop() },
         actions = {
             if (key.startsWith("/")) IconBtn(Ic.plus, tr("افزودن عکس", "Add photos")) { adding = true }
-            if (a != null && (a.isDir || a.pics.isNotEmpty())) MenuButton(Ic.more, tr("بیشتر", "More")) {
-                (if (a.pics.isEmpty()) emptyList() else levels(wall)) + if (a.isDir) albumMenu(a, go, { Acts.delete(a.pics) { stack.pop() } }) { stack.pop() } else emptyList()
-            }
+            if (a != null && a.isDir) MenuButton(Ic.more, tr("بیشتر", "More")) { albumMenu(a, go, { Acts.delete(a.pics) { stack.pop() } }) { stack.pop() } }
         },
+        under = if (a == null || a.pics.isEmpty()) null else ({
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.End) { LevelSwitch(wall) }
+        }),
     ) { pad ->
         Climb(wall, stack, active)
         when {
