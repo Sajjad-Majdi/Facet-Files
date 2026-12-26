@@ -6,6 +6,7 @@
  */
 #include <math.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #if defined(__aarch64__)
@@ -49,7 +50,8 @@ struct Sense {
 
     /* the workers */
     pthread_t thread[8];
-    int threads, stop, round, busy, parts;
+    int threads, stop, round, open, busy, parts, step;
+    atomic_int next;
     void (*job)(void *, int, int);
     void *arg;
     pthread_mutex_t lock;
@@ -60,24 +62,34 @@ struct Sense {
     int8_t *packed;
 };
 
-/* ---- the workers: a job is [parts] pieces, taken in runs ---- */
+/* ---- the workers: a job is [parts] pieces, taken a few at a time ---- */
 
-typedef struct { Sense *s; int me; } Who;
+/* Takes pieces of the open job until none is left: a strong core takes more of them than a weak one. */
+static void take_part(Sense *s)
+{
+    void (*const job)(void *, int, int) = s->job;
+    void *const arg = s->arg;
+    const int parts = s->parts, step = s->step;
+    for (;;) {
+        const int from = atomic_fetch_add(&s->next, step);
+        if (from >= parts) return;
+        job(arg, from, from + step < parts ? from + step : parts);
+    }
+}
 
 static void *work(void *arg)
 {
-    Who who = *(Who *)arg;
-    free(arg);
-    Sense *s = who.s;
+    Sense *s = arg;
     int seen = 0;
     pthread_mutex_lock(&s->lock);
     for (;;) {
         while (!s->stop && s->round == seen) pthread_cond_wait(&s->wake, &s->lock);
         if (s->stop) break;
         seen = s->round;
-        const int from = s->parts * who.me / s->threads, to = s->parts * (who.me + 1) / s->threads;
+        if (!s->open) continue; /* it came too late: the others have done it */
+        s->busy++;
         pthread_mutex_unlock(&s->lock);
-        if (to > from) s->job(s->arg, from, to);
+        take_part(s);
         pthread_mutex_lock(&s->lock);
         if (--s->busy == 0) pthread_cond_signal(&s->done);
     }
@@ -87,17 +99,21 @@ static void *work(void *arg)
 
 static void run(Sense *s, int parts, void (*job)(void *, int, int), void *arg)
 {
-    if (s->threads < 2) { job(arg, 0, parts); return; }
+    if (s->threads < 2 || parts < 2) { job(arg, 0, parts); return; }
     pthread_mutex_lock(&s->lock);
     s->job = job;
     s->arg = arg;
     s->parts = parts;
-    s->busy = s->threads - 1;
+    s->step = parts / (s->threads * 6) > 1 ? parts / (s->threads * 6) : 1;
+    atomic_store(&s->next, 0);
+    s->open = 1;
     s->round++;
     pthread_cond_broadcast(&s->wake);
     pthread_mutex_unlock(&s->lock);
-    job(arg, 0, parts / s->threads); /* the caller is the first worker */
+    take_part(s); /* the caller works too */
     pthread_mutex_lock(&s->lock);
+    s->open = 0;
+    /* only those that began are waited for, not one the phone has not woken yet */
     while (s->busy) pthread_cond_wait(&s->done, &s->lock);
     pthread_mutex_unlock(&s->lock);
 }
@@ -726,9 +742,7 @@ Sense *sense_open(const void *map, size_t size, int threads)
     pthread_cond_init(&s->done, 0);
     s->threads = threads < 1 ? 1 : threads > 8 ? 8 : threads;
     for (int i = 1; i < s->threads; i++) {
-        Who *who = malloc(sizeof(Who));
-        if (who) *who = (Who){s, i};
-        if (!who || pthread_create(&s->thread[i], 0, work, who)) { free(who); s->threads = i; break; }
+        if (pthread_create(&s->thread[i], 0, work, s)) { s->threads = i; break; }
     }
     return s;
 }

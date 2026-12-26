@@ -2,6 +2,7 @@ package com.sm.ganjeh.gallery
 
 import android.content.ContentUris
 import android.graphics.Bitmap
+import android.os.BatteryManager
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
@@ -22,6 +23,7 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -331,6 +333,20 @@ object Sense {
         _state.value = State()
     }
 
+    /** The app is looked at or the phone charges, and it is not warm: the strong cores may help. */
+    private fun mayRun(): Boolean {
+        if (Core.app.getSystemService(PowerManager::class.java).currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) return false
+        val me = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+        return me.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND || Core.app.getSystemService(BatteryManager::class.java).isCharging
+    }
+
+    /** The engine for the photos. Not [strong]: half of the processor, its small cores, so the phone stays usable and cool. */
+    private fun reader(strong: Boolean): Net {
+        Process.setThreadPriority(if (strong) Process.THREAD_PRIORITY_DEFAULT + 2 * Process.THREAD_PRIORITY_LESS_FAVORABLE else Process.THREAD_PRIORITY_BACKGROUND)
+        val cores = Runtime.getRuntime().availableProcessors()
+        return net(if (strong) (cores * 3 / 4).coerceIn(2, 6) else (cores / 2).coerceIn(2, 4), false) ?: error("model")
+    }
+
     /** a phone that is hot is left to cool */
     private suspend fun cool() {
         val power = Core.app.getSystemService(PowerManager::class.java)
@@ -346,19 +362,24 @@ object Sense {
         _state.value = State(done = done, all = l.size)
         if (todo.isEmpty()) return
         awake()
-        // half of the processor: the phone stays usable and cool
-        val threads = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
-        val net = net(threads, false) ?: error("model")
+        var strong = mayRun()
+        var asked = SystemClock.elapsedRealtime()
+        var net = reader(strong)
         try {
             val v = FloatArray(SenseNet.WIDE)
             var photos = 0
-            var spent = 0L
+            var one = each.value
             var saved = SystemClock.elapsedRealtime()
             val job = currentCoroutineContext()
             for (p in todo) {
                 job.ensureActive()
                 if (!on.value) return
                 cool()
+                if (SystemClock.elapsedRealtime() - asked > 15_000) {
+                    asked = SystemClock.elapsedRealtime()
+                    // (the engine's threads are as strong as the one that opens it)
+                    if (mayRun() != strong) { val next = reader(!strong); net.close(); net = next; strong = !strong }
+                }
                 val from = SystemClock.elapsedRealtime()
                 val at = ArrayList<Int>()
                 val got = ArrayList<ShortArray>()
@@ -377,14 +398,14 @@ object Sense {
                 } catch (e: Exception) {
                     warn("photo search " + p.name, e)
                 }
-                if (!p.isVideo) { spent += SystemClock.elapsedRealtime() - from; photos++ }
+                // the last ones count most: what is shown is how fast it is now
+                if (!p.isVideo) (SystemClock.elapsedRealtime() - from).let { one = if (photos++ == 0) it else (one * 9 + it) / 10 }
                 synchronized(seen) { seen[p.id] = Seen(p.modified, at.toIntArray(), got.toTypedArray()) }
                 done++
-                val one = if (photos > 0) spent / photos else each.value
                 _state.value = State(done = done, all = l.size, each = one)
                 if (SystemClock.elapsedRealtime() - saved > 30_000) { save(); each.value = one; saved = SystemClock.elapsedRealtime() }
             }
-            if (photos > 0) each.value = spent / photos
+            if (photos > 0) each.value = one
             _state.value = State(done = done, all = l.size)
         } finally {
             net.close()
