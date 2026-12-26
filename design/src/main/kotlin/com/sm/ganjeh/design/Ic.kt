@@ -2,6 +2,7 @@ package com.sm.ganjeh.design
 
 /** Line icons on a 24 px grid. Shapes: Lucide (ISC licence, lucide.dev). Draw them with [Glyph]. */
 object Ic {
+    val mic = Icon("M12 19v3 M19 10v2a7 7 0 0 1-14 0v-2 M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z")
     val textSize = Icon("M15 16l2.536-7.328a1.02 1.02 1 0 1 1.928 0L22 16 M15.697 14h5.606 M2 16l4.039-9.69a.5.5 0 0 1 .923 0L11 16 M3.304 13h6.392")
     val alignJustify = Icon("M3 5h18 M3 12h18 M3 19h18")
     val alignRight = Icon("M21 5H3 M21 12H9 M21 19H7")

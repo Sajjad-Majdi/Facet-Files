@@ -113,6 +113,7 @@ import com.sm.ganjeh.design.LocalGo
 import com.sm.ganjeh.design.LocalShell
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Menu
+import com.sm.ganjeh.design.MicButton
 import com.sm.ganjeh.design.Origin
 import com.sm.ganjeh.design.Page
 import com.sm.ganjeh.design.Pane
@@ -121,8 +122,10 @@ import com.sm.ganjeh.design.Sheet
 import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Thumb
+import com.sm.ganjeh.design.ToastStrip
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.fromRight
+import com.sm.ganjeh.design.hush
 import com.sm.ganjeh.design.lying
 import com.sm.ganjeh.design.origin
 import com.sm.ganjeh.design.parts
@@ -365,7 +368,7 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
             seek.meant = Sense.find(t, library.orEmpty().filter { fits(it, sieve) && (seek.kind < 0 || it.isVideo == (seek.kind == VIDEOS)) })
         }
     }
-    fun keep() { remember(q); keys?.hide() }
+    fun keep() { hush(); remember(q); keys?.hide() }
     // the bar below with the keyboard: the results stand on it
     var bar by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -490,8 +493,10 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
             }
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = if (tight) 0.dp else 18.dp, bottom = if (tight) 0.dp else 10.dp),
         ) {
+            // messages of the page itself: those of the app lie under it
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Alignment.Center) { ToastStrip() }
             androidx.compose.animation.AnimatedVisibility(!tight, enter = M.growIn, exit = M.growOut) { Filters(seek, inside, span[0]) { months = true } }
-            Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = if (tight) 3.dp else 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = focus, plain = true)
+            Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = if (tight) 3.dp else 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = focus, plain = true, end = { MicButton(state) })
         }
     }
     if (months) Months(seek, Sieve(kinds, sizes[seek.size], 0, if (here) inside else "")) { months = false }
