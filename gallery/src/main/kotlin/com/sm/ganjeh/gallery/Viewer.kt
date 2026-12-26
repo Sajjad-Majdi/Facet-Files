@@ -212,12 +212,15 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
                         Box(Modifier.padding(horizontal = 8.dp)) { ToastStrip() }
                         // a phone that lies has no room for the strip beside a film; it stays while the finger runs it past one
                         AnimatedVisibility(stage.list.size > 1 && !(pic?.isVideo == true && lying && !stage.scrubbing), enter = M.growIn, exit = M.growOut) { Film(stage) }
-                        if (pic != null) Actions(pic, stage, go, { edit = pic }) { details = true }
+                        if (pic != null) Actions(pic, stage, go, { if (pic.isVideo) stage.film?.lend(); edit = pic }) { details = true }
                     }
                 }
             }
             if (details && pic != null) Details(pic, { details = false }) { stage.replace(pic, it) }
-            edit?.let { x -> Editor(x, { edit = null }) { new, copy -> if (copy) stage.insert(new, stage.index) else stage.replace(x, new) } }
+            edit?.let { x ->
+                if (x.isVideo) VideoEditor(x, { edit = null }) { stage.insert(it, stage.index) }
+                else Editor(x, { edit = null }) { new, copy -> if (copy) stage.insert(new, stage.index) else stage.replace(x, new) }
+            }
         }
     }
 }
@@ -304,7 +307,7 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
                 Acts.favourite(listOf(pic), !pic.fav) { stage.replace(new, pic) }
                 stage.replace(pic, new)
             }
-            AnimatedVisibility(!pic.isVideo && stage.tick >= 0 && stage.cur?.broken != true, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
+            AnimatedVisibility((if (pic.isVideo) !pic.isLink && stage.film?.broken != true else stage.cur?.broken != true) && stage.tick >= 0, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.edit, tr("ویرایش", "Edit"), onClick = onEdit) }
             AnimatedVisibility(pic.isVideo, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.maximize, tr("باز کردن در پخش‌کننده", "Open in the player")) { go.film(pic.path, at = stage.film?.lend() ?: -1) } }
             if (pic.isLink) BigBtn(Ic.share, tr("فرستادن", "Share"), size = 46.dp, filled = false) { shareLink(ctx, pic) } else {
                 IconBtn(Ic.trash, tr("حذف", "Delete"), color = p.danger) {

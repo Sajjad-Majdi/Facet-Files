@@ -9,5 +9,8 @@ dependencies {
     "implementation"(project(":design"))
     // the one of the system drops the name of the lens
     "implementation"("androidx.exifinterface:exifinterface:1.4.2")
+    // writes an edited video with the codecs of the phone
+    "implementation"("androidx.media3:media3-transformer:1.9.5")
+    "implementation"("androidx.media3:media3-effect:1.9.5")
     "testImplementation"("junit:junit:4.13.2")
 }
