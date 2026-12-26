@@ -139,6 +139,19 @@ class VideoLogicTest {
         assertEquals("off", Setup(sub = "off").carried().sub)
     }
 
+    @Test fun picture_default_is_not_a_per_film_setting() {
+        assertNull("older records without a size follow the default", Setup.parse("speed 1.5").mode)
+        assertNull(Setup.parse("mode 99").mode)
+        val whole = Setup().picture(Frame.FIT, 1f, 0f, 0f, Frame.FILL)
+        assertEquals("mode 0", whole.text())
+        assertEquals(whole, Setup.parse(whole.text()).carried())
+        val back = whole.picture(Frame.FILL, 1f, 0f, 0f, Frame.FILL)
+        assertEquals("", back.text())
+        assertTrue(tooShort(30_000, false, back, false))
+        val moved = back.picture(Frame.FILL, 1f, .1f, 0f, Frame.FILL)
+        assertEquals(Setup(mode = Frame.FILL, x = .1f), Setup.parse(moved.text()))
+    }
+
     @Test fun short_clips_and_their_trace() {
         assertTrue(tooShort(30_000, false, Setup(), false))
         assertFalse(tooShort(45_000, false, Setup(), false))
@@ -243,6 +256,8 @@ class VideoLogicTest {
 
     @Test fun a_clip_sounds_on_behind_a_dark_screen() {
         assertTrue(Frame.soundGoesOn(4 * 60_000L, true, false))
+        assertFalse("background audio off", Frame.soundGoesOn(4 * 60_000L, true, false, enabled = false))
+        assertTrue(Frame.soundGoesOn(20 * 60_000L - 1, true, false, enabled = true))
         assertFalse("paused", Frame.soundGoesOn(4 * 60_000L, false, false))
         assertFalse("over", Frame.soundGoesOn(4 * 60_000L, true, true))
         assertFalse("a film waits", Frame.soundGoesOn(20 * 60_000L, true, false))
@@ -275,8 +290,18 @@ class VideoLogicTest {
         assertEquals(1f, Frame.fineness(10f), 0f)
         assertTrue(Frame.fineness(300f) < .2f)
         assertEquals("a moment earlier", 58_000L, Frame.startAt(60_000, 600_000))
+        assertEquals("resume off", 0L, Frame.startAt(60_000, 600_000, resume = false))
         assertEquals("nearly over: from the top", 0L, Frame.startAt(590_000, 600_000))
         assertEquals(0L, Frame.startAt(3_000, 600_000))
+    }
+
+    @Test fun a_long_press_moves_from_the_chosen_speed() {
+        for (base in listOf(1.5f, 2f, 2.5f, 3f)) {
+            assertEquals(base, Frame.holdSpeed(0f, base), 0f)
+            assertEquals(base, Frame.holdSpeed(2f, base), 0f)
+            assertEquals(base - .25f, Frame.holdSpeed(-48f, base), 0f)
+            assertEquals(base + .25f, Frame.holdSpeed(48f, base), 0f)
+        }
     }
 
     @Test fun a_kept_place_stays_inside_the_window_of_now() {

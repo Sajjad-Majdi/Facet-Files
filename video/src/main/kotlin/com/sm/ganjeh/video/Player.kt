@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Index
 import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Kind
@@ -128,7 +129,7 @@ import kotlin.math.ln
 import kotlin.math.roundToInt
 
 /** Pages of the player that rise from below. */
-enum class Leaf { SUBS, SOUND, SPEED, MORE, SLEEP, LINES, FILES, ONLINE, ABOUT }
+enum class Leaf { SUBS, SOUND, SPEED, MORE, SETTINGS, SLEEP, LINES, FILES, ONLINE, ABOUT }
 
 /** What a finger does now, shown beside it. */
 private class Hint(val kind: Int, val at: Offset) {
@@ -187,8 +188,13 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
     val stage = act.stage
 
     LaunchedEffect(cin.key) { desk.shown = true; if (desk.leaf == Leaf.ONLINE) desk.leaf = null }
-    LaunchedEffect(desk.shown, desk.touched, cin.playing, desk.leaf, cin.scrub == null) {
-        if (desk.shown && cin.playing && desk.leaf == null && cin.scrub == null) { delay(if (cin.begun != null) 5200 else 3400); desk.shown = false }
+    val hide by VideoPrefs.hideSeconds.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(desk.shown, desk.touched, cin.playing, desk.leaf, cin.scrub == null, hide, cin.key) {
+        if (desk.shown && cin.playing && desk.leaf == null && cin.scrub == null) {
+            // Leave time to read the resume message and choose Start over.
+            delay(maxOf(hide * 1000L, if (cin.begun != null) 5200L else 0L))
+            desk.shown = false
+        }
     }
     LaunchedEffect(cin.begun) { if (cin.begun != null) { delay(7000); cin.begun = null } }
     LaunchedEffect(cin.ended, cin.wanted, cin.fault) { if (cin.ended || !cin.wanted || cin.fault != null) desk.shown = true }
@@ -203,7 +209,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
 
     // the picture goes to its place; the first time at once
     // also when the fingers leave: a small pinch keeps the settings as they were and still has to spring back
-    LaunchedEffect(win, cin.aspect, cin.size, cin.setup.mode, cin.setup.zoom, cin.setup.x, cin.setup.y, act.small, zoom.held) { zoom.settle(win, act.small) }
+    LaunchedEffect(win, cin.aspect, cin.size, cin.mode, cin.setup.zoom, cin.setup.x, cin.setup.y, act.small, zoom.held) { zoom.settle(win, act.small) }
     LaunchedEffect(Unit) { snapshotFlow { floatArrayOf(zoom.sx.value, zoom.sy.value, zoom.x.value, zoom.y.value) }.collect { stage.place(it[0], it[1], it[2], it[3]) } }
 
     Box(Modifier.fillMaxSize().onSizeChanged { win = Size(it.width.toFloat(), it.height.toFloat()); desk.win = win }) {
@@ -216,7 +222,7 @@ private fun Screen(act: PlayerActivity, cin: Cinema) {
         val up by animateFloatAsState(if (tools) 1f else 0f, M.settle(), label = "")
         val low by animateFloatAsState(if (seeking) 1f else 0f, M.settle(), label = "")
         val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
-        val (ax, ay) = Frame.scale(cin.setup.mode, cin.setup.zoom, win.width, win.height, cin.aspect, cin.real(win.width, win.height) ?: 1f)
+        val (ax, ay) = Frame.scale(cin.mode, cin.setup.zoom, win.width, win.height, cin.aspect, cin.real(win.width, win.height) ?: 1f)
         val picture = Rect(Offset(((win.width - fw * ax) / 2).coerceAtLeast(0f), ((win.height - fh * ay) / 2).coerceAtLeast(0f)), Size(minOf(fw * ax, win.width), minOf(fh * ay, win.height)))
 
         // the card of the next film: the text stands over it. A film that repeats has no next one
@@ -284,11 +290,12 @@ private class Picture(val cin: Cinema) {
     suspend fun settle(win: Size, small: Boolean) {
         if (held || win.width <= 0f) return
         val s = cin.setup
-        val (ax, ay) = if (small) 1f to 1f else Frame.scale(s.mode, s.zoom, win.width, win.height, cin.aspect, cin.real(win.width, win.height) ?: 1f)
+        val mode = cin.mode
+        val (ax, ay) = if (small) 1f to 1f else Frame.scale(mode, s.zoom, win.width, win.height, cin.aspect, cin.real(win.width, win.height) ?: 1f)
         // a place kept in an upright window may lie outside a lying one
         val (fw, fh) = Frame.fit(win.width, win.height, cin.aspect)
-        val gx = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else Frame.held(s.x, fw, ax, win.width)
-        val gy = if (small || s.mode != Frame.FREE && s.mode != Frame.FILL) 0f else Frame.held(s.y, fh, ay, win.height)
+        val gx = if (small || mode != Frame.FREE && mode != Frame.FILL) 0f else Frame.held(s.x, fw, ax, win.width)
+        val gy = if (small || mode != Frame.FREE && mode != Frame.FILL) 0f else Frame.held(s.y, fh, ay, win.height)
         if (first || small) { first = cin.aspect <= 0f; sx.snapTo(ax); sy.snapTo(ay); x.snapTo(gx); y.snapTo(gy); return }
         kotlinx.coroutines.coroutineScope {
             launch { sx.animateTo(ax, M.settle()) }
@@ -379,12 +386,17 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                     val quick = now - last < 650 && s == side
                     last = now
                     val going = leap
+                    fun skip(n: Int) {
+                        val seconds = VideoPrefs.seekSeconds.value
+                        cin.jump(s * seconds * 1000L)
+                        leap = Leap(s, n, at, seconds)
+                    }
                     when {
                         // the row of taps goes on
-                        going != null && quick && s != 0 -> { cin.jump(s * 10_000L); leap = Leap(s, going.n + 1, at) }
+                        going != null && quick && s == going.side -> skip(going.n + 1)
                         waiting?.isActive == true && quick -> {
                             waiting?.cancel()
-                            if (s == 0) { cin.toggle(); pulse++ } else { cin.jump(s * 10_000L); leap = Leap(s, 1, at) }
+                            if (s == 0) { cin.toggle(); pulse++ } else skip(1)
                             buzz.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         }
                         else -> { side = s; waiting = scope.launch { delay(240); desk.shown = !desk.shown; desk.touched++ } }
@@ -402,7 +414,7 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                     if (kind == null && !cin.playing) kind = await(d.id, d.position).let { if (it == TAP) GONE else it }
                     when (kind) {
                         TAP -> tapped(d.position, d.uptimeMillis)
-                        SEEK -> if (inner && cin.dur > 0) {
+                        SEEK -> if (inner && cin.dur > 0 && VideoPrefs.swipeSeek.value) {
                             val from = cin.pos
                             var dx = 0f
                             var y = d.position.y
@@ -422,7 +434,7 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                 cin.scrubEnd(ok && y > edge / 2)
                                 desk.hand = null
                             }
-                        }
+                        } else kind = pull(d.id) { } // a second finger may still start a pinch
 
                         LEVEL -> if (inner) {
                             if (desk.subRect.inflate(14.dp.toPx()).contains(d.position)) {
@@ -446,7 +458,7 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                     hint = null
                                     if (!(kind == TAP && far && act.listen())) act.sink(null)
                                 }
-                            } else {
+                            } else if (VideoPrefs.swipeLevels.value) {
                                 val left = d.position.x < area.width / 2
                                 if (!left) cin.hearVolume()
                                 var part = 0f
@@ -466,14 +478,15 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                 hint = null
                                 // the first finger of a pinch meant nothing by its way
                                 if (kind == PINCH) { if (left) act.light(from) else cin.loud(from) }
-                            }
+                            } else kind = pull(d.id) { }
                         }
 
                         null -> if (cin.playing) {
                             buzz.performHapticFeedback(HapticFeedbackType.LongPress)
                             hint = Hint(Hint.SPEED, d.position)
-                            desk.speed = 2f
-                            cin.hold(2f)
+                            val base = VideoPrefs.holdSpeed.value
+                            desk.speed = base
+                            cin.hold(base)
                             var dx = 0f
                             try { while (true) {
                                 val e = awaitPointerEvent()
@@ -482,13 +495,13 @@ private fun BoxScope.Fingers(act: PlayerActivity, cin: Cinema, desk: Desk, zoom:
                                 if (!c.pressed) break
                                 dx += c.positionChange().x
                                 c.consume()
-                                val v = Frame.holdSpeed(dx.toDp().value)
+                                val v = Frame.holdSpeed(dx.toDp().value, base)
                                 if (v != desk.speed) { desk.speed = v; cin.hold(v); buzz.performHapticFeedback(HapticFeedbackType.SegmentTick) }
                             } } finally { cin.hold(null); hint = null }
                         }
                     }
                     // also when the second finger comes late, in the middle of something else
-                    if (kind == PINCH) {
+                    if (kind == PINCH && VideoPrefs.pinchZoom.value) {
                         zoom.begin(area)
                         hint = Hint(Hint.ZOOM, Offset(area.width / 2, area.height / 2))
                         // also when the window shrinks under the fingers
@@ -585,7 +598,7 @@ private fun Level(value: Float, max: Float, icon: Icon, modifier: Modifier) {
 private fun Sized(cin: Cinema, desk: Desk, modifier: Modifier) {
     var on by remember { mutableStateOf(false) }
     LaunchedEffect(desk.sized) { if (desk.sized > 0) { on = true; delay(1300); on = false } }
-    AnimatedVisibility(on, modifier, M.popIn, M.popOut) { Sign(Ic.aspect, sizeName(cin.setup.mode), Modifier) }
+    AnimatedVisibility(on, modifier, M.popIn, M.popOut) { Sign(Ic.aspect, sizeName(cin.mode), Modifier) }
 }
 
 /** The lines of the subtitle are being put in time; the film goes on meanwhile. */
@@ -633,7 +646,7 @@ private fun Next(cin: Cinema) {
         }
     }
     var left by remember { mutableFloatStateOf(1f) }
-    val auto = remember { VideoPrefs.autoNext.value }
+    val auto by VideoPrefs.autoNext.flow.collectAsStateWithLifecycle()
     LaunchedEffect(cin.playing) { while (true) { left = ((cin.dur - cin.pos) / 20_000f).coerceIn(0f, 1f); if (!cin.playing) break; delay(250) } }
     Hands { Row(
         Modifier.pane(S.shapeCard).tap(S.card, .03f) { cin.next() }.padding(6.dp).widthIn(max = 330.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
@@ -644,7 +657,7 @@ private fun Next(cin: Cinema) {
             Txt(if (name.isEpisode) partName(name) else name.title, style = T.strong)
         }
         Box(contentAlignment = Alignment.Center) {
-            if (auto) Ring(1f - left, size = 36.dp)
+            Come(auto) { Ring(1f - left, size = 36.dp) }
             IconBtn(Ic.close, tr("بستن", "Close"), size = 18.dp, color = p.text) { cin.offer = false }
         }
     } }

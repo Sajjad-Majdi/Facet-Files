@@ -123,7 +123,7 @@ private fun Trail(far: Long) {
 }
 
 /** Taps on one side add up. [side] -1 left, 1 right; [n] = how many so far, [at] = the finger. */
-class Leap(val side: Int, val n: Int, val at: Offset)
+class Leap(val side: Int, val n: Int, val at: Offset, val seconds: Int = 10)
 
 /** Light runs over the side that was tapped, with the seconds so far. Fills the film or the window. */
 @Composable
@@ -157,7 +157,7 @@ fun Leaping(leap: Leap?, modifier: Modifier = Modifier) = Hands {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // the word stands after the number in the direction of its language
                 if (Fmt.fa) Txt("ثانیه", Modifier.padding(end = 5.dp), T.strong)
-                Rolling(Fmt.num(l.n * 10), style = T.head)
+                Rolling(Fmt.num(l.n * l.seconds), style = T.head)
                 if (!Fmt.fa) Txt("s", Modifier.padding(start = 4.dp), T.strong)
             }
         }

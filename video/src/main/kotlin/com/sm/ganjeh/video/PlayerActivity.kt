@@ -172,6 +172,9 @@ class PlayerActivity : ComponentActivity() {
         cinema.onState = ::state
         cinema.onPicture = ::controls
         cinema.player.setVideoSurfaceView(stage.surface)
+        lifecycleScope.launch {
+            VideoPrefs.orientation.flow.collect { turned = false; orient() }
+        }
         if (saved?.let(::again) != true && !take(intent)) { finish(); return }
         setContentView(stage)
         stage.surface.holder.addCallback(object : SurfaceHolder.Callback {
@@ -181,7 +184,8 @@ class PlayerActivity : ComponentActivity() {
         })
         session = runCatching { MediaSession.Builder(this, Remote(cinema)).setId("film${System.nanoTime()}").build() }.onFailure { warn("film session", it) }.getOrNull()
         ContextCompat.registerReceiver(this, commands, IntentFilter(COMMAND), ContextCompat.RECEIVER_NOT_EXPORTED)
-        light = systemLight()
+        val savedLight = VideoPrefs.brightness.value
+        if (VideoPrefs.rememberBrightness.value && savedLight in 0f..1f) light(savedLight) else light = systemLight()
     }
 
     private fun controls() {
@@ -221,6 +225,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
+        // Save the final level, not every frame of a swipe. Never change the phone's own brightness.
+        if (VideoPrefs.rememberBrightness.value && window.attributes.screenBrightness >= 0f) VideoPrefs.brightness.value = light
         // now, not in onStop: the system starts nothing for an app that is no longer seen
         if (!isFinishing && !getSystemService(PowerManager::class.java).isInteractive) dark()
         // "resumed at … / start over" means nothing any more in the window behind
@@ -249,7 +255,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** The screen was turned off: a short video that plays goes on with its sound. */
     private fun dark() {
-        if (cinema.fault != null || !Frame.soundGoesOn(cinema.dur, cinema.wanted, cinema.ended)) return
+        if (cinema.fault != null || !Frame.soundGoesOn(cinema.dur, cinema.wanted, cinema.ended, VideoPrefs.backgroundAudio.value)) return
         val s = session ?: return
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(FilmSound.CHANNEL, tr("صدای ویدیو", "Sound of a video"), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) })
         if (FilmSound.start(this, card(s))) cinema.dark(true)
@@ -274,7 +280,7 @@ class PlayerActivity : ComponentActivity() {
     /** What plays behind the dark screen has changed: the end, a pause, the next video. */
     private fun inDark() {
         lone?.cancel()
-        if (cinema.ended || cinema.fault != null) { rest(); return }
+        if (!VideoPrefs.backgroundAudio.value || cinema.ended || cinema.fault != null) { rest(); return }
         // the next video of the row may be a whole film: that one waits for its viewer
         if (cinema.wanted && cinema.dur > 0 && !Frame.soundGoesOn(cinema.dur, true, false)) { rest(); return }
         session?.let { getSystemService(NotificationManager::class.java).notify(FilmSound.ID, card(it)) }
@@ -309,8 +315,21 @@ class PlayerActivity : ComponentActivity() {
 
     private fun shape(aspect: Float) {
         stage.aspect = aspect
-        if (!turned) requestedOrientation = if (aspect >= 1f) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        if (!turned) orient()
         pictureInPicture()
+    }
+
+    /** A manual turn lasts until the viewer chooses another orientation or leaves the player. */
+    private fun orient() {
+        requestedOrientation = when (VideoPrefs.orientation.value) {
+            VideoPrefs.PHONE -> ActivityInfo.SCREEN_ORIENTATION_USER
+            VideoPrefs.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            else -> when {
+                cinema.aspect <= 0f -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                cinema.aspect >= 1f -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
+        }
     }
 
     fun turn() {

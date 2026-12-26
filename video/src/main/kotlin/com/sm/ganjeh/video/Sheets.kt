@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -61,6 +63,7 @@ import com.sm.ganjeh.core.Finder
 import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
+import com.sm.ganjeh.core.Pref
 import com.sm.ganjeh.core.Sieve
 import com.sm.ganjeh.core.ops.NameOrder
 import com.sm.ganjeh.core.text.Fmt
@@ -112,6 +115,7 @@ fun Leaves(act: PlayerActivity, cin: Cinema, desk: Desk) {
             Leaf.SOUND -> Page(side, close, tr("صدا", "Sound")) { SoundPage(cin) }
             Leaf.SPEED -> Page(side, close, tr("سرعت", "Speed")) { SpeedPage(cin) }
             Leaf.MORE -> Page(side, close, tr("بیشتر", "More")) { MorePage(act, cin, desk) }
+            Leaf.SETTINGS -> PlayerSettings(side, close)
             Leaf.SLEEP -> Page(side, close, tr("زمان خواب", "Sleep timer")) { SleepPage(cin) }
             Leaf.LINES -> Page(side, close, tr("متن زیرنویس", "Subtitle text"), scroll = false) { LinesPage(cin) }
             Leaf.FILES -> Page(side, close, tr("فایل زیرنویس", "Subtitle file"), scroll = false) { FilesPage(cin) }
@@ -439,8 +443,6 @@ private class Tile(val icon: Icon, val text: String, val on: Boolean = false, va
 @Composable
 private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
     val close = LocalClose.current
-    val auto by VideoPrefs.autoNext.flow.collectAsStateWithLifecycle()
-    val offer by VideoPrefs.subOffer.flow.collectAsStateWithLifecycle()
     val loop = when { cin.a < 0 -> tr("تکرار یک بخش", "Loop a part"); cin.b < 0 -> tr("پایان بخش", "End of the part"); else -> tr("پایان تکرار", "Stop the loop") }
     val rows = listOf(
         listOf(
@@ -460,15 +462,91 @@ private fun MorePage(act: PlayerActivity, cin: Cinema, desk: Desk) {
         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
     } }
     Line(tr("جزئیات", "Details"), icon = Ic.info, onward = true) { desk.leaf = Leaf.ABOUT }
-    Line(tr("پخش خودکار ویدیوی بعد", "Play the next video by itself"), icon = Ic.next, end = { Switch(auto, onChange = null) }) { VideoPrefs.autoNext.value = !auto }
-    Line(tr("پیشنهاد زیرنویس از اینترنت", "Offer subtitles from the internet"), icon = Ic.globe, end = { Switch(offer, onChange = null) }) { VideoPrefs.subOffer.value = !offer }
+    Line(playerSettingsTitle(), icon = Ic.settings, onward = true) { desk.leaf = Leaf.SETTINGS }
+}
+
+internal fun playerSettingsTitle() = tr("تنظیمات پخش‌کننده", "Player settings")
+
+/** The same settings in the library and over a film. Keep the tab when a turn swaps the sheet and the drawer. */
+@Composable
+internal fun PlayerSettings(side: Boolean, onClose: () -> Unit) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Page(side, onClose, playerSettingsTitle(), scroll = false) {
+        Tabs(listOf(tr("پخش", "Playback"), tr("نمایش", "Display"), tr("حرکت‌های لمسی", "Gestures")), tab) { tab = it }
+        Turning(tab) { page ->
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 4.dp)) {
+                when (page) {
+                    0 -> PlaybackSettings()
+                    1 -> DisplaySettings()
+                    else -> GestureSettings()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Toggle(pref: Pref<Boolean>, title: String, icon: Icon, sub: String? = null, changed: (Boolean) -> Unit = {}) {
+    val on by pref.flow.collectAsStateWithLifecycle()
+    Line(title, icon = icon, sub = sub, lines = 2, end = { Switch(on, onChange = null) }) {
+        val next = !pref.value
+        pref.value = next
+        changed(next)
+    }
+}
+
+@Composable
+private fun <V : Any> Options(pref: Pref<V>, title: String, choices: List<V>, label: (V) -> String) {
+    val value by pref.flow.collectAsStateWithLifecycle()
+    Head(title)
+    Tabs(choices.map(label), choices.indexOf(value).coerceAtLeast(0)) { pref.value = choices[it] }
+}
+
+@Composable
+private fun PlaybackSettings() {
+    Toggle(VideoPrefs.resume, tr("ادامه پخش از آخرین موقعیت", "Resume from last position"), Ic.bookmark)
+    Toggle(VideoPrefs.autoNext, tr("پخش خودکار ویدیوی بعد", "Autoplay next video"), Ic.next)
+    val limit = Fmt.count(Frame.CLIP_MINUTES, "دقیقه", "minute", "minutes")
+    Toggle(VideoPrefs.backgroundAudio, tr("پخش صدا با صفحه خاموش", "Audio with screen off"), Ic.headphones, tr("برای ویدیوهای کوتاه‌تر از $limit", "For videos under $limit"))
+    Toggle(VideoPrefs.subOffer, tr("پیشنهاد زیرنویس از اینترنت", "Suggest online subtitles"), Ic.captions)
+}
+
+@Composable
+private fun DisplaySettings() {
+    Options(VideoPrefs.fit, tr("اندازه پیش‌فرض تصویر", "Default picture size"), listOf(Frame.FIT, Frame.FILL, Frame.STRETCH)) {
+        when (it) {
+            Frame.FILL -> tr("پر کردن صفحه", "Fill")
+            Frame.STRETCH -> tr("کشیده", "Stretch")
+            else -> tr("کل تصویر", "Whole")
+        }
+    }
+    Options(VideoPrefs.orientation, tr("جهت صفحه", "Screen orientation"), listOf(VideoPrefs.BY_VIDEO, VideoPrefs.PHONE, VideoPrefs.LANDSCAPE)) {
+        when (it) {
+            VideoPrefs.PHONE -> tr("مثل گوشی", "Follow phone")
+            VideoPrefs.LANDSCAPE -> tr("افقی", "Landscape")
+            else -> tr("مثل ویدیو", "Match video")
+        }
+    }
+    Options(VideoPrefs.hideSeconds, tr("پنهان شدن دکمه‌ها پس از", "Hide controls after"), listOf(3, 5, 8)) { Fmt.count(it, "ثانیه", "second", "seconds") }
+    Toggle(VideoPrefs.rememberBrightness, tr("حفظ روشنایی پخش‌کننده", "Remember player brightness"), Ic.sun) {
+        if (!it) VideoPrefs.brightness.value = -1f
+    }
+}
+
+@Composable
+private fun GestureSettings() {
+    Options(VideoPrefs.seekSeconds, tr("پرش با دو ضربه", "Double-tap seek"), listOf(5, 10, 15, 30)) { Fmt.count(it, "ثانیه", "s", "s") }
+    Options(VideoPrefs.holdSpeed, tr("سرعت با نگه داشتن انگشت", "Long-press speed"), listOf(1.5f, 2f, 2.5f, 3f), ::times)
+    Toggle(VideoPrefs.swipeLevels, tr("تنظیم نور و صدا با کشیدن عمودی", "Swipe up or down on the sides"), Ic.moveVertical, tr("چپ: روشنایی، راست: صدا", "Left: brightness, right: volume"))
+    Toggle(VideoPrefs.swipeSeek, tr("عقب و جلو بردن با کشیدن افقی", "Swipe horizontally to seek"), Ic.moveHorizontal)
+    Toggle(VideoPrefs.pinchZoom, tr("بزرگ‌نمایی با دو انگشت", "Pinch to zoom"), Ic.zoomIn)
 }
 
 /** Whole, filling, stretched, real size, and again; the window says which one it is now. */
 internal fun resize(cin: Cinema, desk: Desk) {
     val w = desk.win
     val real = cin.real(w.width, w.height)
-    val m = Frame.nextSize(cin.setup.mode) { if (it == Frame.REAL && real == null) null else Frame.scale(it, 1f, w.width, w.height, cin.aspect, real ?: 1f) }
+    val m = Frame.nextSize(cin.mode) { if (it == Frame.REAL && real == null) null else Frame.scale(it, 1f, w.width, w.height, cin.aspect, real ?: 1f) }
     cin.picture(m, 1f, 0f, 0f)
     desk.sized++
 }

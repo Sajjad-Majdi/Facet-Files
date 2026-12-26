@@ -196,7 +196,7 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
     suspend fun offer() {
         val k = cin.key
         delay(4000)
-        if (cin.key != k || asked != null || !VideoPrefs.subOffer.value || k in offered || !wantsOne()) return
+        if (cin.key != k || asked != null || k in offered || !wantsOne()) return
         offered += k
         var all = emptyList<Hit>()
         try { seek(ask(words()) ?: return) { all = it } } catch (e: IOException) { warn("subtitle offer", e); return }
@@ -205,6 +205,7 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
     }
 
     private fun wantsOne(): Boolean {
+        if (!VideoPrefs.subOffer.value) return false
         val n = cin.name
         val l = mine()
         return cin.path != null && cin.dur >= 15 * 60_000 && cin.setup.sub != "off" && (n.year > 0 || n.isEpisode || n.quality.isNotEmpty()) && !n.dubbed && n.title.none { it in '\u0600'..'\u06FF' } &&

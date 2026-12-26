@@ -62,7 +62,8 @@ object Frame {
     // ---- a dark screen ----
 
     /** A clip or a music video goes on with its sound when the screen is turned off; a film waits. Twenty minutes (Sajjad, 2026-12-22). */
-    fun soundGoesOn(dur: Long, wanted: Boolean, over: Boolean): Boolean = wanted && !over && dur in 1 until 20 * 60_000L
+    const val CLIP_MINUTES = 20
+    fun soundGoesOn(dur: Long, wanted: Boolean, over: Boolean, enabled: Boolean = true): Boolean = enabled && wanted && !over && dur in 1 until CLIP_MINUTES * 60_000L
 
     // ---- a pinch ----
 
@@ -104,7 +105,7 @@ object Frame {
         if (level <= 0f) 0 to 0 else (min(level, 1f) * steps).roundToInt().coerceAtLeast(1) to (6000 * log10(max(1f, level))).roundToInt()
 
     /** Speed while the finger rests on the film; moving it sideways ([dp]) turns the speed up or down. */
-    fun holdSpeed(dp: Float): Float = ((2f + dp / 48f * .25f) * 4).roundToInt().coerceIn(2, 16) / 4f
+    fun holdSpeed(dp: Float, base: Float = 2f): Float = ((base + dp / 48f * .25f) * 4).roundToInt().coerceIn(2, 16) / 4f
 
     /** Slider steps of .05 that catch at whole quarters. */
     fun speedStep(v: Float): Float {
@@ -113,5 +114,5 @@ object Frame {
     }
 
     /** Where to start: the last place, a little before it; from the top when it was nearly over or just begun. */
-    fun startAt(pos: Long, dur: Long): Long = if (pos < 10_000 || dur > 0 && pos >= dur * 95 / 100) 0 else pos - 2000
+    fun startAt(pos: Long, dur: Long, resume: Boolean = true): Long = if (!resume || pos < 10_000 || dur > 0 && pos >= dur * 95 / 100) 0 else pos - 2000
 }

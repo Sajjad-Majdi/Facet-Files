@@ -266,7 +266,7 @@ internal fun Bottom(act: PlayerActivity, cin: Cinema, desk: Desk, tools: Boolean
                 Come(tools, enter = rise, exit = sink) {
                     Row {
                         if (cin.audios.isNotEmpty()) Key(Ic.headphones, tr("فقط صدا", "Sound only"), desk) { act.listen() }
-                        Key(Ic.aspect, tr("اندازه تصویر", "Picture size"), desk, on = cin.setup.mode != Frame.FIT) { resize(cin, desk) }
+                        Key(Ic.aspect, tr("اندازه تصویر", "Picture size"), desk, on = cin.mode != Frame.FIT) { resize(cin, desk) }
                         Key(Ic.pip, tr("پنجره کوچک", "Small window"), desk) { act.shrink() }
                     }
                 }

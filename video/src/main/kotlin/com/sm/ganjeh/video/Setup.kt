@@ -15,19 +15,23 @@ data class Setup(
     val subDelay: Int = 0,
     val audioDelay: Int = 0,
     val speed: Float = 1f,
-    /** one of [Frame] */
-    val mode: Int = Frame.FIT,
+    /** One of [Frame], or null to follow the player default without saving it on every film. */
+    val mode: Int? = null,
     val zoom: Float = 1f,
     /** moved picture, in parts of the window */
     val x: Float = 0f,
     val y: Float = 0f,
 ) {
     fun text(): String = buildString {
-        fun put(k: String, v: Any, def: Any) { if (v != def) append(k).append(' ').append(v).append('\n') }
+        fun put(k: String, v: Any?, def: Any?) { if (v != def) append(k).append(' ').append(v).append('\n') }
         put("audio", audio, ""); put("sub", sub, ""); put("sub2", sub2, "")
         put("subDelay", subDelay, 0); put("audioDelay", audioDelay, 0); put("speed", speed, 1f)
-        put("mode", mode, Frame.FIT); put("zoom", zoom, 1f); put("x", x, 0f); put("y", y, 0f)
+        put("mode", mode, null); put("zoom", zoom, 1f); put("x", x, 0f); put("y", y, 0f)
     }.trimEnd('\n')
+
+    /** Cycling back to the default clears the override. A panned fill still belongs to this film. */
+    fun picture(mode: Int, zoom: Float, x: Float, y: Float, default: Int) =
+        copy(mode = mode.takeUnless { it == default && x == 0f && y == 0f }, zoom = zoom, x = x, y = y)
 
     /** What the next episode takes over when it was never opened: choices of the viewer, not the repairs of one file. */
     fun carried() = Setup(audio = audio, sub = if (sub.startsWith("f:")) "" else sub, speed = speed, mode = mode, zoom = zoom, x = x, y = y)
@@ -46,7 +50,7 @@ data class Setup(
                     "subDelay" -> r.copy(subDelay = v.toIntOrNull() ?: 0)
                     "audioDelay" -> r.copy(audioDelay = v.toIntOrNull() ?: 0)
                     "speed" -> r.copy(speed = (v.real() ?: 1f).coerceIn(.25f, 3f))
-                    "mode" -> r.copy(mode = (v.toIntOrNull() ?: 0).coerceIn(0, 4))
+                    "mode" -> r.copy(mode = v.toIntOrNull()?.takeIf { it in Frame.FIT..Frame.REAL })
                     "zoom" -> r.copy(zoom = (v.real() ?: 1f).coerceIn(Frame.MIN, Frame.MAX))
                     "x" -> r.copy(x = v.real() ?: 0f)
                     "y" -> r.copy(y = v.real() ?: 0f)
