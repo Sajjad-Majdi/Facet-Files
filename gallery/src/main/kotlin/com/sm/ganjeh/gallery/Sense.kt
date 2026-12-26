@@ -78,7 +78,9 @@ object Sense {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
-    private const val URL_OF_MODEL = "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/siglip2.facet"
+    /* GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models" */
+    private const val URL_OF_MODEL = "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/siglip2.facet"
+    private const val PIECE = 90_000_000L
     const val SIZE = SENSE_SIZE
     private const val SHA = SENSE_SHA
     private const val ASSET = "siglip2.facet"
@@ -194,29 +196,39 @@ object Sense {
         _state.value = State(fetching = true, bytes = have)
         if (have < SIZE) {
             check(fetched.parentFile!!.usableSpace > SIZE - have + 100_000_000) { "no room" }
-            val c = URL(URL_OF_MODEL).openConnection() as HttpURLConnection
-            try {
-                c.connectTimeout = 30_000
-                c.readTimeout = 60_000
-                if (have > 0) c.setRequestProperty("Range", "bytes=$have-")
-                val code = c.responseCode
-                check(code == 200 || code == 206) { "HTTP $code" }
-                if (code == 200) have = 0
-                c.inputStream.use { from ->
-                    java.io.FileOutputStream(part, have > 0).use { to ->
-                        val b = ByteArray(1 shl 16)
-                        var told = 0L
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = from.read(b)
-                            if (n < 0) break
-                            to.write(b, 0, n)
-                            have += n
-                            if (SystemClock.elapsedRealtime() - told > 500) { told = SystemClock.elapsedRealtime(); _state.value = State(fetching = true, bytes = have) }
+            var told = 0L
+            java.io.RandomAccessFile(part, "rw").use { to ->
+                // one part after the other; what is there already is not asked for again
+                while (have < SIZE) {
+                    val number = have / PIECE
+                    var from = have % PIECE
+                    val before = have
+                    val c = URL(URL_OF_MODEL + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
+                    try {
+                        c.connectTimeout = 30_000
+                        c.readTimeout = 60_000
+                        if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
+                        val code = c.responseCode
+                        check(code == 200 || code == 206) { "HTTP $code" }
+                        if (code == 200) from = 0 // the whole part comes again
+                        have = number * PIECE + from
+                        to.seek(have)
+                        c.inputStream.use { stream ->
+                            val b = ByteArray(1 shl 16)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val n = stream.read(b)
+                                if (n < 0) break
+                                to.write(b, 0, n)
+                                have += n
+                                if (SystemClock.elapsedRealtime() - told > 500) { told = SystemClock.elapsedRealtime(); _state.value = State(fetching = true, bytes = have) }
+                            }
                         }
-                    }
+                        to.setLength(have)
+                    } finally { c.disconnect() }
+                    check(have > before) { "not complete" }
                 }
-            } finally { c.disconnect() }
+            }
         }
         check(part.length() == SIZE) { "not complete" }
         val sum = MessageDigest.getInstance("SHA-256")
