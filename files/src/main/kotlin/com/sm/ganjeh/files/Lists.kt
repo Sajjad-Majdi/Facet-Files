@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.IntSize
 import com.sm.ganjeh.core.Kind
 import com.sm.ganjeh.core.Kinds
 import com.sm.ganjeh.design.SafeOrWipe
+import com.sm.ganjeh.design.Wipe
 import com.sm.ganjeh.design.BackBtn
 import com.sm.ganjeh.design.FullPage
 import com.sm.ganjeh.design.Glyph
@@ -195,10 +196,6 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
     val seen = LocalOnScreen.current
     val sel = rememberSelection()
     var all by remember { mutableStateOf<List<TrashItem>?>(null) }
-    // ids to delete for good; an empty list stands for the whole trash
-    var ask by remember { mutableStateOf<List<String>?>(null) }
-    // the question came from the head button while a filter is on: it must say that only what is seen goes
-    var seenOnly by remember { mutableStateOf(false) }
     // ids to bring back together
     var back by remember { mutableStateOf<List<String>?>(null) }
     var look by remember { mutableStateOf<TrashItem?>(null) }
@@ -216,7 +213,7 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
     if (seen) SelectionBar(
         sel, {
             listOf(
-                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true, wipe = true) { ids().let { if (it.isNotEmpty()) { seenOnly = false; ask = it } } },
+                Entry(tr("حذف همیشگی", "Delete forever"), Ic.trash, danger = true, wipe = true) { ids().takeIf { it.isNotEmpty() }?.let { FileOps.deleteFromTrash(it).tell(); sel.clear() } },
                 Entry(tr("برگرداندن", "Restore"), Ic.undo) { restore(ids(), show); sel.clear() },
             )
         }, all = { items.orEmpty().map { it.path } },
@@ -224,11 +221,11 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
     Page(
         tr("سطل زباله", "Trash"), onBack = onBack,
         actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) {
-            // with a filter only what is seen goes; an empty list would mean the whole trash
-            Btn(tr("خالی کردن", "Empty"), {
-                seenOnly = bins != 0
-                if (bins == 0) ask = emptyList() else shown().map { it.id }.let { if (it.isNotEmpty()) ask = it }
-            }, Modifier.padding(horizontal = 8.dp), kind = BtnKind.DANGER)
+            // with a filter only what is seen goes; without a filter the whole trash goes
+            Wipe(tr("خالی کردن", "Empty"), {
+                if (bins == 0) FileOps.emptyTrash().tell() else shown().map { it.id }.takeIf { it.isNotEmpty() }?.let { FileOps.deleteFromTrash(it).tell() }
+                sel.clear()
+            }, Modifier.padding(horizontal = 8.dp), height = 40.dp)
         } },
         under = {
             AnimatedVisibility(!whole.isNullOrEmpty(), enter = M.growIn, exit = M.growOut) {
@@ -263,17 +260,8 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
             }
         }
     }
-    one?.let { t -> TrashSheet(t, keep, { seenOnly = false; ask = listOf(t.id) }, { restore(listOf(t.id), show) }, { look = t }) { one = null } }
+    one?.let { t -> TrashSheet(t, keep, { FileOps.deleteFromTrash(listOf(t.id)).tell() }, { restore(listOf(t.id), show) }, { look = t }) { one = null } }
     look?.let { t -> BigLook(t.path, Kinds.of(t.name)) { look = null } }
-    ask?.let { l ->
-        val n = Fmt.count(if (l.isEmpty()) all.orEmpty().size else l.size, "مورد", "item", "items")
-        val head = l.isEmpty() || seenOnly
-        Ask(
-            if (l.isEmpty()) tr("سطل زباله خالی شود؟", "Empty the trash?") else tr("$n برای همیشه حذف شود؟", "Delete $n forever?"),
-            if (head) tr("خالی کردن", "Empty") else tr("حذف", "Delete"), { ask = null },
-            text = if (l.isEmpty()) tr("$n برای همیشه حذف می‌شود", "$n will be gone for good") else if (seenOnly) tr("فقط همین‌ها که دیده می‌شوند حذف می‌شوند و بقیه می‌مانند", "Only what is shown now goes, the rest stays") else null,
-        ) { (if (l.isEmpty()) FileOps.emptyTrash() else FileOps.deleteFromTrash(l)).tell(); sel.clear(); one = null }
-    }
     back?.let { l ->
         val n = Fmt.count(l.size, "مورد", "item", "items")
         Ask(
@@ -312,8 +300,8 @@ private fun TrashSheet(t: TrashItem, keep: Int, onDelete: () -> Unit, onRestore:
     val was = if (t.original.isEmpty()) from(t) else parentOf(t.original).let { wayText(it, rootOf(it), Volumes.title(rootOf(it)), Lang.fa) }
     Line(was, icon = Ic.folder, sub = tr("جای پیشین", "Where it was"), lines = 3)
     SafeOrWipe(
-        tr("برگرداندن", "Restore"), Ic.undo, { onRestore(); close() }, tr("حذف همیشگی", "Delete forever"), onDelete,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+        tr("برگرداندن", "Restore"), Ic.undo, { onRestore(); close() }, tr("حذف همیشگی", "Delete forever"), { onDelete(); close() },
+        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), hold = true,
     )
 }
 

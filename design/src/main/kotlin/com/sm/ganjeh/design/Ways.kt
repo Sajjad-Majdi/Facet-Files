@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -53,16 +54,17 @@ private const val HOLD = 2000
  */
 @Composable
 fun SafeOrWipe(
-    safe: String, safeIcon: Icon, onSafe: () -> Unit, wipe: String, onWipe: () -> Unit, modifier: Modifier = Modifier, hold: Boolean = false,
+    safe: String, safeIcon: Icon, onSafe: () -> Unit, wipe: String, onWipe: () -> Unit, modifier: Modifier = Modifier, hold: Boolean = true,
 ) = Hands {
     Row(modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Wipe(wipe, onWipe, hold, Modifier.weight(1f))
+        Wipe(wipe, onWipe, Modifier.weight(1f), hold = hold)
         Btn(safe, onSafe, Modifier.weight(1.25f).height(52.dp), icon = safeIcon)
     }
 }
 
+/** A squared red button that deletes for good; with [hold], the finger stays on it for [HOLD] ms so no second question is needed. */
 @Composable
-private fun Wipe(text: String, onWipe: () -> Unit, hold: Boolean, modifier: Modifier) {
+fun Wipe(text: String, onWipe: () -> Unit, modifier: Modifier = Modifier, hold: Boolean = true, height: Dp = 52.dp) {
     val p = C
     val act by rememberUpdatedState(onWipe)
     val buzz = LocalHapticFeedback.current
@@ -104,12 +106,12 @@ private fun Wipe(text: String, onWipe: () -> Unit, hold: Boolean, modifier: Modi
             }
         }
     Row(
-        modifier.height(52.dp).clip(shape).drawBehind { if (held > 0f) drawRect(p.danger, size = Size(size.width * held, size.height)) }
-            .border(1.5.dp, p.danger, shape).then(press).padding(horizontal = 10.dp),
-        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+        modifier.height(height).clip(shape).drawBehind { if (held > 0f) drawRect(p.danger, size = Size(size.width * held, size.height)) }
+            .border(1.5.dp, p.danger, shape).then(press).padding(horizontal = if (height < 46.dp) 12.dp else 10.dp),
+        Arrangement.spacedBy(if (height < 46.dp) 6.dp else 8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         val ink = if (held > .5f) p.onDanger else p.danger
-        Glyph(Ic.trash, size = 20.dp, color = ink)
+        Glyph(Ic.trash, size = if (height < 46.dp) 17.dp else 20.dp, color = ink)
         FitTxt(words, Modifier.weight(1f, false), T.strong, ink)
     }
 }

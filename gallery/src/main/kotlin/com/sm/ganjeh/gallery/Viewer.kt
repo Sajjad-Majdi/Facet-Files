@@ -290,14 +290,14 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     val ctx = LocalContext.current
     var name by remember { mutableStateOf<Pic?>(null) }
     var album by remember { mutableStateOf<Pic?>(null) }
-    var ask by remember { mutableStateOf<Pic?>(null) }
     // a tap between the buttons is not a tap on the picture
     Glass(Modifier.padding(horizontal = 8.dp).widthIn(max = 420.dp).fillMaxWidth().pointerInput(Unit) { detectTapGestures { } }) {
         Hands { Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             if (pic.isBinned) {
                 SafeOrWipe(
                     tr("برگرداندن", "Restore"), Ic.restore, { FileOps.restore(listOf(pic.dir.substringAfterLast('/'))).tell(); stage.remove(pic) },
-                    tr("حذف همیشگی", "Delete forever"), { ask = pic },
+                    tr("حذف همیشگی", "Delete forever"), { FileOps.deleteFromTrash(listOf(pic.dir.substringAfterLast('/'))).tell(); stage.remove(pic) },
+                    hold = true,
                 )
                 return@Row
             }
@@ -336,9 +336,6 @@ private fun Actions(pic: Pic, stage: Stage, go: Go, onEdit: () -> Unit, onDetail
     val from = remember { intArrayOf(0) }
     album?.let { x ->
         AlbumSheet(listOf(x.path), { album = null }, back = { stage.insert(x, from[0]) }) { moved, _ -> if (moved) { from[0] = stage.list.indexOf(x); stage.remove(x) } }
-    }
-    ask?.let { x ->
-        Ask(tr("این مورد برای همیشه حذف شود؟", "Delete this forever?"), tr("حذف", "Delete"), { ask = null }) { FileOps.deleteFromTrash(listOf(x.dir.substringAfterLast('/'))).tell(); stage.remove(x) }
     }
 }
 

@@ -381,7 +381,7 @@ private fun SelectBar(ui: SelectionUi) {
     val safe = ui.main.find { !it.wipe }
     if (wipe != null && safe != null && ui.main.size == 2) {
         Glass(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-            SafeOrWipe(safe.text, safe.icon!!, safe.onClick, wipe.text, wipe.onClick, Modifier.padding(8.dp))
+            SafeOrWipe(safe.text, safe.icon!!, safe.onClick, wipe.text, wipe.onClick, Modifier.padding(8.dp), hold = true)
         }
         return
     }
