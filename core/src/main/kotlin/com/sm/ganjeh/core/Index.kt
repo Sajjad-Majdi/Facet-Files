@@ -139,6 +139,14 @@ object Index {
         } else poke()
     }
 
+    /** The pictures as they are now, also when the app is not shown; empty without access. */
+    suspend fun fresh(): List<Pic> = withContext(Io.serial) {
+        if (!Core.hasAccess()) return@withContext emptyList()
+        if (_pics.value == null) runCatching { read() }.onFailure { warn("index cache", it) }
+        refresh()
+        _pics.value.orEmpty()
+    }
+
     private var hadRemovable = false
 
     /** Something changed on disk: look again soon (many calls become one). */

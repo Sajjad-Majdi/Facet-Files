@@ -35,6 +35,9 @@ internal object Marks {
     /** albums made here that hold nothing yet */
     val made = Pref("gallery.made", "")
 
+    /** how many pictures lay in the trash when it was last counted */
+    val binned = Pref("gallery.binned", 0)
+
     fun list(p: Pref<String>) = p.value.split('\n').filter { it.isNotEmpty() }
     fun has(p: Pref<String>, dir: String) = dir in list(p)
     fun set(p: Pref<String>, dir: String, on: Boolean) {

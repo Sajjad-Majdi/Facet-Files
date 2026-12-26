@@ -77,6 +77,9 @@ object GalleryDoor {
     var album by mutableStateOf<String?>(null)
 }
 
+/** The albums "People" and "Documents" are worked out from here on, without any page being open. */
+fun watchFinds(c: android.content.Context) = Finds.start(c)
+
 /** The gallery: all pictures and the albums side by side, an album page and the trash over them. */
 @Composable
 fun GalleryPane(active: Boolean) {

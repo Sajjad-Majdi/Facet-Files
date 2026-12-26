@@ -1,6 +1,12 @@
 package com.sm.ganjeh.gallery
 
+import android.app.job.JobInfo
+import android.app.job.JobParameters
+import android.app.job.JobScheduler
+import android.app.job.JobService
+import android.content.ComponentName
 import android.content.ContentUris
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -8,11 +14,16 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Process
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Size
 import androidx.exifinterface.media.ExifInterface
 import com.sm.ganjeh.core.Core
+import com.sm.ganjeh.core.Index
+import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.warn
 import java.io.DataInputStream
@@ -23,18 +34,28 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the albums "People" and "Documents" hold. [seen] of [of] photos were looked at. */
 internal data class Kept(val faces: Set<Long> = emptySet(), val docs: Set<Long> = emptySet(), val seen: Int = 0, val of: Int = 0)
 
 /**
  * Looks into the photos for faces and documents, on the phone and nowhere else. One after the other on a quiet thread, the newest first;
- * what was seen is kept, so every photo is looked at once.
+ * what was seen is kept, so every photo is looked at once. It runs by itself: while the app is open, and with the app closed as a job of the system
+ * ([FindJob]), which wakes when the pictures of the phone change and goes on where the last round stopped.
  */
 internal object Finds {
     private const val FACE = 1
@@ -44,60 +65,153 @@ internal object Finds {
     private class Seen(val modified: Long, val flags: Int)
 
     private val _found = MutableStateFlow(Kept())
-    val found: StateFlow<Kept> get() = _found
+
+    /** What is known, the kept things of the last time first. */
+    val found: Flow<Kept> = flow { withContext(Io.disk) { load() }; emitAll(_found) }
+    val now: StateFlow<Kept> get() = _found
 
     private val quiet = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "finds") }.asCoroutineDispatcher()
     private val file by lazy { File(Core.app.noBackupFilesDir, "finds.bin") }
-    private var seen: HashMap<Long, Seen>? = null
+
+    /** written by the quiet thread only */
+    private val seen = HashMap<Long, Seen>()
+    private var loaded = false
     private var job: Job? = null
 
     /** The photos that are there now; screenshots and videos are no matter. */
     @Volatile private var wanted = emptyList<Pic>()
 
-    @Synchronized
-    fun wake(pics: List<Pic>) {
-        wanted = pics
-        if (job?.isActive == true) return
-        job = Core.scope.launch(quiet) { runCatching { work() }.onFailure { warn("finds", it) } }
+    /** a job of the system is waiting for the end of the round */
+    @Volatile private var served = false
+
+    /** the system wants to stop us: what is known is written at once */
+    @Volatile private var hurry = false
+
+    /** Called once at the start of the process. */
+    fun start(c: Context) {
+        Core.scope.launch(quiet) {
+            val js = c.getSystemService(JobScheduler::class.java)
+            if (js.getPendingJob(FindJob.WATCH_A) == null && js.getPendingJob(FindJob.WATCH_B) == null) watch(c, FindJob.WATCH_A)
+            Index.pics.collect { l ->
+                if (l.isNullOrEmpty()) return@collect
+                // the first seconds belong to the first page
+                if (!served) delay(3000)
+                wake(l)
+            }
+        }
     }
 
-    private fun work() {
-        val kept = seen ?: read().also { seen = it }
+    @Synchronized
+    private fun wake(pics: List<Pic>) {
+        wanted = pics
+        if (job?.isActive == true) return
+        job = Core.scope.launch(quiet) {
+            try { work() } catch (e: CancellationException) { throw e } catch (e: Exception) { warn("finds", e) }
+        }
+    }
+
+    /** For the job of the system: looks at what is new; false = something is left for another time. */
+    suspend fun finish(): Boolean {
+        served = true
+        hurry = false
+        try {
+            val l = Index.fresh()
+            if (l.isEmpty()) return true
+            wake(l)
+            synchronized(this) { job }?.join()
+            return _found.value.run { seen >= of }
+        } finally { served = false }
+    }
+
+    fun hurry() { hurry = true }
+
+    private suspend fun work() {
+        load()
         var eye: Eye? = null
+        var fresh = 0
         try {
             do {
                 val pics = wanted
                 val l = pics.filter { !it.isVideo && it.id > 0 && !it.isShot }
-                val todo = l.filter { kept[it.id]?.modified != it.modified }
+                val todo = l.filter { seen[it.id]?.modified != it.modified }
                 var done = l.size - todo.size
-                publish(l, kept, done)
-                var told = System.currentTimeMillis()
-                var fresh = 0
-                for (p in todo) {
+                publish(done, l.size)
+                // the app may be closed before the end: then the system goes on
+                if (todo.isEmpty()) { if (!served) off(Core.app); continue } else later(Core.app)
+                var told = SystemClock.elapsedRealtime()
+                for ((i, p) in todo.withIndex()) {
+                    if (i % 10 == 0 && !strong()) return
+                    val from = SystemClock.elapsedRealtime()
                     val e = eye ?: Eye().also { eye = it }
                     // a picture that cannot be read is noted too: it is not tried again until it changes
                     val flags = runCatching { e.look(p) }.onFailure { warn("finds " + p.name, it) }.getOrDefault(0)
-                    kept[p.id] = Seen(p.modified, flags)
+                    seen[p.id] = Seen(p.modified, flags)
                     done++
-                    if (++fresh % 100 == 0) write(kept)
-                    if (System.currentTimeMillis() - told > 2000) { publish(l, kept, done); told = System.currentTimeMillis() }
+                    if (++fresh >= 50 || hurry) { write(); fresh = 0; hurry = false }
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - told > 5000) { publish(done, l.size); told = now }
                     if (wanted !== pics) break
+                    // as much rest as work: the phone stays cool and the app smooth
+                    delay((now - from).coerceIn(10, 500))
                 }
-                if (fresh > 0) write(kept)
-                publish(l, kept, done)
+                publish(done, l.size)
             } while (wanted !== pics)
-        } finally { eye?.close() }
+        } finally {
+            if (fresh > 0) write()
+            eye?.close()
+        }
     }
 
-    private fun publish(l: List<Pic>, kept: Map<Long, Seen>, done: Int) {
+    /** Waits while the phone is warm; false = the battery is needed for other things, a later job goes on. */
+    private suspend fun strong(): Boolean {
+        val power = Core.app.getSystemService(PowerManager::class.java)
+        while (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE) delay(30_000)
+        val battery = Core.app.getSystemService(BatteryManager::class.java)
+        return battery.isCharging || !power.isPowerSaveMode && battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).let { it <= 0 || it > 20 }
+    }
+
+    private fun publish(done: Int, of: Int) {
         val faces = HashSet<Long>()
         val docs = HashSet<Long>()
-        for (p in l) {
-            val f = kept[p.id]?.flags ?: continue
-            if (f and FACE != 0) faces.add(p.id)
-            if (f and DOC != 0) docs.add(p.id)
+        for ((id, s) in seen) {
+            if (s.flags and FACE != 0) faces.add(id)
+            if (s.flags and DOC != 0) docs.add(id)
         }
-        _found.value = Kept(faces, docs, done, l.size)
+        _found.value = Kept(faces, docs, done, of)
+    }
+
+    /* ---- the jobs of the system ---- */
+
+    /** Wakes [FindJob] when the pictures change. The next watch has another number: setting the running job again would stop it. */
+    fun watch(c: Context, id: Int) = set(
+        c, JobInfo.Builder(id, ComponentName(c, FindJob::class.java))
+            .addTriggerContentUri(JobInfo.TriggerContentUri(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, JobInfo.TriggerContentUri.FLAG_NOTIFY_FOR_DESCENDANTS))
+            .setTriggerContentUpdateDelay(5_000).setTriggerContentMaxDelay(60_000),
+    )
+
+    /** The work itself, when the battery allows it; it outlives the app and a restart of the phone. */
+    fun later(c: Context) {
+        if (c.getSystemService(JobScheduler::class.java).getPendingJob(FindJob.WORK) != null) return
+        set(
+            c, JobInfo.Builder(FindJob.WORK, ComponentName(c, FindJob::class.java))
+                .setRequiresBatteryNotLow(true).setMinimumLatency(10_000).setBackoffCriteria(5 * 60_000, JobInfo.BACKOFF_POLICY_LINEAR).setPersisted(true),
+        )
+    }
+
+    private fun off(c: Context) = c.getSystemService(JobScheduler::class.java).cancel(FindJob.WORK)
+
+    private fun set(c: Context, b: JobInfo.Builder) {
+        runCatching { c.getSystemService(JobScheduler::class.java).schedule(b.build()) }.onFailure { warn("finds job", it) }
+    }
+
+    /* ---- what is kept ---- */
+
+    @Synchronized
+    private fun load() {
+        if (loaded) return
+        seen.putAll(read())
+        loaded = true
+        publish(0, 0)
     }
 
     private fun read(): HashMap<Long, Seen> {
@@ -111,12 +225,12 @@ internal object Finds {
         return out
     }
 
-    private fun write(m: Map<Long, Seen>) = runCatching {
+    private fun write() = runCatching {
         val new = File(file.path + ".new")
         DataOutputStream(new.outputStream().buffered()).use { s ->
             s.writeInt(FORMAT)
-            s.writeInt(m.size)
-            for ((id, v) in m) { s.writeLong(id); s.writeLong(v.modified); s.writeByte(v.flags) }
+            s.writeInt(seen.size)
+            for ((id, v) in seen) { s.writeLong(id); s.writeLong(v.modified); s.writeByte(v.flags) }
         }
         check(new.renameTo(file))
     }.onFailure { warn("finds cache", it) }
@@ -213,4 +327,36 @@ internal object Finds {
 
     /** faces of one picture that are looked at again */
     private const val MOST = 12
+}
+
+/** The work of [Finds] with the app closed. */
+class FindJob : JobService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var running: Job? = null
+
+    override fun onStartJob(p: JobParameters): Boolean {
+        if (p.jobId != WORK) {
+            Finds.watch(this, if (p.jobId == WATCH_A) WATCH_B else WATCH_A)
+            Finds.later(this)
+            return false
+        }
+        running = scope.launch {
+            val all = try { Finds.finish() } catch (e: CancellationException) { throw e } catch (e: Exception) { warn("finds job", e); true }
+            jobFinished(p, !all)
+        }
+        return true
+    }
+
+    /** Out of time, or the battery is low: the system calls again. */
+    override fun onStopJob(p: JobParameters): Boolean {
+        Finds.hurry()
+        running?.cancel()
+        return true
+    }
+
+    companion object {
+        const val WATCH_A = 730
+        const val WATCH_B = 731
+        const val WORK = 732
+    }
 }

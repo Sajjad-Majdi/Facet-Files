@@ -73,10 +73,10 @@ internal fun AlbumsTab(lib: Library, pad: PaddingValues, stack: Stack<String>, a
     val gs = rememberLazyGridState()
     Climb(rememberScroller(gs), stack, active)
     val trash by FileOps.trashVersion.collectAsStateWithLifecycle()
-    var gone by remember { mutableStateOf(0) }
-    LaunchedEffect(trash) { gone = binned().size }
+    // the number of the last time stands there until the trash was counted
+    val gone by Marks.binned.flow.collectAsStateWithLifecycle()
+    LaunchedEffect(trash) { Marks.binned.value = binned().size }
     var menu by remember { mutableStateOf<Pair<Album, Rect>?>(null) }
-    if (active) LaunchedEffect(lib.all) { Finds.wake(lib.all) }
     LazyVerticalGrid(
         GridCells.Fixed(6), Modifier.fillMaxSize(), gs,
         PaddingValues(S.margin, pad.calculateTopPadding() + 4.dp, S.margin, pad.calculateBottomPadding()),
@@ -182,8 +182,7 @@ internal fun AlbumPage(key: String, lib: Library?, active: Boolean, stack: Stack
     var adding by remember { mutableStateOf(false) }
     val shell = LocalShell.current
     val looked = key == Albums.FACES || key == Albums.DOCS
-    val kept by Finds.found.collectAsStateWithLifecycle()
-    if (active && looked && lib != null) LaunchedEffect(lib.all) { Finds.wake(lib.all) }
+    val kept by Finds.now.collectAsStateWithLifecycle()
     if (active) {
         PickBar(sel, a?.pics.orEmpty(), go)
         // the tray can be put down in an album as in a folder
