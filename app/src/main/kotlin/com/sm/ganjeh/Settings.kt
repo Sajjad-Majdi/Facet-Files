@@ -125,7 +125,7 @@ private fun SenseOffer() {
     var page by remember { mutableStateOf(false) }
     Head(tr("جستجو", "Search"))
     Line(
-        tr("جستجوی هوشمند عکس", "Smart photo search"), icon = Ic.search, lines = 2, onward = true,
+        tr("جستجوی هوشمند عکس", "Smart photo search"), icon = Ic.search, lines = 2, onward = true, swapSub = false,
         sub = (if (on) Sense.says(state) else null) ?: tr("عکس را از روی محتوایش پیدا می‌کند", "Finds photos by what is in them"),
     ) { page = true }
     if (page) SensePage { page = false }

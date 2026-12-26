@@ -43,7 +43,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,10 +95,20 @@ fun Palette.part(g: Group): Color = if (g == Group.REST) tone(310f) else of(g.ki
 fun Free(bytes: Long, style: TextStyle, color: Color, word: String? = null) = Hands {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         val (n, unit) = Fmt.sizeParts(bytes)
-        // Rolling slides digits vertically, which shifts its reported baseline while animating; anchor the baseline on a static hidden digit.
-        Box(Modifier.alignByBaseline()) {
-            Txt("0", Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }, style)
-            Rolling(n, Modifier.layout { m, c -> val p = m.measure(c); layout(p.width, p.height) { p.place(0, 0) } }, style, color)
+        // Rolling slides digits vertically, which shifts its reported FirstBaseline while animating; override FirstBaseline with a static hidden digit.
+        Layout(
+            {
+                Txt("0", Modifier.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }, style)
+                Rolling(n, style = style, color = color)
+            },
+            Modifier.alignByBaseline(),
+        ) { m, c ->
+            val a = m[0].measure(c)
+            val p = m[1].measure(c)
+            val base = a[FirstBaseline]
+            layout(p.width, p.height, if (base != AlignmentLine.Unspecified) mapOf(FirstBaseline to base) else emptyMap()) {
+                p.place(0, 0)
+            }
         }
         // plain text: a unit that changes (GB to MB) must stay on the line of the number
         // where a word follows, the unit goes with the number and only the word stays light

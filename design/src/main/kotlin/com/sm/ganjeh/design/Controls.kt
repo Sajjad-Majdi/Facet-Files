@@ -352,7 +352,7 @@ fun Line(
     /** a file name or a path */
     ltr: Boolean = false,
     /** a picture in the place of the icon */
-    lead: (@Composable () -> Unit)? = null, onward: Boolean = false, tail: (@Composable RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
+    lead: (@Composable () -> Unit)? = null, onward: Boolean = false, swapSub: Boolean = true, tail: (@Composable RowScope.() -> Unit)? = null, onClick: (() -> Unit)? = null,
 ) {
     val p = C
     HandRow(
@@ -363,7 +363,9 @@ fun Line(
         if (lead != null) lead() else if (icon != null) Glyph(icon, color = if (danger) p.danger else p.dim)
         Column(Modifier.weight(1f)) {
             Txt(title, color = if (danger) p.danger else p.text, lines = lines, ltr = ltr)
-            AnimatedVisibility(sub != null, enter = M.growIn, exit = M.growOut) { SwapText(sub ?: "", style = T.small, color = p.dim) }
+            AnimatedVisibility(sub != null, enter = M.growIn, exit = M.growOut) {
+                if (swapSub) SwapText(sub ?: "", style = T.small, color = p.dim) else Txt(sub ?: "", style = T.small, color = p.dim)
+            }
         }
         tail?.invoke(this)
         if (onward) Onward()
