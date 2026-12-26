@@ -189,7 +189,7 @@ internal object Finds {
             .setTriggerContentUpdateDelay(5_000).setTriggerContentMaxDelay(60_000),
     )
 
-    /** The work itself, when the battery allows it; it outlives the app and a restart of the phone. */
+    /** The rest of the work, when the battery allows it; it outlives the app and a restart of the phone. */
     fun later(c: Context) {
         if (c.getSystemService(JobScheduler::class.java).getPendingJob(FindJob.WORK) != null) return
         set(
@@ -198,7 +198,7 @@ internal object Finds {
         )
     }
 
-    private fun off(c: Context) = c.getSystemService(JobScheduler::class.java).cancel(FindJob.WORK)
+    fun off(c: Context) = c.getSystemService(JobScheduler::class.java).cancel(FindJob.WORK)
 
     private fun set(c: Context, b: JobInfo.Builder) {
         runCatching { c.getSystemService(JobScheduler::class.java).schedule(b.build()) }.onFailure { warn("finds job", it) }
@@ -332,17 +332,15 @@ internal object Finds {
 /** The work of [Finds] with the app closed. */
 class FindJob : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var running: Job? = null
+    @Volatile private var running: Job? = null
 
     override fun onStartJob(p: JobParameters): Boolean {
-        if (p.jobId != WORK) {
-            Finds.watch(this, if (p.jobId == WATCH_A) WATCH_B else WATCH_A)
-            Finds.later(this)
-            return false
-        }
+        val watch = p.jobId != WORK
+        if (watch) Finds.watch(this, if (p.jobId == WATCH_A) WATCH_B else WATCH_A)
         running = scope.launch {
             val all = try { Finds.finish() } catch (e: CancellationException) { throw e } catch (e: Exception) { warn("finds job", e); true }
-            jobFinished(p, !all)
+            if (watch && all) Finds.off(this@FindJob)
+            jobFinished(p, !watch && !all)
         }
         return true
     }
@@ -351,7 +349,9 @@ class FindJob : JobService() {
     override fun onStopJob(p: JobParameters): Boolean {
         Finds.hurry()
         running?.cancel()
-        return true
+        // the next watch is set already
+        if (p.jobId != WORK) Finds.later(this)
+        return p.jobId == WORK
     }
 
     companion object {
