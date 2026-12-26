@@ -258,14 +258,14 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     LaunchedEffect(Unit) { t.animateTo(1f, M.settle()) }
     fun leave() { scope.launch { t.animateTo(0f, M.settle()); done() } }
     var tool by remember { mutableIntStateOf(0) }
-    // crop and drawing share the first tool: this says whether a pen is in the hand
-    var drawing by remember { mutableStateOf(pic.isShot) }
+    // crop and drawing are one tool, the finger does both; this only says whose options stand under the photo
+    var pens by remember { mutableStateOf(pic.isShot) }
     val work by produceState<Work?>(null) {
         // the pen is ready together with the photo: the very first stroke counts
-        value = withContext(Lanes.whole) { load(pic, scope) }?.also { it.pad.on = drawing }
+        value = withContext(Lanes.whole) { load(pic, scope) }?.also { it.pad.on = true }
         if (value == null) { Toaster.show(tr("این فایل باز نمی‌شود", "This file cannot be opened"), danger = true); leave() }
     }
-    LaunchedEffect(tool, drawing, work) { work?.drawing(tool == 0 && drawing) }
+    LaunchedEffect(tool, work) { work?.drawing(tool == 0) }
     var saving by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Rect?>(null) }
@@ -298,17 +298,17 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
                 } } },
             ) {}
         }
-        val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) } }
+        val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) { pens = it } } }
         val tools: @Composable (Modifier) -> Unit = { m ->
             AnimatedContent(tool, m, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "") { x ->
-                if (w != null && t.value > 0f) when (x) { 0 -> CutDrawTool(w, drawing) { drawing = it }; 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
+                if (w != null && t.value > 0f) when (x) { 0 -> CutDrawTool(w, pens) { pens = it }; 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
             }
         }
         val foot: @Composable () -> Unit = {
             HandRow(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), fixed = true, hand = {
                 Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
             }) {
-                Reads { Tabs(listOf(tr("برش و نقاشی", "Crop & draw"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it } }
+                Reads { Tabs(listOf(tr("ویرایش عکس", "Edit"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it } }
             }
         }
         // a lying phone: the photo gets the height, the tools stand beside it
@@ -372,7 +372,7 @@ private suspend fun store(pic: Pic, e: Edits, replace: Boolean): Pic? = withCont
 
 /** The picture with the frame on it. */
 @Composable
-private fun Board(w: Work, cutting: Boolean) {
+private fun Board(w: Work, cutting: Boolean, onTouch: (pens: Boolean) -> Unit) {
     val p = C
     val buzz = LocalHapticFeedback.current
     val cut by animateFloatAsState(if (cutting) 1f else 0f, M.slowFade, label = "")
@@ -389,13 +389,14 @@ private fun Board(w: Work, cutting: Boolean) {
     val edge = remember(w.dark, w.frame.w, w.frame.h) { if (w.dark > 0f) vignette(w.dark, w.frame.w, w.frame.h) else null as Shader? }
     val ink = remember { Matrix() }
     val now by rememberUpdatedState(cutting)
+    val touched by rememberUpdatedState(onTouch)
     Spacer(
         Modifier.fillMaxSize().clipToBounds()
             .semantics { contentDescription = tr("عکس", "Photo") }
             .pointerInput(w) {
                 w.areaW = size.width - 44.dp.toPx()
                 w.areaH = size.height - 40.dp.toPx()
-                board(w, { now }, { on -> if (on) buzz.performHapticFeedback(HapticFeedbackType.LongPress); plain = on }) { held = it }
+                board(w, { now }, { touched(it) }, { on -> if (on) buzz.performHapticFeedback(HapticFeedbackType.LongPress); plain = on }) { held = it }
             }
             .drawBehind {
                 val pad = 22.dp.toPx()
@@ -482,11 +483,14 @@ private fun PointerInputScope.onFrame(w: Work, o: Offset): Boolean {
     return near && !(abs(x) < f.w / 2 - inside && abs(y) < f.h / 2 - inside)
 }
 
-/** Fingers on the picture: move the frame's corners and sides, push the picture under it, zoom; outside of cutting: hold to compare. */
-private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, compare: (Boolean) -> Unit, hold: (Boolean) -> Unit) = awaitEachGesture {
+/**
+ * Fingers on the picture. While cutting, one finger on a side or corner of the frame moves it and one finger inside
+ * draws, both at once; two fingers zoom. [touched] says which of the two it was. Elsewhere: hold to compare.
+ */
+private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, touched: (pens: Boolean) -> Unit, compare: (Boolean) -> Unit, hold: (Boolean) -> Unit) = awaitEachGesture {
     val d = awaitFirstDown()
     d.consume()
-    if (w.pad.on && !(cutting() && onFrame(w, d.position))) { sketch(w, d); return@awaitEachGesture }
+    if (w.pad.on && !(cutting() && onFrame(w, d.position))) { touched(true); sketch(w, d); return@awaitEachGesture }
     if (!cutting()) {
         val quick = withTimeoutOrNull(160) { while (true) { val e = awaitPointerEvent(); if (e.changes.none { it.pressed }) break } }
         if (quick != null) return@awaitEachGesture
@@ -494,6 +498,7 @@ private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, com
         try { while (true) { val e = awaitPointerEvent(); e.changes.forEach { it.consume() }; if (e.changes.none { it.pressed }) break } } finally { compare(false) }
         return@awaitEachGesture
     }
+    touched(false)
     val s = w.scale(w.view)
     val f = w.frame
     val v = w.view
@@ -560,22 +565,21 @@ private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, com
     } finally { hold(false); w.end() }
 }
 
-/** Turn and mirror, then what is in the hand: the frame or one of the pens. Under it what belongs to that. */
+/** Turn and mirror, then the pens. Under them what belongs to what was touched last: the pen or the frame. */
 @Composable
-private fun CutDrawTool(w: Work, drawing: Boolean, onDrawing: (Boolean) -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
+private fun CutDrawTool(w: Work, pens: Boolean, onPens: (Boolean) -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
     val pad = w.pad
-    fun choose(x: Pen) { if (pad.pen != x) { pad.pen = x; pad.pick(0) }; onDrawing(true) }
+    fun choose(x: Pen) { if (pad.pen != x) { pad.pen = x; pad.pick(0) }; onPens(true) }
     Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Ic.flipV, tr("قرینه", "Mirror")) { w.flip() }
         IconBtn(Ic.rotateCw, tr("چرخش", "Turn")) { w.turn() }
         Spacer(Modifier.weight(1f))
         for ((pen, icon, name) in listOf(Triple(Pen.ERASER, Ic.eraser, tr("پاک‌کن", "Eraser")), Triple(Pen.TEXT, Ic.type, tr("نوشته", "Text")),
             Triple(Pen.MARKER, Ic.highlighter, tr("ماژیک", "Highlighter")), Triple(Pen.PEN, Ic.edit, tr("قلم", "Pen")))) {
-            IconBtn(icon, name, active = drawing && pad.pen == pen) { choose(pen) }
+            IconBtn(icon, name, active = pad.pen == pen) { choose(pen) }
         }
-        IconBtn(Ic.crop, tr("برش", "Crop"), active = !drawing) { onDrawing(false) }
     } }
-    AnimatedContent(drawing, Modifier.fillMaxWidth().weight(1f), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { pen ->
+    AnimatedContent(pens, Modifier.fillMaxWidth().weight(1f), { fadeIn(M.slowFade).togetherWith(fadeOut(M.fade)) }, label = "") { pen ->
         if (pen) DrawTool(w) else CutTool(w)
     }
 }

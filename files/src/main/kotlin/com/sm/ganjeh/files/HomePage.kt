@@ -231,7 +231,8 @@ private fun FreeButton(free: Long, total: Long, onClick: (Rect) -> Unit) {
                     glyph(Ic.storage, ink)
                 },
             )
-            Free(free, T.strong, ink)
+            // the word says that this is what is left, not what is used; English like the unit
+            Free(free, T.strong, ink, "free")
         }
     }
 }

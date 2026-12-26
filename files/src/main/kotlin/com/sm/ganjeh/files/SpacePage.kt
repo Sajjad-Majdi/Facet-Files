@@ -88,12 +88,12 @@ fun Palette.part(g: Group): Color = if (g == Group.REST) tone(310f) else of(g.ki
 
 /** "۹٫۳ GB": the number rolls, the unit stands small beside it in Latin letters, the same order in both languages. */
 @Composable
-fun Free(bytes: Long, style: TextStyle, color: Color) = Hands {
+fun Free(bytes: Long, style: TextStyle, color: Color, word: String? = null) = Hands {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         val (n, unit) = Fmt.sizeParts(bytes)
         Rolling(n, Modifier.alignByBaseline(), style, color)
         // plain text: a unit that changes (GB to MB) must stay on the line of the number
-        Txt(unit, Modifier.alignByBaseline(), T.small, C.dim)
+        Txt(if (word == null) unit else "$unit $word", Modifier.alignByBaseline(), T.small, C.dim)
     }
 }
 
