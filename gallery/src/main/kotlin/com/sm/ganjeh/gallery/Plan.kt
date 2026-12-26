@@ -33,7 +33,7 @@ internal object Level {
 internal class Plan private constructor(
     val items: List<Pic>, val dated: Boolean, val width: Int, val dp: Float, val fa: Boolean, private val day: IntArray, private val today: Int,
     private val aspect: FloatArray, private val days: IntArray, val months: IntArray, val years: IntArray, private val specs: Array<LevelSpec>,
-    val zoom: Zoom, val was: IntArray?, val now: IntArray?,
+    val zoom: Zoom, val was: IntArray?, val now: IntArray?, private val byId: HashMap<Long, Int>,
 ) {
     private val made = AtomicReferenceArray<WallLayout>(specs.size)
 
@@ -67,7 +67,7 @@ internal class Plan private constructor(
     fun fits(items: List<Pic>, dated: Boolean, width: Int, dp: Float, fa: Boolean) =
         this.items === items && this.dated == dated && this.width == width && this.dp == dp && this.fa == fa
 
-    fun indexOf(id: Long): Int = items.indexOfFirst { it.id == id }
+    fun indexOf(id: Long): Int = byId[id] ?: -1
 
     companion object {
         fun make(items: List<Pic>, dated: Boolean, width: Int, dp: Float, before: Plan?, level: Int = Level.DAY): Plan {
@@ -112,15 +112,16 @@ internal class Plan private constructor(
             cells[0] = cells[1] * 1.4f
             val months = coarser(5)
             val years = coarser(9)
+            val byId = HashMap<Long, Int>(n * 2)
+            for (i in 0 until n) byId[items[i].id] = i
             var was: IntArray? = null
             var now: IntArray? = null
             if (before != null && before.items !== items) {
-                val m = HashMap<Long, Int>(before.items.size * 2)
-                before.items.forEachIndexed { i, p -> m[p.id] = i }
+                val m = before.byId
                 now = IntArray(before.items.size) { -1 }
                 was = IntArray(n) { i -> (m[items[i].id] ?: -1).also { o -> if (o >= 0) now[o] = i } }
             }
-            return Plan(items, dated, width, dp, fa, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, aspect, days, months, years, specs, Zoom(cells), was, now).apply { level(level) }
+            return Plan(items, dated, width, dp, fa, day, if (dated) Fmt.epochDay(System.currentTimeMillis(), zone) else 0, aspect, days, months, years, specs, Zoom(cells), was, now, byId).apply { level(level) }
         }
 
         private inline fun starts(n: Int, dated: Boolean, key: (Int) -> Int): IntArray {

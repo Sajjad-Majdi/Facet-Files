@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
@@ -100,7 +101,8 @@ internal object Albums {
 
     /** null = not read yet */
     val library: StateFlow<Library?> by lazy {
-        combine(Index.pics.filterNotNull(), combine(Marks.hidden.flow, Marks.pinned.flow, Marks.made.flow) { _, _, _ -> }, snapshotFlow { Lang.fa }, leaving, Finds.found) { pics, _, _, gone, found -> make(pics, gone, found) }
+        val found = Finds.found.distinctUntilChanged { a, b -> a.faces == b.faces && a.docs == b.docs }
+        combine(Index.pics.filterNotNull(), combine(Marks.hidden.flow, Marks.pinned.flow, Marks.made.flow) { _, _, _ -> }, snapshotFlow { Lang.fa }, leaving, found) { pics, _, _, gone, f -> make(pics, gone, f) }
             .flowOn(Dispatchers.Default).stateIn(Core.scope, SharingStarted.WhileSubscribed(5000), null)
     }
 

@@ -83,7 +83,7 @@ object Thumbs {
     private fun isFilm(key: ThumbKey) = key.kind == ThumbKey.VIDEO || key.kind == ThumbKey.AUDIO && Kinds.of(key.path.substringAfterLast('/')) == Kind.VIDEO
 
     /** It may need a decoder: only one of these runs at a time. The phone gives them out one by one, and other apps wait for them too. */
-    private fun heavy(s: Slot) = isFilm(s.key) && films.knows(s.key.path, s.key.stamp) == null && !(s.size == S && s.key.id > 0 && Tiny.has(s.key))
+    private fun heavy(s: Slot) = isFilm(s.key) && films.knows(s.key.path, s.key.stamp) == null && !(s.size == S && s.key.id > 0 && Tiny.hasCached(s.key))
     private var filming = false
     private fun failed(key: ThumbKey) { none.merge(key, 1L shl 48 or System.currentTimeMillis()) { a, b -> (a ushr 48) + 1 shl 48 or (b and (1L shl 48) - 1) } }
 
@@ -148,6 +148,7 @@ object Thumbs {
 
     private fun work() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND + Process.THREAD_PRIORITY_MORE_FAVORABLE * 4)
+        Tiny.open()
         films.open()
         while (true) {
             val s: Slot
@@ -183,11 +184,11 @@ object Thumbs {
         val raw = decode(key, if (size == S) M else size) ?: return null
         if (size == S) {
             val t = shrink(raw, px[S], false)
-            if (key.id > 0) Tiny.put(key, t)
+            if (key.id > 0) Tiny.enqueue(key, t)
             cache(M).put(Slot(key, M), raw)
             return t
         }
-        if (key.id > 0 && key.kind <= ThumbKey.VIDEO && !Tiny.has(key)) Tiny.put(key, shrink(raw, px[S], false))
+        if (key.id > 0 && key.kind <= ThumbKey.VIDEO && !Tiny.has(key)) Tiny.enqueue(key, raw)
         return if (raw.config == Bitmap.Config.HARDWARE) raw else raw.copy(Bitmap.Config.HARDWARE, false) ?: raw
     }
 
@@ -352,6 +353,9 @@ object Thumbs {
 
         fun has(key: ThumbKey): Boolean { open(); return map[k(key)]?.stamp == key.stamp }
 
+        /** Non-blocking check safe to call while holding the queue lock. */
+        fun hasCached(key: ThumbKey): Boolean = ready && map[k(key)]?.stamp == key.stamp
+
         fun colour(key: ThumbKey): Int = if (ready) map[k(key)]?.colour ?: 0 else 0
 
         fun get(key: ThumbKey): Bitmap? {
@@ -361,6 +365,41 @@ object Thumbs {
             val b = ByteArray(a.len)
             val got = data.channel.read(ByteBuffer.wrap(b), a.pos)
             return if (got == a.len) BitmapFactory.decodeByteArray(b, 0, a.len) else null
+        }
+
+        private val pending = LinkedHashMap<ThumbKey, Bitmap>()
+        private val writeLock = Object()
+        private var writing = false
+
+        /** Queues WebP compression and disk persistence off the thumbnail worker thread so visible images deliver first. */
+        fun enqueue(key: ThumbKey, bmp: Bitmap) {
+            synchronized(writeLock) {
+                if (pending.size >= 48 && key !in pending) return
+                pending[key] = bmp
+                if (!writing) {
+                    writing = true
+                    Thread(::drain, "tiny-write").start()
+                } else writeLock.notify()
+            }
+        }
+
+        private fun drain() {
+            Process.setThreadPriority(Process.THREAD_PRIORITY_LOWEST)
+            while (true) {
+                val next = synchronized(writeLock) {
+                    if (pending.isEmpty()) {
+                        writeLock.wait(5000)
+                        if (pending.isEmpty()) { writing = false; return }
+                    }
+                    val it = pending.entries.iterator()
+                    val e = it.next()
+                    it.remove()
+                    e.key to e.value
+                }
+                val (key, src) = next
+                if (has(key)) continue
+                put(key, shrink(src, px[S], false))
+            }
         }
 
         /** A full storage must not cost the picture itself: then it is only not kept. */

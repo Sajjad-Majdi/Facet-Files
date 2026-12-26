@@ -290,8 +290,10 @@ fun Tabs(items: List<String>, selected: Int, modifier: Modifier = Modifier, pad:
         }
     }
     Row(
-        // what goes on at the sides fades out instead of being cut
-        modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        // what goes on at the sides fades out instead of being cut; avoid an offscreen pass when all tabs fit
+        modifier.graphicsLayer {
+            compositingStrategy = if (sc.maxValue > 0 && sc.maxValue != Int.MAX_VALUE) androidx.compose.ui.graphics.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.CompositingStrategy.Auto
+        }.drawWithContent {
             drawContent()
             val w = 28.dp.toPx()
             val a = (sc.value / w).coerceIn(0f, 1f)

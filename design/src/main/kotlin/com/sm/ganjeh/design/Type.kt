@@ -166,28 +166,38 @@ fun PaneTitle(title: String, modifier: Modifier = Modifier, size: Float = 27f, c
     val arrive = remember(text) { Animatable(1f) }
     LaunchedEffect(text) { arrive.animateTo(0f, androidx.compose.animation.core.spring(.58f, 300f)) }
     val rtl = remember(text) { text.any { it in '\u0600'..'\u06FF' } }
-    fun set(): Float {
-        // steps of 4 keep the number of font variants small
-        val s = ((arrive.value * .75f + pull()).coerceIn(-.1f, 1f) * 25).toInt() / 25f
-        paint.fontVariationSettings = if (rtl) "'wght' 800, 'KSHD' ${100 + (s.coerceAtLeast(0f) * 100).toInt()}" else "'wght' ${800 - (s * 420).toInt().coerceAtLeast(0)}, 'KSHD' 100"
-        return s
+    val restW = remember(text, px, rtl) {
+        paint.fontVariationSettings = "'wght' 800, 'KSHD' 100"
+        kotlin.math.ceil(paint.measureText(text)).toInt()
     }
+    var lastStep = remember(text, px) { Int.MIN_VALUE }
+    var lastBoxW = remember(text, px) { -1f }
+    var lastShown: CharSequence = remember(text, px) { text }
+    var lastTextW = remember(text, px) { restW.toFloat() }
     Spacer(
         modifier
             .semantics { contentDescription = title; heading() }
             .layout { m, c ->
-                set()
-                val w = kotlin.math.ceil(paint.measureText(text)).toInt().coerceIn(c.minWidth, c.maxWidth)
+                val w = restW.coerceIn(c.minWidth, c.maxWidth)
                 val h = (px * 1.62f).toInt().coerceIn(c.minHeight, c.maxHeight)
                 val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
                 layout(w, h) { p.place(0, 0) }
             }
             .drawBehind {
-                set()
+                // steps of 4 keep the number of font variants small; layout never invalidates during arrival
+                val step = ((arrive.value * .75f + pull()).coerceIn(-.1f, 1f) * 25).toInt()
+                if (step != lastStep || lastBoxW != this.size.width) {
+                    val s = step / 25f
+                    paint.fontVariationSettings = if (rtl) "'wght' 800, 'KSHD' ${100 + (s.coerceAtLeast(0f) * 100).toInt()}" else "'wght' ${800 - (s * 420).toInt().coerceAtLeast(0)}, 'KSHD' 100"
+                    val full = paint.measureText(text)
+                    lastShown = if (full > this.size.width + 1) TextUtils.ellipsize(text, paint, this.size.width, TextUtils.TruncateAt.END) else text
+                    lastTextW = if (lastShown === text) full else paint.measureText(lastShown, 0, lastShown.length)
+                    lastStep = step
+                    lastBoxW = this.size.width
+                }
                 paint.color = color.toArgb()
-                val shown = if (paint.measureText(text) > this.size.width + 1) TextUtils.ellipsize(text, paint, this.size.width, TextUtils.TruncateAt.END) else text
                 val f = paint.fontMetrics
-                drawIntoCanvas { it.nativeCanvas.drawText(shown, 0, shown.length, if (fromRight) this.size.width - paint.measureText(shown, 0, shown.length) else 0f, this.size.height / 2 - (f.ascent + f.descent) / 2, paint) }
+                drawIntoCanvas { it.nativeCanvas.drawText(lastShown, 0, lastShown.length, if (fromRight) this.size.width - lastTextW else 0f, this.size.height / 2 - (f.ascent + f.descent) / 2, paint) }
             },
     )
 }

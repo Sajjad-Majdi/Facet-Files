@@ -207,6 +207,10 @@ class FolderState(val path: String) {
         private set
     private var raw: List<Disk> = emptyList()
     private val lock = Mutex()
+    @Volatile private var prefetched = false
+
+    /** True once when [ahead] already started the first scan for this folder. */
+    fun consumePrefetch(): Boolean = if (prefetched) { prefetched = false; true } else false
 
     /** Reads the folder again. Gives the paths that were not there before. */
     suspend fun load(): List<String> = lock.withLock {
@@ -272,7 +276,7 @@ class FolderState(val path: String) {
         private var next: FolderState? = null
 
         /** Starts reading at the tap, so that the page can come in with its rows. */
-        fun ahead(path: String) { next = FolderState(path).also { Core.scope.launch { it.load() } } }
+        fun ahead(path: String) { next = FolderState(path).also { it.prefetched = true; Core.scope.launch { it.load() } } }
 
         /** The state that [ahead] started for this folder, or a new one. */
         fun of(path: String) = next?.takeIf { it.path == path }?.also { next = null } ?: FolderState(path)

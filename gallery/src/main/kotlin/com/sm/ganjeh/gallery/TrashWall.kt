@@ -53,13 +53,15 @@ import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Wipe
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** A picture or video in the trash. [Pic.id] is below zero: it is not in the library of the phone. Its time is the day it was deleted. */
 internal class Binned(val item: TrashItem, val pic: Pic)
 
-internal suspend fun binned(): List<Binned> {
+internal suspend fun binned(): List<Binned> = withContext(Dispatchers.Default) {
     val used = HashSet<Long>()
-    return FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
+    FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
         var id = -((("${it.volume}/${it.id}").hashCode().toLong() and 0xFFFFFFFFL) + 2)
         while (!used.add(id)) id--
         Binned(it, Pic(id, it.path.substringBeforeLast('/'), it.path.substringAfterLast('/'), it.trashed, it.trashed, it.size, 0, 0, if (Kinds.of(it.name) == Kind.VIDEO) 0 else -1, false))

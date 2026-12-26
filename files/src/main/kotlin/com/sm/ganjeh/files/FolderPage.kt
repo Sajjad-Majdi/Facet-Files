@@ -209,7 +209,9 @@ fun FolderPage(path: String, mark: String?) {
         }
         // the first count comes with the rows, never before them
         launch { combine(Index.pics, Index.songs) { _, _ -> }.collect { if (st.items != null) withContext(Dispatchers.Default) { st.media() } } }
-        merge(flowOf(Unit), Dirs.watch(path)).collect {
+        // if [FolderState.ahead] already kicked off the initial scan on tap, don't scan the folder twice on entry
+        val events = if (st.consumePrefetch()) Dirs.watch(path) else merge(flowOf(Unit), Dirs.watch(path))
+        events.collect {
             val new = st.load()
             light(new)
             if (new.isNotEmpty()) {

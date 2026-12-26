@@ -299,8 +299,9 @@ private fun Modifier.lightPoolOnly(p: Palette, strength: () -> Float) = drawWith
     val r = 330.dp.toPx()
     val b = Brush.radialGradient(0f to p.glow, .45f to p.glow.copy(alpha = p.glow.alpha * .38f), 1f to p.glow.copy(alpha = 0f), center = Offset(if (layoutDirection == LayoutDirection.Rtl) size.width - r * .28f else r * .28f, -r * .1f), radius = r)
     val fade = Brush.verticalGradient(.35f to Color.Black, 1f to Color.Transparent)
+    val layer = androidx.compose.ui.graphics.Paint()
     onDrawBehind {
-        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
+        drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, size.height), layer)
         drawRect(b, alpha = strength().coerceIn(0f, 1f))
         drawRect(fade, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
         drawContext.canvas.restore()

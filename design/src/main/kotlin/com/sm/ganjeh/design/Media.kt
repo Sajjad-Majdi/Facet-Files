@@ -94,10 +94,11 @@ fun Thumb(key: ThumbKey?, modifier: Modifier = Modifier, side: Dp = 56.dp, shape
     val px = with(androidx.compose.ui.platform.LocalDensity.current) { side.toPx() }
     val st = if (key == null) null else remember(key, px) { ThumbState(key, Thumbs.sizeFor(px.toInt())) }
     val b = st?.bitmap
-    val a = if (st == null || st.instant) 1f else animateFloatAsState(if (b != null) 1f else 0f, M.fade, label = "").value
+    val fade = if (st == null || st.instant) null else animateFloatAsState(if (b != null) 1f else 0f, M.fade, label = "")
     val none = st == null || st.missing
     Box(
         modifier.clip(shape).drawBehind {
+            val a = fade?.value ?: 1f
             if (a < 1f || none) {
                 val c = if (st != null && !none) Thumbs.colour(st.key) else 0
                 if (none) blank(p, kind) else drawRect(if (c != 0) Color(c) else p.card)

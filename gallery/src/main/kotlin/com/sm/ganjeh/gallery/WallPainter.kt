@@ -105,7 +105,7 @@ internal class WallPainter(private val s: WallState, ctx: Context, density: Dens
         if (busy && !looping) {
             looping = true
             s.scope.launch {
-                try { while (true) { withFrameNanos { }; if (!busy) break; s.tick++ } } finally { looping = false }
+                try { withFrameNanos { }; s.tick++ } finally { looping = false }
             }
         }
     }
