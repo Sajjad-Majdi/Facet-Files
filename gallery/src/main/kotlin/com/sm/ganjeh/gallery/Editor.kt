@@ -1,7 +1,6 @@
 package com.sm.ganjeh.gallery
 
 import com.sm.ganjeh.design.Hands
-import com.sm.ganjeh.design.HandRow
 import com.sm.ganjeh.design.Reads
 import android.graphics.Bitmap
 import android.graphics.ColorMatrixColorFilter
@@ -11,7 +10,6 @@ import android.graphics.Paint
 import android.graphics.Shader
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,11 +23,9 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,9 +37,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,14 +51,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -73,8 +63,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -90,24 +78,16 @@ import com.sm.ganjeh.core.ops.OpState
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.core.warn
 import com.sm.ganjeh.design.Ask
-import com.sm.ganjeh.design.Btn
 import com.sm.ganjeh.design.C
-import com.sm.ganjeh.design.Chip
 import com.sm.ganjeh.design.Entry
-import com.sm.ganjeh.design.FitTxt
-import com.sm.ganjeh.design.Glyph
 import com.sm.ganjeh.design.Ic
-import com.sm.ganjeh.design.Icon
 import com.sm.ganjeh.design.IconBtn
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.Menu
 import com.sm.ganjeh.design.Over
 import com.sm.ganjeh.design.Ring
 import com.sm.ganjeh.design.Rolling
-import com.sm.ganjeh.design.S
-import com.sm.ganjeh.design.Slide
 import com.sm.ganjeh.design.T
-import com.sm.ganjeh.design.Tabs
 import com.sm.ganjeh.design.Toaster
 import com.sm.ganjeh.design.lightPool
 import com.sm.ganjeh.design.tap
@@ -131,7 +111,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** The photo being worked on: a bitmap for the screen, the full size, and all steps back and forward. */
-internal class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int, val scope: CoroutineScope) {
+internal class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: Int, val scope: CoroutineScope) : Toned {
     val pad = Pad(w, h, scope)
     private var state by mutableStateOf(Edits())
     private var quiet = false
@@ -175,10 +155,10 @@ internal class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: In
     fun scale(c: Cut) = min(areaW / c.w, areaH / c.h)
 
     /** A finger goes down on something that changes the picture. */
-    fun begin() { if (before == null) before = now }
+    override fun begin() { if (before == null) before = now }
 
     /** The finger leaves: one step back is one gesture. */
-    fun end() {
+    override fun end() {
         val b = before ?: return
         before = null
         if (b != now) { past.add(b); if (past.size > 60) past.removeAt(0); future.clear() }
@@ -204,6 +184,10 @@ internal class Work(val bitmap: Bitmap, val small: Bitmap, val w: Int, val h: In
         now = e
         settle(0)
     }
+
+    override val tone get() = now
+    override fun tint(e: Edits) = live(e)
+    override fun toned(e: Edits) = set(e)
 
     fun back() { if (past.isNotEmpty()) { future.add(now); set(past.removeAt(past.lastIndex), false) } }
     fun forth() { if (future.isNotEmpty()) { past.add(now); set(future.removeAt(future.lastIndex), false) } }
@@ -269,7 +253,6 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     var saving by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Rect?>(null) }
-    val at = remember { arrayOf(Rect.Zero) }
     val changed = work?.now?.plain == false
     fun quit() { if (!saving) { if (changed) ask = true else leave() } }
     fun save(replace: Boolean) {
@@ -288,28 +271,23 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
     ) {
         val w = work
         val head: @Composable () -> Unit = {
-            // the way out stands where the reading starts; undo and redo keep the order of time at the other end
-            HandRow(
-                Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp, end = 10.dp),
-                left = { IconBtn(Ic.close, tr("بستن", "Close")) { quit() } },
-                hand = { Hands { Row {
-                    IconBtn(Ic.undo, tr("برگرداندن", "Undo"), enabled = !w?.past.isNullOrEmpty() && !saving) { w?.back() }
-                    IconBtn(Ic.redo, tr("دوباره", "Redo"), enabled = !w?.future.isNullOrEmpty() && !saving) { w?.forth() }
-                } } },
-            ) {}
+            EditHead(!w?.past.isNullOrEmpty() && !saving, !w?.future.isNullOrEmpty() && !saving, { w?.back() }, { w?.forth() }, ::quit)
         }
         val photo: @Composable (Modifier) -> Unit = { m -> Box(m, Alignment.Center) { if (w == null) Late { Ring() } else Board(w, tool == 0) { pens = it } } }
         val tools: @Composable (Modifier) -> Unit = { m ->
             AnimatedContent(tool, m, { (fadeIn(M.slowFade) + slideInVertically(M.place) { it / 6 }).togetherWith(fadeOut(M.fade)) }, label = "") { x ->
-                if (w != null && t.value > 0f) when (x) { 0 -> CutDrawTool(w, pens) { pens = it }; 1 -> LightTool(w); else -> LookTool(w) } else Box(Modifier.fillMaxSize())
+                if (w != null && t.value > 0f) when (x) { 0 -> CutDrawTool(w, pens) { pens = it }; 1 -> LightTool(w, KNOBS); else -> LookTool(w, w.small) } else Box(Modifier.fillMaxSize())
             }
         }
         val foot: @Composable () -> Unit = {
-            HandRow(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 8.dp), fixed = true, hand = {
-                Btn(tr("ذخیره", "Save"), { if (pic.isLink) save(false) else menu = at[0] }, Modifier.onGloballyPositioned { at[0] = it.boundsInRoot() }, enabled = changed, busy = saving)
-            }) {
-                Reads { Tabs(listOf(tr("ویرایش عکس", "Edit"), tr("نور و رنگ", "Light"), tr("حال‌وهوا", "Looks")), tool, Modifier.weight(1f)) { tool = it } }
-            }
+            val e = w?.now ?: Edits()
+            EditFoot(
+                listOf(
+                    EditTool(Ic.edit, tr("ویرایش عکس", "Edit"), e.turns != 0 || e.flip || e.cut != null || e.angle != 0f || e.marks.isNotEmpty()),
+                    EditTool(Ic.sun, tr("نور و رنگ", "Light"), KNOBS.any { it.get(e) != 0f }),
+                    EditTool(Ic.sparkles, tr("حال‌وهوا", "Looks"), e.look > 0),
+                ), tool, changed, saving, { if (pic.isLink) save(false) else menu = it },
+            ) { tool = it }
         }
         // a lying phone: the photo gets the height, the tools stand beside it
         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -320,7 +298,7 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
             } } else Column(Modifier.fillMaxSize()) {
                 head()
                 photo(Modifier.weight(1f).fillMaxWidth())
-                tools(Modifier.fillMaxWidth().height(148.dp))
+                tools(Modifier.fillMaxWidth().height(TOOLS))
                 foot()
             }
         }
@@ -430,42 +408,8 @@ private fun Board(w: Work, cutting: Boolean, onTouch: (pens: Boolean) -> Unit) {
                 w.pad.hands(c, w.now.marks, density / s, p.accent.toArgb(), p.bg.toArgb())
                 c.restore()
                 // what is cut away stays visible only while cutting
-                veil.color = p.bg.toArgb()
-                veil.alpha = (255 * (1f - .38f * cut)).toInt()
                 val far = (w.w + w.h) * 3f
-                c.drawRect(-far, -far, far, t, veil)
-                c.drawRect(-far, t + f.h, far, far, veil)
-                c.drawRect(-far, t, l, t + f.h, veil)
-                c.drawRect(l + f.w, t, far, t + f.h, veil)
-                if (cut > 0f) {
-                    val px = 1 / s
-                    veil.color = p.text.toArgb()
-                    veil.style = Paint.Style.STROKE
-                    veil.strokeWidth = 1.2f * density * px
-                    veil.alpha = (200 * cut).toInt()
-                    c.drawRect(l, t, l + f.w, t + f.h, veil)
-                    if (grid > 0f) {
-                        veil.strokeWidth = .8f * density * px
-                        veil.alpha = (120 * cut * grid).toInt()
-                        for (i in 1..2) { c.drawLine(l + f.w * i / 3, t, l + f.w * i / 3, t + f.h, veil); c.drawLine(l, t + f.h * i / 3, l + f.w, t + f.h * i / 3, veil) }
-                    }
-                    // the handles
-                    veil.color = p.accent.toArgb()
-                    veil.alpha = (255 * cut).toInt()
-                    veil.strokeCap = Paint.Cap.ROUND
-                    veil.strokeWidth = (3.4f + grid) * density * px
-                    val a = min(18 * density * px, min(f.w, f.h) * .3f)
-                    for (i in 0..3) {
-                        val x = if (i and 1 == 0) l else l + f.w
-                        val y = if (i and 2 == 0) t else t + f.h
-                        c.drawLine(x, y, x + if (i and 1 == 0) a else -a, y, veil)
-                        c.drawLine(x, y, x, y + if (i and 2 == 0) a else -a, veil)
-                    }
-                    val b = a * .55f
-                    c.drawLine(f.cx - b, t, f.cx + b, t, veil); c.drawLine(f.cx - b, t + f.h, f.cx + b, t + f.h, veil)
-                    c.drawLine(l, f.cy - b, l, f.cy + b, veil); c.drawLine(l + f.w, f.cy - b, l + f.w, f.cy + b, veil)
-                    veil.style = Paint.Style.FILL
-                }
+                c.cropFrame(f, far, far, 1 / s, density, cut, grid, veil, p)
                 c.restore()
             },
     )
@@ -507,8 +451,8 @@ private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, tou
     val l = sx(f.cx - f.w / 2); val r = sx(f.cx + f.w / 2); val t = sy(f.cy - f.h / 2); val b = sy(f.cy + f.h / 2)
     val o = d.position
     val near = 26.dp.toPx()
-    var hx = if (abs(o.x - l) < near && abs(o.x - l) <= abs(o.x - r)) -1 else if (abs(o.x - r) < near) 1 else 0
-    var hy = if (abs(o.y - t) < near && abs(o.y - t) <= abs(o.y - b)) -1 else if (abs(o.y - b) < near) 1 else 0
+    var hx = Crop.side(o.x, l, r, near)
+    var hy = Crop.side(o.y, t, b, near)
     if (o.y < t - near || o.y > b + near) { hx = 0; hy = 0 }
     if (o.x < l - near || o.x > r + near) { hx = 0; hy = 0 }
     val pw = w.now.pw(w.w, w.h)
@@ -544,23 +488,10 @@ private suspend fun PointerInputScope.board(w: Work, cutting: () -> Boolean, tou
             val dy = m.y / s
             if (hx == 0 && hy == 0) {
                 // the picture follows the finger, the frame stays
-                val a = c.towards(c.copy(cx = c.cx - dx), cur.angle, pw, ph)
-                w.live(cur.copy(cut = a.towards(a.copy(cy = a.cy - dy), cur.angle, pw, ph)))
+                w.live(cur.copy(cut = Crop.moved(c, -dx, -dy, cur.angle, pw, ph)))
                 continue
             }
-            val q = cur.ratio
-            fun side(c: Cut, x: Boolean, d: Float): Cut {
-                val h = if (x) hx else hy
-                if (h == 0) return c
-                return if (x) { val nw = max(least, c.w + d * h); c.copy(cx = c.cx + (nw - c.w) / 2 * h, w = nw) } else { val nh = max(least, c.h + d * h); c.copy(cy = c.cy + (nh - c.h) / 2 * h, h = nh) }
-            }
-            val to = if (q == 0f) { val a = c.towards(side(c, true, dx), cur.angle, pw, ph); a.towards(side(a, false, dy), cur.angle, pw, ph) } else {
-                // the shape is kept: the opposite corner or side stays
-                val nw = max(least, if (hx != 0 && (hy == 0 || abs(dx * hx) > abs(dy * hy * q))) c.w + dx * hx else c.w + dy * hy * q)
-                val nh = nw / q
-                c.towards(Cut(c.cx + (nw - c.w) / 2 * hx, c.cy + (nh - c.h) / 2 * hy, nw, nh), cur.angle, pw, ph)
-            }
-            w.live(cur.copy(cut = to), false)
+            w.live(cur.copy(cut = Crop.pulled(c, hx, hy, dx, dy, cur.ratio, least, cur.angle, pw, ph)), false)
         }
     } finally { hold(false); w.end() }
 }
@@ -589,31 +520,17 @@ private fun CutDrawTool(w: Work, pens: Boolean, onPens: (Boolean) -> Unit) = Col
 private fun CutTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
     val e = w.now
     val own = e.pw(w.w, w.h) / e.ph(w.w, w.h)
-    fun ratio(q: Float) {
-        if (q == 0f) { w.set(w.now.copy(ratio = 0f), false); return }
-        val pw = w.now.pw(w.w, w.h)
-        val ph = w.now.ph(w.w, w.h)
-        val at = w.now.real(w.w, w.h)
-        val cw = min(pw, ph * q)
-        val ch = cw / q
-        val c = Cut(at.cx.coerceIn(-(pw - cw) / 2, (pw - cw) / 2), at.cy.coerceIn(-(ph - ch) / 2, (ph - ch) / 2), cw, ch)
-        w.set(w.now.copy(ratio = q, cut = c.fit(w.now.angle, pw, ph)))
-    }
-    fun same(a: Float, b: Float) = abs(a - b) < .004f
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Chip(tr("آزاد", "Free"), on = e.ratio == 0f) { ratio(0f) }
-        Chip(tr("اصلی", "Original"), on = same(e.ratio, own)) { ratio(own) }
-        for ((a, b) in SHAPES) {
-            val q = a.toFloat() / b
-            val turned = same(e.ratio, 1 / q) && a != b
-            // a second tap lays the shape on its side
-            Chip(Fmt.digits(if (turned) "$b:$a" else "$a:$b"), on = (same(e.ratio, q) || turned) && !same(e.ratio, own)) { ratio(if (same(w.now.ratio, q)) 1 / q else q) }
+    Shapes(e.ratio, own) { q ->
+        val now = w.now
+        if (q == 0f) w.set(now.copy(ratio = 0f), false)
+        else {
+            val pw = now.pw(w.w, w.h)
+            val ph = now.ph(w.w, w.h)
+            w.set(now.copy(ratio = q, cut = Crop.shaped(now.real(w.w, w.h), q, now.angle, pw, ph).orNull(pw, ph)))
         }
     }
     Hands { Dial(e.angle, Modifier.fillMaxWidth().padding(horizontal = 24.dp), w::begin, { w.live(w.now.copy(angle = it)) }, w::end) }
 }
-
-private val SHAPES = listOf(1 to 1, 4 to 5, 3 to 4, 2 to 3, 9 to 16)
 
 /** A ruler of degrees that runs under a fixed mark. */
 @Composable
@@ -659,79 +576,4 @@ private fun Dial(value: Float, modifier: Modifier, onStart: () -> Unit, onChange
     }
 }
 
-private class Knob(val icon: Icon, val fa: String, val en: String, val from: Float, val get: (Edits) -> Float, val put: (Edits, Float) -> Edits)
-
-private val KNOBS = listOf(
-    Knob(Ic.sun, "روشنایی", "Light", -1f, { it.light }) { e, v -> e.copy(light = v) },
-    Knob(Ic.contrast, "کنتراست", "Contrast", -1f, { it.contrast }) { e, v -> e.copy(contrast = v) },
-    Knob(Ic.droplet, "رنگ", "Colour", -1f, { it.saturation }) { e, v -> e.copy(saturation = v) },
-    Knob(Ic.thermometer, "گرما", "Warmth", -1f, { it.warmth }) { e, v -> e.copy(warmth = v) },
-    Knob(Ic.aperture, "حاشیه تیره", "Vignette", 0f, { it.vignette }) { e, v -> e.copy(vignette = v) },
-)
-
-/** Five values, one slider. The ring of each shows how far it is turned; a double tap sets it back. */
-@Composable
-private fun LightTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
-    val p = C
-    var at by remember { mutableIntStateOf(0) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), Arrangement.SpaceBetween) {
-        KNOBS.forEachIndexed { i, k ->
-            val v by animateFloatAsState(k.get(w.now), M.move(), label = "")
-            val on by animateFloatAsState(if (i == at) 1f else 0f, M.slowFade, label = "")
-            Column(
-                Modifier.weight(1f).tap(S.card, .05f, label = tr(k.fa, k.en), onDouble = { w.set(k.put(w.now, 0f)) }) { at = i }.padding(vertical = 4.dp),
-                Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
-            ) {
-                Box(
-                    Modifier.size(42.dp).drawBehind {
-                        drawCircle(p.soft, size.minDimension / 2 * (.8f + .2f * on), alpha = on)
-                        val z = 1.dp.toPx()
-                        val box = Size(size.width - 2 * z, size.height - 2 * z)
-                        drawArc(p.line, 0f, 360f, false, Offset(z, z), box, style = Stroke(1.5.dp.toPx()))
-                        if (v != 0f) drawArc(p.accent, -90f, 360f * v * if (k.from < 0) .5f else 1f, false, Offset(z, z), box, style = Stroke(2.6.dp.toPx(), cap = StrokeCap.Round))
-                    },
-                    Alignment.Center,
-                ) { Glyph(k.icon, size = 20.dp, color = if (i == at) p.onSoft else p.dim) }
-                FitTxt(tr(k.fa, k.en), style = T.tiny, color = if (i == at) p.text else p.dim)
-            }
-        }
-    }
-    val k = KNOBS[at]
-    Hands { Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Slide(k.get(w.now), { w.begin(); w.live(k.put(w.now, it)) }, Modifier.weight(1f), k.from..1f, 0f, tr(k.fa, k.en), onDone = w::end)
-        Box(Modifier.width(44.dp), Alignment.CenterEnd) { Rolling(Fmt.num((k.get(w.now) * 100).roundToInt()), style = T.strong, color = p.dim) }
-    } }
-}
-
-/** The looks, each shown on this very photo. */
-@Composable
-private fun LookTool(w: Work) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
-    val p = C
-    LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        itemsIndexed(Looks.all) { i, x ->
-            val on by animateFloatAsState(if (w.now.look == i) 1f else 0f, M.move(), label = "")
-            val skin = remember { Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(x.matrix) } }
-            Column(Modifier.tap(S.small, .05f, label = tr(x.fa, x.en)) { w.set(w.now.copy(look = i, strength = 1f)) }, Arrangement.spacedBy(3.dp), Alignment.CenterHorizontally) {
-                Spacer(
-                    Modifier.size(58.dp, 64.dp).drawBehind {
-                        val r = androidx.compose.ui.geometry.CornerRadius(S.small.toPx() * 1.2f)
-                        if (on > 0f) drawRoundRect(p.accent, cornerRadius = r, style = Stroke(2.4.dp.toPx() * on))
-                    }.padding((4 * on).coerceAtLeast(0f).dp).clip(S.shapeSmall).drawBehind {
-                        val b = w.small
-                        val k = max(size.width / b.width, size.height / b.height)
-                        val c = drawContext.canvas.nativeCanvas
-                        c.save()
-                        c.translate((size.width - b.width * k) / 2, (size.height - b.height * k) / 2)
-                        c.scale(k, k)
-                        c.drawBitmap(b, 0f, 0f, skin)
-                        c.restore()
-                    },
-                )
-                FitTxt(tr(x.fa, x.en), style = T.tiny, color = if (w.now.look == i) p.accent else p.dim)
-            }
-        }
-    }
-    AnimatedVisibility(w.now.look > 0, enter = M.growIn, exit = M.growOut) {
-        Slide(w.now.strength, { w.begin(); w.live(w.now.copy(strength = it)) }, Modifier.padding(horizontal = 14.dp), label = tr("شدت", "Strength"), onDone = w::end)
-    }
-}
+private val KNOBS = LIGHTS + Knob(Ic.aperture, "حاشیه تیره", "Vignette", 0f, { it.vignette }) { e, v -> e.copy(vignette = v) }
