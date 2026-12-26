@@ -165,7 +165,8 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
     val upright = remember { act?.requestedOrientation }
     DisposableEffect(act) { onDispose { if (act != null && upright != null && act.requestedOrientation != upright) act.requestedOrientation = upright } }
     LaunchedEffect(stage) { snapshotFlow { stage.due() to stage.fate() }.collect { (p, fate) -> stage.direct(p, fate) } }
-    SystemBars(stage)
+    // under an editor the bars of the system stay, or its page would jump with them
+    SystemBars(stage, stage.bars || edit != null)
     com.sm.ganjeh.design.Sides(p.bg)
     PredictiveBackHandler(edit == null) { flow ->
         try { flow.collect { stage.peek = it.progress }; stage.close() } catch (e: CancellationException) { stage.unpeek() }
@@ -227,18 +228,18 @@ internal fun Viewer(list: List<Pic>, index: Int, from: Rect?, editing: Boolean, 
 
 /** Light icons in the system bars while the viewer is open; the bars leave together with ours. */
 @Composable
-private fun SystemBars(stage: Stage) {
+private fun SystemBars(stage: Stage, bars: Boolean) {
     val view = LocalView.current
     val dark = isDark()
     val win = (view.context as? Activity)?.window ?: return
     val ctl = remember(win, view) { WindowCompat.getInsetsController(win, view) }
-    LaunchedEffect(stage.bars) {
+    LaunchedEffect(bars) {
         ctl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        if (stage.bars) ctl.show(WindowInsetsCompat.Type.systemBars()) else ctl.hide(WindowInsetsCompat.Type.systemBars())
+        if (bars) ctl.show(WindowInsetsCompat.Type.systemBars()) else ctl.hide(WindowInsetsCompat.Type.systemBars())
     }
     val open by remember { derivedStateOf { stage.grow > .5f } }
     val lying = LocalConfiguration.current.orientation
-    LaunchedEffect(open, dark, lying, stage.bars) {
+    LaunchedEffect(open, dark, lying, bars) {
         // a turned window gets the colours of its theme back a moment later
         repeat(2) { ctl.isAppearanceLightStatusBars = !open && !dark; ctl.isAppearanceLightNavigationBars = !open && !dark; delay(400) }
     }

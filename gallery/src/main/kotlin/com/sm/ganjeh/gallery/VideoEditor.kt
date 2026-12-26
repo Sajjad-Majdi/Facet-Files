@@ -108,7 +108,7 @@ import com.sm.ganjeh.design.SeekWords
 import com.sm.ganjeh.design.Sides
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Toaster
-import com.sm.ganjeh.design.lightPool
+import androidx.compose.foundation.background
 import com.sm.ganjeh.design.tell
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
@@ -359,7 +359,7 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
 
     val busy = saving != Saving.NO
     BoxWithConstraints(
-        Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f); scaleX = .96f + .04f * come.value; scaleY = scaleX }.lightPool(p) { .5f }
+        Modifier.fillMaxSize().graphicsLayer { alpha = come.value.coerceIn(0f, 1f); scaleX = .96f + .04f * come.value; scaleY = scaleX }.background(p.bg)
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume() } }.statusBarsPadding().navigationBarsPadding(),
     ) {
         val lies = maxWidth > maxHeight

@@ -407,7 +407,7 @@ internal fun FrameTool(f: FilmWork) = Column(Modifier.fillMaxSize(), Arrangement
         IconBtn(Ic.flipV, tr("قرینه", "Mirror")) { f.set(f.now.mirror()) }
         IconBtn(Ic.rotateCw, tr("چرخش", "Turn")) { f.set(f.now.turn()) }
         Spacer(Modifier.weight(1f))
-        AnimatedVisibility(e.framed, enter = M.popIn, exit = M.popOut) { IconBtn(Ic.restore, tr("تصویر کامل", "Whole picture")) { f.set(f.now.unframed()) } }
+        AnimatedVisibility(e.framed, enter = M.popIn, exit = M.popOut) { Chip(tr("تصویر کامل", "Whole picture")) { f.set(f.now.unframed()) } }
     } }
 }
 
