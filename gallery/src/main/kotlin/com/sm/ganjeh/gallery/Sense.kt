@@ -87,13 +87,12 @@ object Sense {
     val state: StateFlow<State> get() = _state
 
     /*
-     * The model lies in parts of PIECE bytes (.00, .01, ...), the same ones at every address: a fetch goes on at the next one
-     * where the last one stopped. Hugging Face comes first because it can be reached from Iran without a VPN; workers.dev cannot.
+     * The model lies in parts of PIECE bytes (.00, .01, ...), the same ones at both addresses: a fetch goes on at the other one
+     * where the first one stopped.
      */
     private val MODEL_AT = listOf(
         "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/gemma.facet",
         "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/gemma.facet",
-        "https://facet-files-model.ource--ode.workers.dev/gemma.facet",
     )
     private const val PIECE = 90_000_000L
     const val SIZE = SENSE_SIZE
