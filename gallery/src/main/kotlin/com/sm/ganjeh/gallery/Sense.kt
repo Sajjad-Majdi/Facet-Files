@@ -72,8 +72,8 @@ object Sense {
     /** what one photo took on this phone the last time, in milliseconds */
     private val each = Pref("gallery.sense.each", 0L)
 
-    /** How far the preparations are. [bytes] of [SIZE] fetched while [fetching]; [done] of [all] photos read. */
-    data class State(val fetching: Boolean = false, val bytes: Long = 0, val done: Int = 0, val all: Int = 0, val failed: String? = null, val each: Long = 0)
+    /** How far the preparations are. [bytes] of [SIZE] fetched while [fetching], [speed] bytes a second; [done] of [all] photos read. */
+    data class State(val fetching: Boolean = false, val bytes: Long = 0, val done: Int = 0, val all: Int = 0, val failed: String? = null, val each: Long = 0, val speed: Long = 0)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
@@ -105,6 +105,21 @@ object Sense {
         if (fetched.length() == SIZE) return Source(ParcelFileDescriptor.open(fetched, ParcelFileDescriptor.MODE_READ_ONLY), 0, SIZE)
         return runCatching { Core.app.assets.openFd(ASSET).let { Source(it.parcelFileDescriptor, it.startOffset, it.length) } }.getOrNull()
     }
+
+    private val part get() = File(fetched.path + ".part")
+
+    /** how much of the model is there from a fetch that was stopped */
+    val kept get() = part.length()
+
+    /** takes the model off the phone again; what was read of the photos stays */
+    fun remove() {
+        on.value = false
+        stop()
+        Core.scope.launch(asking) { asker?.close(); asker = null; fetched.delete(); part.delete() }
+    }
+
+    /** whether [remove] has something to take away */
+    val fetchedModel get() = fetched.exists()
 
     /** whether there is nothing to fetch */
     val hasModel get() = fetched.length() == SIZE || runCatching { Core.app.assets.openFd(ASSET).close() }.isSuccess
@@ -179,24 +194,39 @@ object Sense {
     /** One line that says how far it is. */
     fun says(s: State): String? = when {
         s.failed != null -> tr("نشد: ", "Failed: ") + s.failed
-        s.fetching -> tr("دانلود ", "Downloading ") + Fmt.num((s.bytes / 1_000_000).toInt()) + tr(" از ", " of ") + Fmt.num((SIZE / 1_000_000).toInt()) + " MB"
+        s.fetching -> tr("دانلود ", "Downloading ") + amount(s.bytes) + pace(s)?.let { " · $it" }.orEmpty()
         s.all == 0 -> null
         s.done < s.all -> Fmt.num(s.done) + tr(" از ", " of ") + Fmt.num(s.all) + tr(" عکس خونده شده", " photos read") +
             took(s.each)
         else -> tr("آماده است", "Ready") + took(each.value)
     }
 
+    /** "12 of 245 MB" */
+    fun amount(bytes: Long) = Fmt.num((bytes / 1_000_000).toInt()) + tr(" از ", " of ") + Fmt.num((SIZE / 1_000_000).toInt()) + " MB"
+
+    /** how fast the model comes and how long it will still take; null before it is known */
+    fun pace(s: State): String? {
+        if (s.speed <= 0) return null
+        val fast = if (s.speed >= 1_000_000) Fmt.num((s.speed / 1_000_000).toInt()) + tr("٫", ".") + Fmt.num((s.speed % 1_000_000 / 100_000).toInt()) + " MB/s"
+        else Fmt.num((s.speed / 1000).toInt()) + " KB/s"
+        val left = (SIZE - s.bytes).coerceAtLeast(0) / s.speed
+        val time = if (left >= 90) Fmt.num(((left + 30) / 60).toInt()) + tr(" دقیقه", " min") else Fmt.num(left.toInt().coerceAtLeast(1)) + tr(" ثانیه", " s")
+        return fast + tr(" · حدود ", " · about ") + time + tr(" مانده", " left")
+    }
+
     private fun took(ms: Long) =
         if (ms > 0) tr(" · هر عکس ", " · each ") + Fmt.num((ms / 1000).toInt()) + tr("٫", ".") + Fmt.num((ms % 1000 / 100).toInt()) + tr(" ثانیه", " s") else ""
 
     private suspend fun fetch() {
-        val part = File(fetched.path + ".part")
+        val part = part
         if (part.length() > SIZE) part.delete()
         var have = part.length()
         _state.value = State(fetching = true, bytes = have)
         if (have < SIZE) {
             check(fetched.parentFile!!.usableSpace > SIZE - have + 100_000_000) { "no room" }
-            var told = 0L
+            var told = SystemClock.elapsedRealtime()
+            var then = have
+            var speed = 0L
             java.io.RandomAccessFile(part, "rw").use { to ->
                 // one part after the other; what is there already is not asked for again
                 while (have < SIZE) {
@@ -218,10 +248,18 @@ object Sense {
                             while (true) {
                                 currentCoroutineContext().ensureActive()
                                 val n = stream.read(b)
+                                currentCoroutineContext().ensureActive() // stopped while it waited
                                 if (n < 0) break
                                 to.write(b, 0, n)
                                 have += n
-                                if (SystemClock.elapsedRealtime() - told > 500) { told = SystemClock.elapsedRealtime(); _state.value = State(fetching = true, bytes = have) }
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - told >= 1000) {
+                                    val last = (have - then).coerceAtLeast(0) * 1000 / (now - told)
+                                    speed = if (speed == 0L) last else (speed * 7 + last * 3) / 10
+                                    told = now
+                                    then = have
+                                    _state.value = State(fetching = true, bytes = have, speed = speed)
+                                }
                             }
                         }
                         to.setLength(have)
@@ -377,7 +415,11 @@ class SenseService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == STOP) { Sense.stop(); stopSelf() }
+        if (intent?.action == STOP) {
+            if (Sense.state.value.fetching) Sense.on.value = false // a stopped download stays stopped until it is asked for again
+            Sense.stop()
+            stopSelf()
+        }
         return START_NOT_STICKY
     }
 

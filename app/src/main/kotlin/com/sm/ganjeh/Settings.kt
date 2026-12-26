@@ -35,6 +35,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -114,31 +117,18 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
     }
 }
 
-/** The switch of [Sense]: search of the photos by what is in them. */
+/** The way to [SensePage], with a word on how far it is. */
 @Composable
 private fun SenseOffer() {
-    val c = LocalContext.current
     val on by Sense.on.flow.collectAsStateWithLifecycle()
     val state by Sense.state.collectAsStateWithLifecycle()
-    // the reading goes on without the notification too
-    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val size = Fmt.num((Sense.SIZE / 1_000_000).toInt())
+    var page by remember { mutableStateOf(false) }
     Head(tr("جستجو", "Search"))
     Line(
-        tr("جستجوی هوشمند عکس", "Smart photo search"), icon = Ic.search, lines = 2,
-        sub = (if (on) Sense.says(state) else null) ?: if (Sense.hasModel) tr("عکس را از روی محتوایش پیدا می‌کند", "Finds photos by what is in them")
-        else tr("یک بار $size مگابایت دانلود می‌شود", "Downloads $size MB once"),
-        end = { Switch(on, onChange = null) },
-    ) {
-        if (on && state.failed != null) Sense.wake(c, Index.pics.value.orEmpty())
-        else {
-            Sense.on.value = !on
-            if (on) Sense.stop() else {
-                if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
-                Sense.wake(c, Index.pics.value.orEmpty())
-            }
-        }
-    }
+        tr("جستجوی هوشمند عکس", "Smart photo search"), icon = Ic.search, lines = 2, onward = true,
+        sub = (if (on) Sense.says(state) else null) ?: tr("عکس را از روی محتوایش پیدا می‌کند", "Finds photos by what is in them"),
+    ) { page = true }
+    if (page) SensePage { page = false }
 }
 
 /** The switch of [ShotWatch]; it asks for the notification permission when it needs it. */
