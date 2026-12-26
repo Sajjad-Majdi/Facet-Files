@@ -78,7 +78,7 @@ object Sense {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
-    private const val URL_OF_MODEL = "https://github.com/Sajjad-Majdi/Facet-Files/releases/download/models/sense.sns"
+    private const val URL_OF_MODEL = "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/sense.sns"
     const val SIZE = SENSE_SIZE
     private const val SHA = SENSE_SHA
     private const val ASSET = "sense.sns"
