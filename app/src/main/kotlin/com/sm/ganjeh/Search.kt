@@ -494,7 +494,7 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(top = if (tight) 0.dp else 18.dp, bottom = if (tight) 0.dp else 10.dp),
         ) {
             // messages of the page itself: those of the app lie under it
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp), Alignment.Center) { ToastStrip() }
+            Box(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), Alignment.Center) { ToastStrip() }
             androidx.compose.animation.AnimatedVisibility(!tight, enter = M.growIn, exit = M.growOut) { Filters(seek, inside, span[0]) { months = true } }
             Field(state, tr("نام عکس، آهنگ، ویدیو یا فایل", "Photo, song, video or file"), Modifier.padding(horizontal = 12.dp, vertical = if (tight) 3.dp else 10.dp), Ic.search, imeAction = ImeAction.Search, action = { keep() }, focus = focus, plain = true, end = { MicButton(state) })
         }
