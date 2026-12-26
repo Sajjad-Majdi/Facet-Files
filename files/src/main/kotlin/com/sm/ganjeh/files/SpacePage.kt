@@ -93,7 +93,9 @@ fun Free(bytes: Long, style: TextStyle, color: Color, word: String? = null) = Ha
         val (n, unit) = Fmt.sizeParts(bytes)
         Rolling(n, Modifier.alignByBaseline(), style, color)
         // plain text: a unit that changes (GB to MB) must stay on the line of the number
-        Txt(if (word == null) unit else "$unit $word", Modifier.alignByBaseline(), T.small, if (word == null) C.dim else color)
+        // where a word follows, the unit goes with the number and only the word stays light
+        Txt(unit, Modifier.alignByBaseline(), T.small, if (word == null) C.dim else color)
+        if (word != null) Txt(word, Modifier.alignByBaseline(), T.small, C.dim)
     }
 }
 
