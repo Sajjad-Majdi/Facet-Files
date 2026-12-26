@@ -50,6 +50,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -396,12 +397,13 @@ private fun Spoken(s: WallState, sel: Selection<Long>?, onOpen: (Int) -> Unit) {
         val l = plan.level(s.level)
         seen = l.rows[l.rowAt((s.y + s.topPad).toInt())] until l.rows[l.rowAt((s.y + s.viewH - s.bottomPad).toInt()) + 1]
     }
+    val range = seen
     Layout({
-        if (plan != null) for (i in seen) if (i < plan.items.size) {
+        if (plan != null) for (i in range) if (i in plan.items.indices) {
             val pic = plan.items[i]
             key(pic.id) {
                 Spacer(
-                    Modifier.semantics {
+                    Modifier.layoutId(i).semantics {
                         contentDescription = (if (pic.isVideo) tr("ویدیو", "Video") else tr("عکس", "Photo")) + " " + Fmt.dateTime(pic.time)
                         if (sel != null) selected = pic.id in sel
                         onClick { if (sel != null && sel.active) sel.toggle(pic.id) else onOpen(i); true }
@@ -411,8 +413,13 @@ private fun Spoken(s: WallState, sel: Selection<Long>?, onOpen: (Int) -> Unit) {
         }
     }) { m, c ->
         val l = plan?.level(s.level)
-        val from = seen.first
-        val all = m.mapIndexed { k, x -> val i = from + k; x.measure(Constraints.fixed(l!!.w(i), l.high[l.rowOf(i)])) }
-        layout(c.maxWidth, c.maxHeight) { all.forEachIndexed { k, x -> val i = from + k; x.place(l!!.x(i), (l.top[l.rowOf(i)] - s.y).roundToInt()) } }
+        val all = m.map { x ->
+            val i = (x.layoutId as? Int) ?: -1
+            if (l != null && i in 0 until l.count) i to x.measure(Constraints.fixed(l.w(i).coerceAtLeast(0), l.high[l.rowOf(i)].coerceAtLeast(0)))
+            else -1 to x.measure(Constraints.fixed(0, 0))
+        }
+        layout(c.maxWidth, c.maxHeight) {
+            for ((i, p) in all) if (l != null && i in 0 until l.count) p.place(l.x(i), (l.top[l.rowOf(i)] - s.y).roundToInt())
+        }
     }
 }
