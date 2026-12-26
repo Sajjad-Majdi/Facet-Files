@@ -312,8 +312,6 @@ private fun Home(room: Room?, sort: Int) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val cols by columns.flow.collectAsStateWithLifecycle()
     var link by remember { mutableStateOf(false) }
-    var settings by rememberSaveable { mutableStateOf(false) }
-    val resumeEnabled by VideoPrefs.resume.flow.collectAsStateWithLifecycle()
     val go = LocalGo.current
     Page(
         paneName(3),
@@ -324,8 +322,7 @@ private fun Home(room: Room?, sort: Int) {
             MenuButton(Ic.more, tr("بیشتر", "More")) {
                 listOf(
                     Entry(tr("باز کردن پیوند", "Open a link"), Ic.link) { link = true },
-                    Entry(playerSettingsTitle(), Ic.eq) { settings = true },
-                    Entry(tr("تنظیمات برنامه", "App settings"), Ic.settings) { go.settings() },
+                    Entry(tr("تنظیمات", "Settings"), Ic.settings) { go.settings() },
                 )
             }
         },
@@ -342,7 +339,7 @@ private fun Home(room: Room?, sort: Int) {
                     Empty(Ic.video, tr("ویدیویی در گوشی نیست", "There are no videos on this phone"), action = tr("باز کردن پیوند", "Open a link")) { link = true }
                 }
                 0 -> if (room != null) {
-                    val resume = remember(room, resumeEnabled) { if (resumeEnabled) Shelves.resume(room.shelf, room.watched) else emptyList() }
+                    val resume = remember(room) { Shelves.resume(room.shelf, room.watched) }
                     val (cells, spread) = remember(room.shelf, resume, Fmt.fa) { home(room.shelf, resume) }
                     Wall(room, cells, cols, spread, pad, ::step)
                 }
@@ -351,7 +348,6 @@ private fun Home(room: Room?, sort: Int) {
         }
     }
     if (link) LinkSheet { link = false }
-    if (settings) PlayerSettings(side = false) { settings = false }
 }
 
 /** A pinch: +1 = bigger things. */
@@ -466,7 +462,6 @@ private fun ClipsPage(room: Room?, kind: Int, back: () -> Unit) {
 
 @Composable
 private fun ShowPage(room: Room?, key: String, back: () -> Unit) {
-    val resumeEnabled by VideoPrefs.resume.flow.collectAsStateWithLifecycle()
     val show = remember(room?.shelf, key) { room?.shelf?.shows?.find { it.key == key } }
     // the show may shrink to nothing while its page is open: its last look stays until the page has left
     var last by remember { mutableStateOf(show) }
@@ -502,7 +497,7 @@ private fun ShowPage(room: Room?, key: String, back: () -> Unit) {
                 LazyColumn(Modifier.fillMaxSize().dragSelect(sc, room.sel, keys), state, pad) {
                     if (up != null) item("up") {
                         Btn(
-                            (if (resumeEnabled && Shelves.begun(room.watched[up.path])) tr("ادامه ", "Continue ") else tr("پخش ", "Play ")) + partName(up.name, s.seasons.size > 1), { play(room, s, up, null) },
+                            (if (Shelves.begun(room.watched[up.path])) tr("ادامه ", "Continue ") else tr("پخش ", "Play ")) + partName(up.name, s.seasons.size > 1), { play(room, s, up, null) },
                             Modifier.animateItem().fillMaxWidth().padding(horizontal = S.margin, vertical = 8.dp), Ic.play,
                         )
                     }

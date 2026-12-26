@@ -84,27 +84,6 @@ import kotlin.math.abs
 
 /** Settings of the player for all films. */
 object VideoPrefs {
-    val resume = Pref("video.resume", true)
-    val autoNext = Pref("video.next", true)
-    val backgroundAudio = Pref("video.background", true)
-    val subOffer = Pref("video.sub.offer", true)
-
-    val fit = Pref("video.fit", Frame.FIT)
-    const val BY_VIDEO = 0
-    const val PHONE = 1
-    const val LANDSCAPE = 2
-    val orientation = Pref("video.orientation", BY_VIDEO)
-    val hideSeconds = Pref("video.hide.seconds", 3)
-    val rememberBrightness = Pref("video.light.remember", false)
-    /** The level on the player's own scale, -1 until the viewer adjusts it. */
-    val brightness = Pref("video.light", -1f)
-
-    val seekSeconds = Pref("video.tap.seconds", 10)
-    val holdSpeed = Pref("video.hold.speed", 2f)
-    val swipeLevels = Pref("video.swipe.levels", true)
-    val swipeSeek = Pref("video.swipe.seek", true)
-    val pinchZoom = Pref("video.pinch", true)
-
     val subSize = Pref("video.sub.size", 1f)
 
     /** index into the colours of the subtitle sheet */
@@ -115,6 +94,10 @@ object VideoPrefs {
 
     /** height above the lower edge of the picture, in parts of it */
     val subAt = Pref("video.sub.at", .05f)
+    val autoNext = Pref("video.next", true)
+
+    /** looks by itself for a missing subtitle */
+    val subOffer = Pref("video.sub.offer", true)
 }
 
 /** A sound or text track inside the film. [id] stays the same for the next episode of the same release. */
@@ -230,8 +213,6 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         private set
     var setup by mutableStateOf(Setup())
         private set
-    private var defaultFit by mutableIntStateOf(VideoPrefs.fit.value)
-    val mode: Int get() = setup.mode ?: defaultFit
 
     /** where the film went on from, as long as it is told */
     var begun by mutableStateOf<Long?>(null)
@@ -307,7 +288,6 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
     var onPicture: () -> Unit = {}
 
     init {
-        scope.launch { VideoPrefs.fit.flow.collect { defaultFit = it } }
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(on: Boolean) {
@@ -400,12 +380,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         val w = Store.watched.value[u]
         setup = if (w != null && w.setup.isNotEmpty()) Setup.parse(w.setup) else carry ?: Setup()
         val sound = Music.now.value?.song?.path == u
-        val start = when {
-            sound -> Music.position().let { if (dur > 0 && it >= dur * 95 / 100) 0L else it }
-            at >= 0 -> at
-            w != null -> Frame.startAt(w.pos, w.dur, VideoPrefs.resume.value)
-            else -> 0L
-        }
+        val start = if (sound) Music.position().let { if (dur > 0 && it >= dur * 95 / 100) 0 else it } else if (at >= 0) at else if (w == null) 0 else Frame.startAt(w.pos, w.dur)
         if (sound) Music.stop()
         use()
         player.repeatMode = Player.REPEAT_MODE_OFF
@@ -418,7 +393,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         if (aspect > 0f) onShape(aspect)
 
         opening = scope.launch {
-            if (!sound && at < 0 && w == null && Store.watched.value.isEmpty()) launch { late(u) }
+            if (at < 0 && w == null && Store.watched.value.isEmpty()) launch { late(u) }
             val real = path ?: if (u.startsWith("content:")) withContext(Io.disk) { fileOf(Uri.parse(u)) } else null
             path = real
             val file = real?.substringAfterLast('/') ?: if (u.startsWith("content:")) withContext(Io.disk) { nameOf(Uri.parse(u)) } ?: base else base
@@ -479,7 +454,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         if (key != u || pos > 6000) return
         setup = Setup.parse(w.setup)
         use(); audio(); subs()
-        val s = Frame.startAt(w.pos, w.dur, VideoPrefs.resume.value)
+        val s = Frame.startAt(w.pos, w.dur)
         if (s > 0) { player.seekTo(s); resumed(s) }
     }
 
@@ -652,7 +627,7 @@ class Cinema(private val c: Context, private val scope: CoroutineScope) {
         if ((subNow.startsWith("t:") || sub2Now.startsWith("t:")) && s != Player.STATE_IDLE && s != Player.STATE_ENDED) player.seekTo(pos)
     }
 
-    fun picture(mode: Int, zoom: Float, x: Float, y: Float) = change(setup.picture(mode, zoom, x, y, defaultFit))
+    fun picture(mode: Int, zoom: Float, x: Float, y: Float) = change(setup.copy(mode = mode, zoom = zoom, x = x, y = y))
     fun audioDelay(ms: Int) { change(setup.copy(audioDelay = ms.coerceIn(-5000, 5000))); shift() }
     fun subDelay(ms: Int) { change(setup.copy(subDelay = ms.coerceIn(-3_600_000, 3_600_000))); shift() }
 
