@@ -155,8 +155,9 @@ private val chips = listOf(
     Kindred("فشرده", "Archives", Ic.zip, setOf(Kind.ZIP)), Kindred("برنامه", "Apps", Ic.box, setOf(Kind.APK)),
 )
 
-/** The photo filter in [chips]. */
+/** The photo and video filters in [chips]. */
 private const val PHOTOS = 0
+private const val VIDEOS = 1
 
 private val sizes = longArrayOf(0, 10_000_000, 100_000_000, 1_000_000_000)
 
@@ -189,8 +190,8 @@ internal class Seek {
     val chipRow = LazyListState()
     var hits by mutableStateOf<Hits?>(null)
 
-    /** photos that show what was asked for, whatever their names */
-    var meant by mutableStateOf<List<Pic>>(emptyList())
+    /** photos and videos that show what was asked for, whatever their names */
+    var meant by mutableStateOf(Sense.Answer())
 
     /** the question [hits] answer */
     var asked = ""
@@ -280,8 +281,8 @@ internal fun Modifier.goesOn(seek: () -> Seek) = pointerInput(Unit) {
     }
 }
 
-/** Whether a photo passes the filters of date, size and folder. */
-private fun fits(p: Pic, s: Sieve) = !p.isVideo && p.size >= s.minSize && (s.since == 0L || p.modified >= s.since) && (s.until == 0L || p.modified < s.until) &&
+/** Whether a photo or video passes the filters of date, size and folder. */
+private fun fits(p: Pic, s: Sieve) = p.size >= s.minSize && (s.since == 0L || p.modified >= s.since) && (s.until == 0L || p.modified < s.until) &&
     (s.inside.isEmpty() || p.dir == s.inside || p.dir.startsWith(s.inside + "/"))
 
 private suspend fun look(q: String, sieve: Sieve, seek: Seek): Hits = coroutineScope {
@@ -358,10 +359,10 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
     // the model takes a moment for a question: it is asked when the typing rests
     LaunchedEffect(sieve, library, smart) {
         snapshotFlow { state.text.toString() }.collectLatest { t ->
-            seek.meant = emptyList()
-            if (!smart || t.isBlank() || seek.kind >= 0 && seek.kind != PHOTOS) return@collectLatest
+            seek.meant = Sense.Answer()
+            if (!smart || t.isBlank() || seek.kind >= 0 && seek.kind != PHOTOS && seek.kind != VIDEOS) return@collectLatest
             delay(450)
-            seek.meant = Sense.find(t, library.orEmpty().filter { fits(it, sieve) })
+            seek.meant = Sense.find(t, library.orEmpty().filter { fits(it, sieve) && (seek.kind < 0 || it.isVideo == (seek.kind == VIDEOS)) })
         }
     }
     fun keep() { remember(q); keys?.hide() }
@@ -378,14 +379,15 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
             val h = seek.hits
             val meant = seek.meant
             val rows = remember(h, columns) { h?.pics.orEmpty().chunked(columns) }
-            val seenRows = remember(h, meant, columns) { val named = h?.pics.orEmpty().mapTo(HashSet()) { it.path }; meant.filter { it.path !in named } }
+            val seenRows = remember(h, meant) { val named = h?.pics.orEmpty().mapTo(HashSet()) { it.path }; meant.photos.filter { it.path !in named } }
+            val seenFilms = remember(h, meant) { val named = h?.films.orEmpty().mapTo(HashSet()) { it.path }; meant.videos.filter { it.first.path !in named } }
             LazyColumn(Modifier.fillMaxSize(), seek.list, contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = with(density) { bar.toDp() }), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
                     val old = recentRaw.split('\n').filter { it.isNotEmpty() }
                     items(old, { "r$it" }) { r ->
                         Line(r, Modifier.animateItem(), Ic.clock, end = { IconBtn(Ic.close, tr("حذف", "Remove"), size = 17.dp) { recent.value = old.filter { it != r }.joinToString("\n") } }) { state.setTextAndPlaceCursorAtEnd(r) }
                     }
-                } else if (h.none && seenRows.isEmpty()) item(key = "none") {
+                } else if (h.none && seenRows.isEmpty() && seenFilms.isEmpty()) item(key = "none") {
                     if (busy) Loading() else Empty(
                         Ic.search, tr("چیزی پیدا نشد", "Nothing found"), Modifier.animateItem(),
                         action = if (filtered || here) tr("حذف فیلترها", "Remove filters") else null,
@@ -432,6 +434,32 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
                                     if (x == null) Spacer(Modifier.weight(1f)) else key(x.path) {
                                         val at = remember { Origin() }
                                         Thumb(x.thumb(), Modifier.weight(1f).aspectRatio(1f).origin(at).tap(S.small, label = x.name) { keep(); go.photos(seenRows, i * columns + j, at.rect) }, cell, S.shapeSmall, Kind.IMAGE)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (seenFilms.isNotEmpty()) {
+                        val all = seek.kind == VIDEOS || seek.wide
+                        val lines = seenFilms.chunked(columns)
+                        item("hw") {
+                            Group(
+                                Pane.VIDEO, tr("توی ویدیوها", "Seen in videos"), seenFilms.size, Modifier.animateItem(),
+                                end = if (seek.kind == VIDEOS || lines.size <= 3) null else ({ Chip(if (seek.wide) tr("کمتر", "Less") else tr("همه", "All"), on = seek.wide) { seek.wide = !seek.wide } }),
+                            )
+                        }
+                        itemsIndexed(if (all) lines else lines.take(3), { _, r -> "w${r[0].first.path}" }) { _, row ->
+                            Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.5.dp), Arrangement.spacedBy(3.dp)) {
+                                for (j in 0 until columns) {
+                                    val x = row.getOrNull(j)
+                                    if (x == null) Spacer(Modifier.weight(1f)) else key(x.first.path) {
+                                        val (film, time) = x
+                                        val at = remember { Origin() }
+                                        Box(Modifier.weight(1f).aspectRatio(1f).origin(at).tap(S.small, label = film.name) { keep(); go.film(film.path, from = at.rect, at = time) }) {
+                                            Thumb(film.thumb(), Modifier.fillMaxSize(), cell, S.shapeSmall, Kind.VIDEO)
+                                            // where in the video it was seen
+                                            Txt(Fmt.time(time), Modifier.align(Alignment.BottomStart).padding(4.dp).background(Color(0x99000000), S.shapeSmall).padding(horizontal = 4.dp), T.small, Color.White)
+                                        }
                                     }
                                 }
                             }

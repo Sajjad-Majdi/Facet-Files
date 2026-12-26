@@ -27,6 +27,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.os.PowerManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -48,21 +49,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /* the model file that tools/sense_model.py made */
-private const val SENSE_SIZE = 245512347L
-private const val SENSE_SHA = "d4139d04f8c2ca5d520b254b0a7186de1cf9abe5ef2bba172d966318830ff161"
+private const val SENSE_SIZE = 176654848L
+private const val SENSE_SHA = "58b66ee0e75e73c2b3ba56d774d4b82cffc8b74e500a6a9c356b5b3b738098ea"
 
 /*
  * What is an answer: nearer to the question than the middle photo of the phone by MARGIN, and no further behind
- * the nearest one than SPREAD. On 2000 test photos about 9 of 10 such answers were right. A phone with few photos
+ * the nearest one than SPREAD. On 2000 test photos close to 9 of 10 such answers to a single word were right. A phone with few photos
  * has no telling middle: there FEW_LEAST is the measure.
  */
-private const val SENSE_MARGIN = 0.065f
-private const val SENSE_SPREAD = 0.035f
-private const val SENSE_FEW_LEAST = 0.07f
+private const val SENSE_MARGIN = 0.085f
+private const val SENSE_SPREAD = 0.045f
+private const val SENSE_FEW_LEAST = 0.66f
+private const val SENSE_VIDEO_MORE = 0.01f
 
 /**
- * Search of the photos by what is in them. SigLIP 2 (B/16, Google) puts every photo and the question into the
- * same 768 numbers; the photos whose numbers lie nearest are the answer. The model is a file of its own that is
+ * Search of the photos and short videos by what is in them. EmbeddingGemma 2 (Google, 4-bit) puts every photo, the
+ * frames of every short video ([SenseFrames]) and the question into the same 768 numbers; the nearest are the answer. The model is a file of its own that is
  * fetched once, when the user asks for this; nothing about the photos leaves the phone.
  */
 object Sense {
@@ -72,24 +74,40 @@ object Sense {
     /** what one photo took on this phone the last time, in milliseconds */
     private val each = Pref("gallery.sense.each", 0L)
 
-    /** How far the preparations are. [bytes] of [SIZE] fetched while [fetching], [speed] bytes a second; [done] of [all] photos read. */
-    data class State(val fetching: Boolean = false, val bytes: Long = 0, val done: Int = 0, val all: Int = 0, val failed: String? = null, val each: Long = 0, val speed: Long = 0)
+    /**
+     * How far the preparations are. [bytes] of [SIZE] fetched while [fetching], [speed] bytes a second; [done] of [all]
+     * photos and videos read.
+     */
+    data class State(
+        val fetching: Boolean = false, val bytes: Long = 0, val done: Int = 0, val all: Int = 0, val failed: String? = null,
+        val each: Long = 0, val speed: Long = 0,
+    )
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
-    /* GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models" */
-    private const val URL_OF_MODEL = "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/siglip2.facet"
+    /*
+     * GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models".
+     * The first address passes those files on through Cloudflare, for networks that do not reach GitHub.
+     */
+    private val MODEL_AT = listOf(
+        "https://facet-files-model.ource--ode.workers.dev/gemma.facet",
+        "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/gemma.facet",
+    )
     private const val PIECE = 90_000_000L
     const val SIZE = SENSE_SIZE
     private const val SHA = SENSE_SHA
-    private const val ASSET = "siglip2.facet"
-    private const val FORMAT = 2
+    private const val ASSET = "gemma.facet"
+    private const val FORMAT = 4
 
-    private val fetched by lazy { File(Core.app.noBackupFilesDir, "siglip2.facet") }
+    private val fetched by lazy { File(Core.app.noBackupFilesDir, "gemma.facet") }
     private val index by lazy { File(Core.app.noBackupFilesDir, "sense.idx") }
 
-    private class Seen(val modified: Long, val v: ShortArray)
+    /** what the model saw: one picture of a photo, or several of a video with their times in ms */
+    private class Seen(val modified: Long, val at: IntArray, val v: Array<ShortArray>)
+
+    /** What [find] found; a video with the time in ms of the picture that answers. */
+    class Answer(val photos: List<Pic> = emptyList(), val videos: List<Pair<Pic, Long>> = emptyList())
 
     private val seen = HashMap<Long, Seen>()
     private var loaded = false
@@ -169,6 +187,7 @@ object Sense {
     @Synchronized
     fun wake(context: Context, pics: List<Pic>) {
         wanted = pics
+        dropOld()
         if (!on.value || job?.isActive == true) return
         val app = context.applicationContext
         job = Core.scope.launch(quiet) {
@@ -189,6 +208,17 @@ object Sense {
         }
     }
 
+    /**
+     * Takes away the model of an earlier version. Whoever had it is asked again before the new one is fetched, so the
+     * search goes off; what that model said of the photos is read anew.
+     */
+    private fun dropOld() {
+        val old = listOf("siglip2.facet", "siglip2.facet.part").map { File(Core.app.noBackupFilesDir, it) }.filter { it.exists() }
+        if (old.isEmpty()) return
+        if (!hasModel) on.value = false
+        old.forEach { it.delete() }
+    }
+
     @Synchronized
     fun stop() {
         job?.cancel()
@@ -204,7 +234,7 @@ object Sense {
         s.failed != null -> tr("نشد: ", "Failed: ") + s.failed
         s.fetching -> tr("دانلود ", "Downloading ") + amount(s.bytes) + pace(s)?.let { " · $it" }.orEmpty()
         s.all == 0 -> null
-        s.done < s.all -> Fmt.num(s.done) + tr(" از ", " of ") + Fmt.num(s.all) + tr(" عکس خونده شده", " photos read") +
+        s.done < s.all -> Fmt.num(s.done) + tr(" از ", " of ") + Fmt.num(s.all) + tr(" عکس و ویدیو خونده شده", " photos and videos read") +
             took(s.each)
         else -> tr("آماده است", "Ready") + took(each.value)
     }
@@ -235,44 +265,56 @@ object Sense {
             var told = SystemClock.elapsedRealtime()
             var then = have
             var speed = 0L
+            var source = 0
+            var failed = 0
             java.io.RandomAccessFile(part, "rw").use { to ->
                 // one part after the other; what is there already is not asked for again
                 while (have < SIZE) {
                     val number = have / PIECE
                     var from = have % PIECE
                     val before = have
-                    val c = URL(URL_OF_MODEL + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
                     try {
-                        c.connectTimeout = 30_000
-                        c.readTimeout = 60_000
-                        if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
-                        val code = c.responseCode
-                        check(code == 200 || code == 206) { "HTTP $code" }
-                        if (code == 200) from = 0 // the whole part comes again
-                        have = number * PIECE + from
-                        to.seek(have)
-                        c.inputStream.use { stream ->
-                            val b = ByteArray(1 shl 16)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val n = stream.read(b)
-                                currentCoroutineContext().ensureActive() // stopped while it waited
-                                if (n < 0) break
-                                to.write(b, 0, n)
-                                have += n
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - told >= 1000) {
-                                    val last = (have - then).coerceAtLeast(0) * 1000 / (now - told)
-                                    speed = if (speed == 0L) last else (speed * 7 + last * 3) / 10
-                                    told = now
-                                    then = have
-                                    _state.value = State(fetching = true, bytes = have, speed = speed)
+                        val c = URL(MODEL_AT[source] + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
+                        try {
+                            c.connectTimeout = 20_000
+                            c.readTimeout = 60_000
+                            if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
+                            val code = c.responseCode
+                            check(code == 200 || code == 206) { "HTTP $code" }
+                            if (code == 200) from = 0 // the whole part comes again
+                            have = number * PIECE + from
+                            to.seek(have)
+                            c.inputStream.use { stream ->
+                                val b = ByteArray(1 shl 16)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val n = stream.read(b)
+                                    currentCoroutineContext().ensureActive() // stopped while it waited
+                                    if (n < 0) break
+                                    to.write(b, 0, n)
+                                    have += n
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now - told >= 1000) {
+                                        val last = (have - then).coerceAtLeast(0) * 1000 / (now - told)
+                                        speed = if (speed == 0L) last else (speed * 7 + last * 3) / 10
+                                        told = now
+                                        then = have
+                                        _state.value = State(fetching = true, bytes = have, speed = speed)
+                                    }
                                 }
                             }
-                        }
-                        to.setLength(have)
-                    } finally { c.disconnect() }
-                    check(have > before) { "not complete" }
+                            to.setLength(have)
+                        } finally { c.disconnect() }
+                        check(have > before) { "not complete" }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // the other address is tried; the fetch ends when each of them gave nothing twice in a row
+                        failed = if (have > before) 0 else failed + 1
+                        if (failed >= 2 * MODEL_AT.size) throw e
+                        warn("photo search model", e)
+                        source = (source + 1) % MODEL_AT.size
+                    }
                 }
             }
         }
@@ -284,10 +326,17 @@ object Sense {
         _state.value = State()
     }
 
+    /** a phone that is hot is left to cool */
+    private suspend fun cool() {
+        val power = Core.app.getSystemService(PowerManager::class.java)
+        while (power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE) delay(30_000)
+    }
+
     private suspend fun read(pics: List<Pic>, awake: () -> Any) {
         load()
-        val l = pics.filter { !it.isVideo && it.id > 0 }
-        val todo = l.filter { p -> synchronized(seen) { seen[p.id]?.modified != p.modified } }
+        val l = pics.filter { it.id > 0 && it.dur <= SenseFrames.LONGEST }
+        // photos first, then the videos
+        val todo = l.filter { p -> synchronized(seen) { seen[p.id]?.modified != p.modified } }.sortedBy { it.isVideo }
         var done = l.size - todo.size
         _state.value = State(done = done, all = l.size)
         if (todo.isEmpty()) return
@@ -297,21 +346,41 @@ object Sense {
         val net = net(threads, false) ?: error("model")
         try {
             val v = FloatArray(SenseNet.WIDE)
-            var fresh = 0
+            var photos = 0
             var spent = 0L
+            var saved = SystemClock.elapsedRealtime()
+            val job = currentCoroutineContext()
             for (p in todo) {
-                currentCoroutineContext().ensureActive()
+                job.ensureActive()
                 if (!on.value) return
+                cool()
                 val from = SystemClock.elapsedRealtime()
-                // a picture that cannot be read is noted too (all zero, never an answer): it is not tried again until it changes
-                val bytes = runCatching { look(net, p, v) }.onFailure { warn("photo search " + p.name, it) }.getOrNull() ?: ShortArray(SenseNet.WIDE)
-                spent += SystemClock.elapsedRealtime() - from
-                synchronized(seen) { seen[p.id] = Seen(p.modified, bytes) }
+                val at = ArrayList<Int>()
+                val got = ArrayList<ShortArray>()
+                // what cannot be read is noted too (without a picture): it is not tried again until it changes
+                try {
+                    if (p.isVideo) SenseFrames.each(p) { time, frame ->
+                        job.ensureActive()
+                        got.add(numbers(net, frame, v))
+                        at.add(time)
+                    } else {
+                        got.add(look(net, p, v))
+                        at.add(0)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    warn("photo search " + p.name, e)
+                }
+                if (!p.isVideo) { spent += SystemClock.elapsedRealtime() - from; photos++ }
+                synchronized(seen) { seen[p.id] = Seen(p.modified, at.toIntArray(), got.toTypedArray()) }
                 done++
-                fresh++
-                _state.value = State(done = done, all = l.size, each = spent / fresh)
-                if (fresh % 50 == 0 || done == l.size) { save(); each.value = spent / fresh }
+                val one = if (photos > 0) spent / photos else each.value
+                _state.value = State(done = done, all = l.size, each = one)
+                if (SystemClock.elapsedRealtime() - saved > 30_000) { save(); each.value = one; saved = SystemClock.elapsedRealtime() }
             }
+            if (photos > 0) each.value = spent / photos
+            _state.value = State(done = done, all = l.size)
         } finally {
             net.close()
             if (synchronized(seen) { seen.isNotEmpty() }) save()
@@ -320,13 +389,17 @@ object Sense {
 
     private fun look(net: Net, p: Pic, v: FloatArray): ShortArray {
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, p.id)
-        val got = Core.app.contentResolver.loadThumbnail(uri, Size(448, 448), null)
-        val b = if (got.config == Bitmap.Config.ARGB_8888) got else (got.copy(Bitmap.Config.ARGB_8888, false).also { got.recycle() } ?: error("copy"))
+        val got = Core.app.contentResolver.loadThumbnail(uri, Size(768, 768), null)
+        return try { numbers(net, got, v) } finally { got.recycle() }
+    }
+
+    private fun numbers(net: Net, got: Bitmap, v: FloatArray): ShortArray {
+        val b = if (got.config == Bitmap.Config.ARGB_8888) got else (got.copy(Bitmap.Config.ARGB_8888, false) ?: error("copy"))
         try {
             val px = IntArray(b.width * b.height)
             b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
             SenseNet.image(net.handle, px, b.width, b.height, v)
-        } finally { b.recycle() }
+        } finally { if (b !== got) b.recycle() }
         return ShortArray(SenseNet.WIDE) { (v[it] * SCALE).roundToInt().coerceIn(-32767, 32767).toShort() }
     }
 
@@ -340,8 +413,14 @@ object Sense {
                 repeat(s.readInt()) {
                     val id = s.readLong()
                     val m = s.readLong()
-                    s.readFully(bytes)
-                    seen[id] = Seen(m, ShortArray(SenseNet.WIDE).also { ByteBuffer.wrap(bytes).asShortBuffer().get(it) })
+                    val n = s.readInt()
+                    val at = IntArray(n)
+                    val v = Array(n) { i ->
+                        at[i] = s.readInt()
+                        s.readFully(bytes)
+                        ShortArray(SenseNet.WIDE).also { ByteBuffer.wrap(bytes).asShortBuffer().get(it) }
+                    }
+                    seen[id] = Seen(m, at, v)
                 }
             }
         }.onFailure { if (index.exists()) warn("photo search cache", it) }
@@ -354,7 +433,10 @@ object Sense {
             s.writeInt(FORMAT)
             s.writeInt(all.size)
             val bytes = ByteBuffer.allocate(SenseNet.WIDE * 2)
-            for ((id, e) in all) { s.writeLong(id); s.writeLong(e.modified); bytes.clear(); bytes.asShortBuffer().put(e.v); s.write(bytes.array()) }
+            for ((id, e) in all) {
+                s.writeLong(id); s.writeLong(e.modified); s.writeInt(e.v.size)
+                for (i in e.v.indices) { s.writeInt(e.at[i]); bytes.clear(); bytes.asShortBuffer().put(e.v[i]); s.write(bytes.array()) }
+            }
         }
         check(new.renameTo(index))
     }.onFailure { warn("photo search cache", it) }
@@ -363,34 +445,48 @@ object Sense {
 
     private var asker: Net? = null
 
-    /** The photos of [among] that show what [question] says, the best first; none when nothing comes near. */
-    suspend fun find(question: String, among: List<Pic>, most: Int = 200): List<Pic> = withContext(asking) {
-        if (!on.value || question.trim().length < 2) return@withContext emptyList()
+    /** The photos and videos of [among] that show what [question] says, the best first; none when nothing comes near. */
+    suspend fun find(question: String, among: List<Pic>, most: Int = 200): Answer = withContext(asking) {
+        if (!on.value || question.trim().length < 2) return@withContext Answer()
         load()
-        if (synchronized(seen) { seen.isEmpty() }) return@withContext emptyList()
-        val net = asker ?: net(4, true)?.also { asker = it } ?: return@withContext emptyList()
+        if (synchronized(seen) { seen.isEmpty() }) return@withContext Answer()
+        val net = asker ?: net(4, true)?.also { asker = it } ?: return@withContext Answer()
         val v = FloatArray(SenseNet.WIDE)
         SenseNet.text(net.handle, net.words!!.ids(SenseWords.asked(question)), v)
         currentCoroutineContext().ensureActive()
-        fun near(e: Seen): Float {
+        fun near(e: ShortArray): Float {
             var sum = 0f
-            for (i in 0 until SenseNet.WIDE) sum += v[i] * e.v[i]
+            for (i in 0 until SenseNet.WIDE) sum += v[i] * e[i]
             return sum / SCALE
         }
-        val scored = ArrayList<Pair<Float, Pic>>()
+        class Scored(val near: Float, val pic: Pic, val at: Long)
+        val photos = ArrayList<Scored>()
+        val videos = ArrayList<Scored>()
         val floor: Float
         synchronized(seen) {
+            // the middle one of everything that was seen tells how near "not at all" is
             val all = FloatArray(seen.size)
             var n = 0
-            for (e in seen.values) all[n++] = near(e)
-            all.sort()
-            floor = if (all.size >= 50) all[all.size / 2] + SENSE_MARGIN else SENSE_FEW_LEAST
-            for (p in among) scored.add(near(seen[p.id] ?: continue) to p)
+            for (e in seen.values) if (e.v.isNotEmpty()) all[n++] = near(e.v[0])
+            all.sort(0, n)
+            floor = if (n >= 50) all[n / 2] + SENSE_MARGIN else SENSE_FEW_LEAST
+            for (p in among) {
+                if (p.dur > SenseFrames.LONGEST) continue
+                val e = seen[p.id] ?: continue
+                var best = -1f
+                var at = 0
+                for (i in e.v.indices) near(e.v[i]).let { if (it > best) { best = it; at = e.at[i] } }
+                // the key frame can stand a few seconds before the time that was asked for
+                if (p.isVideo) videos.add(Scored(best, p, (at - 4000L).coerceAtLeast(0))) else photos.add(Scored(best, p, 0))
+            }
         }
-        scored.sortByDescending { it.first }
-        val best = scored.firstOrNull()?.first ?: return@withContext emptyList()
-        val least = maxOf(floor, best - SENSE_SPREAD)
-        scored.asSequence().takeWhile { it.first >= least }.take(most).map { it.second }.toList()
+        fun answers(l: ArrayList<Scored>, least: Float): List<Scored> {
+            l.sortByDescending { it.near }
+            val best = l.firstOrNull()?.near ?: return emptyList()
+            return l.asSequence().takeWhile { it.near >= maxOf(least, best - SENSE_SPREAD) }.take(most).toList()
+        }
+        // a video has many chances to come near: it has to come nearer
+        Answer(answers(photos, floor).map { it.pic }, answers(videos, floor + SENSE_VIDEO_MORE).map { it.pic to it.at })
     }
 
     /** a vector of length one as 16-bit numbers */

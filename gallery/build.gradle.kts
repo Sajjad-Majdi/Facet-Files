@@ -1,6 +1,6 @@
 // the engine of the album "People" is a few files of C
 configure<com.android.build.api.dsl.LibraryExtension> {
-    ndkVersion = "29.0.14206865"
+    ndkVersion = (findProperty("ganjeh.ndk") as String?) ?: "29.0.14206865" // another one that is on the disk: -Pganjeh.ndk=...
     defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "x86_64") } }
     externalNativeBuild { ndkBuild { path = file("src/main/jni/Android.mk") } }
 }

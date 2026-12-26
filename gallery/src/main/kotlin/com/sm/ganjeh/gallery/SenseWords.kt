@@ -4,13 +4,15 @@ import com.sm.ganjeh.core.text.SearchText
 
 /**
  * A question as the model reads it: the word pieces of its own list (Gemma's, BPE; a lower index is an earlier
- * merge). [pieces] stand as in the model file: pad, end, start, unknown, the 256 bytes, then the pieces.
+ * merge). [pieces] stand as in the model file: six special ones, the 256 bytes, then the pieces. The start and the
+ * end mark are put round them by the engine.
  */
 internal class SenseWords(private val pieces: List<String>) {
     private val at = HashMap<String, Int>(pieces.size * 2).apply { for (i in FIRST_PIECE until pieces.size) put(pieces[i], i) }
 
+    /** [question] as a search query, which is how the model was taught to be asked */
     fun ids(question: String): IntArray {
-        val text = plain(question).replace(' ', '\u2581')
+        val text = (QUERY + plain(question)).replace(' ', '\u2581')
         val parts = ArrayList<String>()
         var i = 0
         while (i < text.length) {
@@ -28,21 +30,19 @@ internal class SenseWords(private val pieces: List<String>) {
             if (where < 0) break
             parts[where] = parts[where] + parts.removeAt(where + 1)
         }
-        val out = IntArray(SenseNet.TOKENS)
-        var n = 0
+        val out = ArrayList<Int>()
         for (p in parts) {
             val id = at[p]
-            if (id != null) { if (n < out.size - 1) out[n++] = id }
-            else for (b in p.replace('\u2581', ' ').toByteArray()) if (n < out.size - 1) out[n++] = BYTE0 + (b.toInt() and 255)
+            if (id != null) out.add(id)
+            else for (b in p.replace('\u2581', ' ').toByteArray()) out.add(BYTE0 + (b.toInt() and 255))
         }
-        out[n] = END
-        return out
+        return out.take(SenseNet.TOKENS).toIntArray()
     }
 
     companion object {
-        private const val END = 1
-        private const val BYTE0 = 4
+        private const val BYTE0 = 6
         private const val FIRST_PIECE = BYTE0 + 256
+        private const val QUERY = "task: search result | query: "
 
         fun plain(s: String) = s.lowercase().replace('ي', 'ی').replace('ك', 'ک').trim().replace(Regex("\\s+"), " ")
 
