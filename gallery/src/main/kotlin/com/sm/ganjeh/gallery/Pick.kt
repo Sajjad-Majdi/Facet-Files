@@ -62,11 +62,14 @@ import com.sm.ganjeh.design.LocalClose
 import com.sm.ganjeh.design.LocalShell
 import com.sm.ganjeh.design.M
 import com.sm.ganjeh.design.MenuButton
+import com.sm.ganjeh.design.MicButton
 import com.sm.ganjeh.design.Entry
 import com.sm.ganjeh.design.Page
 import com.sm.ganjeh.design.Rolling
 import com.sm.ganjeh.design.Selection
 import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.ToastStrip
+import com.sm.ganjeh.design.hush
 import com.sm.ganjeh.design.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
@@ -125,7 +128,7 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
     val shell = LocalShell.current
     val density = LocalDensity.current
     val keys = LocalSoftwareKeyboardController.current
-    fun close() { searching = false; query.clearText(); keys?.hide() }
+    fun close() { hush(); searching = false; query.clearText(); keys?.hide() }
     BackHandler(searching) { close() }
 
     Box(Modifier.fillMaxSize()) {
@@ -163,6 +166,8 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
                 .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)).padding(horizontal = 8.dp, vertical = if (tight) 3.dp else 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // the picker has no dock that would show them
+            ToastStrip()
             Hands {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f), Alignment.Center) {
@@ -187,7 +192,7 @@ internal fun Chooser(title: String, only: Only, many: Boolean, onBack: () -> Uni
             AnimatedVisibility(searching, enter = M.growIn, exit = M.growOut) {
                 Field(
                     query, tr("نام، آلبوم یا تاریخ", "Name, album or date"), Modifier.padding(start = 4.dp, end = 4.dp, top = if (tight) 0.dp else 8.dp),
-                    Ic.search, imeAction = ImeAction.Search, action = { keys?.hide() }, focus = true, plain = true,
+                    Ic.search, imeAction = ImeAction.Search, action = { keys?.hide() }, focus = true, plain = true, end = { MicButton(query) },
                 )
             }
         }
