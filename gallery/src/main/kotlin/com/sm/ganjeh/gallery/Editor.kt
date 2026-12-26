@@ -88,6 +88,7 @@ import com.sm.ganjeh.design.Over
 import com.sm.ganjeh.design.Ring
 import com.sm.ganjeh.design.Rolling
 import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.ToastStrip
 import com.sm.ganjeh.design.Toaster
 import androidx.compose.foundation.background
 import com.sm.ganjeh.design.tap
@@ -301,6 +302,8 @@ internal fun Editor(pic: Pic, onClose: () -> Unit, onSaved: (Pic, Boolean) -> Un
                 tools(Modifier.fillMaxWidth().height(TOOLS))
                 foot()
             }
+            // messages of the editor itself: those of the viewer lie under it
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = TOOLS + 66.dp), Alignment.Center) { ToastStrip() }
         }
     }
     menu?.let { r ->

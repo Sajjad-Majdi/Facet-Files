@@ -107,6 +107,7 @@ import com.sm.ganjeh.design.Rolling
 import com.sm.ganjeh.design.SeekWords
 import com.sm.ganjeh.design.Sides
 import com.sm.ganjeh.design.T
+import com.sm.ganjeh.design.ToastStrip
 import com.sm.ganjeh.design.Toaster
 import androidx.compose.foundation.background
 import com.sm.ganjeh.design.tell
@@ -267,13 +268,14 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
         object : OnFilm {
             override fun tap() { if (!ready || saving != Saving.NO) return; if (on) player.pause() else player.play(); taps++ }
             override fun seek(share: Float, spot: Offset) {
-                if (saving != Saving.NO) return
+                // a second finger does not move the end that the first one holds
+                if (saving != Saving.NO || held == Hold.START || held == Hold.END) return
                 hold(Hold.PLACE)
                 finger = spot
                 val n = f.now
                 show((origin + (share * min(n.to - n.from, 60_000L)).toLong()).coerceIn(n.from, n.to))
             }
-            override fun seekEnd() = drop()
+            override fun seekEnd() { if (held == Hold.PLACE) drop() }
             override fun compare(on: Boolean) { plain = on }
         }
     }
@@ -421,6 +423,8 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
             picture(Modifier.weight(1f).fillMaxWidth())
             below()
         }
+        // messages of the editor itself: those of the viewer lie under it
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = TOOLS + 66.dp), Alignment.Center) { ToastStrip() }
     }
     menu?.let { r ->
         Menu(r, { menu = null }) {

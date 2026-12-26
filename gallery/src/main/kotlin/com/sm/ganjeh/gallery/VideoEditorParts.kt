@@ -402,7 +402,7 @@ internal fun FilmLine(f: FilmWork, strip: List<Bitmap>, at: () -> Long, open: ()
 @Composable
 internal fun FrameTool(f: FilmWork) = Column(Modifier.fillMaxSize(), Arrangement.SpaceEvenly) {
     val e = f.now
-    Shapes(e.ratio, e.pw(f.source) / e.ph(f.source)) { f.set(f.now.shaped(it, f.source)) }
+    Shapes(e.ratio, e.pw(f.source) / e.ph(f.source)) { f.set(f.now.shaped(it, f.source), it > 0f) }
     Hands { Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBtn(Ic.flipV, tr("قرینه", "Mirror")) { f.set(f.now.mirror()) }
         IconBtn(Ic.rotateCw, tr("چرخش", "Turn")) { f.set(f.now.turn()) }

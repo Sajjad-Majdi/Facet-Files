@@ -29,7 +29,9 @@ import com.sm.ganjeh.core.warn
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -82,7 +84,7 @@ internal object Finds {
     @Volatile private var wanted = emptyList<Pic>()
 
     /** a job of the system is waiting for the end of the round */
-    @Volatile private var served = false
+    private val served = AtomicInteger()
 
     /** the system wants to stop us: what is known is written at once */
     @Volatile private var hurry = false
@@ -95,7 +97,7 @@ internal object Finds {
             Index.pics.collect { l ->
                 if (l.isNullOrEmpty()) return@collect
                 // the first seconds belong to the first page
-                if (!served) delay(3000)
+                if (served.get() == 0) delay(3000)
                 wake(l)
             }
         }
@@ -112,7 +114,7 @@ internal object Finds {
 
     /** For the job of the system: looks at what is new; false = something is left for another time. */
     suspend fun finish(): Boolean {
-        served = true
+        served.incrementAndGet()
         hurry = false
         try {
             val l = Index.fresh()
@@ -120,7 +122,7 @@ internal object Finds {
             wake(l)
             synchronized(this) { job }?.join()
             return _found.value.run { seen >= of }
-        } finally { served = false }
+        } finally { served.decrementAndGet() }
     }
 
     fun hurry() { hurry = true }
@@ -137,7 +139,7 @@ internal object Finds {
                 var done = l.size - todo.size
                 publish(done, l.size)
                 // the app may be closed before the end: then the system goes on
-                if (todo.isEmpty()) { if (!served) off(Core.app); continue } else later(Core.app)
+                if (todo.isEmpty()) { if (served.get() == 0) off(Core.app); continue } else later(Core.app)
                 var told = SystemClock.elapsedRealtime()
                 for ((i, p) in todo.withIndex()) {
                     if (i % 10 == 0 && !strong()) return
@@ -332,12 +334,14 @@ internal object Finds {
 /** The work of [Finds] with the app closed. */
 class FindJob : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    @Volatile private var running: Job? = null
+
+    /** one service for all numbers: they can run side by side */
+    private val running = ConcurrentHashMap<Int, Job>()
 
     override fun onStartJob(p: JobParameters): Boolean {
         val watch = p.jobId != WORK
         if (watch) Finds.watch(this, if (p.jobId == WATCH_A) WATCH_B else WATCH_A)
-        running = scope.launch {
+        running[p.jobId] = scope.launch {
             val all = try { Finds.finish() } catch (e: CancellationException) { throw e } catch (e: Exception) { warn("finds job", e); true }
             if (watch && all) Finds.off(this@FindJob)
             jobFinished(p, !watch && !all)
@@ -348,7 +352,7 @@ class FindJob : JobService() {
     /** Out of time, or the battery is low: the system calls again. */
     override fun onStopJob(p: JobParameters): Boolean {
         Finds.hurry()
-        running?.cancel()
+        running.remove(p.jobId)?.cancel()
         // the next watch is set already
         if (p.jobId != WORK) Finds.later(this)
         return p.jobId == WORK

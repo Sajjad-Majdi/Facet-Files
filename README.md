@@ -13,10 +13,10 @@ What others do not have: it reads the name of a film or series by itself and **f
 ## What it does
 
 - **Files:** folders, free space, zip and unzip, rename many files at once, a text and a PDF reader.
-- **Gallery:** photos and videos by day, month and year, albums, a photo editor with crop, light, drawing and text.
+- **Gallery:** photos and videos by day, month and year, albums, people and documents found on the phone, a photo editor with crop, light, drawing and text, a video editor with trim, crop, speed, sound and colour.
 - **Music:** songs, albums, artists, playlists, lyrics, equalizer, sleep timer, home screen widget.
 - **Video:** films and series with "continue watching", subtitles from the phone or the internet, AC3 and DTS sound.
-- **For all four:** one search, one trash, one tray to collect files and move them together.
+- **For all four:** one search (typed or spoken), one trash, one tray to collect files and move them together.
 - **Persian and English**, light and dark.
 
 The app needs the "all files access" permission, because it is a file manager. It uses the internet only to find subtitles (the name of the film is sent) and to play a film from a link that you give it.
