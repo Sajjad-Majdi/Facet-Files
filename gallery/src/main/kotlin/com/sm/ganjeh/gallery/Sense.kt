@@ -129,13 +129,16 @@ object Sense {
     /** how much of the model is there from a fetch that was stopped */
     val kept get() = part.length()
 
+    /** the model is being taken off the phone */
+    @Volatile private var leaving: Job? = null
+
     /** takes the model off the phone again; what was read of the photos stays */
     fun remove() {
         on.value = false
         val running = synchronized(this) { job.also { job = null } }
         running?.cancel()
         _state.value = State()
-        Core.scope.launch(asking) {
+        leaving = Core.scope.launch(asking) {
             running?.join()
             asker?.close()
             asker = null
@@ -194,6 +197,8 @@ object Sense {
             try {
                 // keeps the reading alive when the app is left
                 val awake = { runCatching { app.startForegroundService(Intent(app, SenseService::class.java)) }.onFailure { warn("photo search service", it) } }
+                // asked for again right after it was taken away: first it has to be gone
+                leaving?.join()
                 if (!hasModel) { awake(); fetch() }
                 do {
                     val now = wanted
