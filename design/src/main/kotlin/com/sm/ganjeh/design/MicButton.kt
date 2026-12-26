@@ -196,7 +196,7 @@ private fun refused(c: Context, forGood: Boolean) =
     }
 
 /** What a recogniser is asked; one that does not know an extra passes over it. */
-private fun speechIntent(pkg: String, tag: String, local: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+private fun speechIntent(pkg: String, tag: String, local: Boolean, mixed: Boolean = true) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
@@ -205,7 +205,7 @@ private fun speechIntent(pkg: String, tag: String, local: Boolean) = Intent(Reco
     .apply {
         if (local) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         // English words inside Persian
-        if (Build.VERSION.SDK_INT >= 34 && sameLanguage(tag, "fa")) {
+        if (mixed && Build.VERSION.SDK_INT >= 34 && sameLanguage(tag, "fa")) {
             val both = arrayListOf(tag, voiceTag(false))
             putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
             putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_DETECTION_ALLOWED_LANGUAGES, both)
@@ -218,6 +218,9 @@ private fun speechIntent(pkg: String, tag: String, local: Boolean) = Intent(Reco
 private class PhoneEars(private val app: Context, private val local: Boolean, private val tag: String, private val to: Heard) : Ears, RecognitionListener {
     private var rec: SpeechRecognizer? = null
     private var closed = false
+
+    /** asked without the wish for two languages: some recognisers refuse it instead of passing over it */
+    private var simple = false
 
     override fun start() {
         try {
@@ -266,6 +269,12 @@ private class PhoneEars(private val app: Context, private val local: Boolean, pr
 
     override fun onError(error: Int) {
         warn("voice error $error")
+        // 5 a wrong wish, 12 to 14 about the language
+        if (!simple && !local && !closed && Build.VERSION.SDK_INT >= 34 && (error == SpeechRecognizer.ERROR_CLIENT || error in 12..14)) {
+            simple = true
+            listen(speechIntent(app.packageName, tag, false, mixed = false))
+            return
+        }
         to.failed(
             when (error) {
                 SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> Miss.NETWORK
