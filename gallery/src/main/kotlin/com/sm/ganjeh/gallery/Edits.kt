@@ -83,6 +83,9 @@ internal data class Cut(val cx: Float, val cy: Float, val w: Float, val h: Float
     /** The same cut after a quarter turn to the right. */
     fun turned() = Cut(-cy, cx, h, w)
     fun mirrored() = copy(cx = -cx)
+
+    /** The whole picture is no cut. */
+    fun orNull(pw: Float, ph: Float) = if (w > pw - .5f && h > ph - .5f) null else this
 }
 
 /** Everything that was done to a photo. [cut] null = the whole picture. Values go from -1 to 1. */

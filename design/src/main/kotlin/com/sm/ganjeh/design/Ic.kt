@@ -146,4 +146,5 @@ object Ic {
     val close = Icon("M18 6 6 18 M6 6l12 12")
     val zoomIn = Icon("M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z M21 21L16.65 16.65 M11 8L11 14 M8 11L14 11")
     val zoomOut = Icon("M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0Z M21 21L16.65 16.65 M8 11L14 11")
+    val scissors = Icon("M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z M20 4L8.12 15.88 M14.8 14.8L20 20 M8.12 8.12L12 12")
 }
