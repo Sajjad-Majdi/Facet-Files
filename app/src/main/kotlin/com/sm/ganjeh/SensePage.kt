@@ -64,8 +64,8 @@ fun SensePage(onClose: () -> Unit) = FullPage(onClose) {
         val side = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad).navigationBarsPadding()) {
             Txt(
-                tr("عکس‌ها را از روی چیزی که در آن‌هاست پیدا می‌کند، مثلاً «گربه» یا «غذا روی میز». همه‌ی کار روی گوشی انجام می‌شود و هیچ عکسی جایی فرستاده نمی‌شود.",
-                    "Finds photos by what is in them, such as \"cat\" or \"food on a table\". All of it happens on the phone; no photo is sent anywhere."),
+                tr("عکس‌ها و ویدیوها را از روی چیزی که در آن‌هاست پیدا می‌کند، مثلاً «گربه» یا «غذا روی میز». همه‌ی کار روی گوشی انجام می‌شود و چیزی جایی فرستاده نمی‌شود. فیلم‌های بلندتر از ۱۰ دقیقه جزو این جستجو نیستند.",
+                    "Finds photos and videos by what is in them, such as \"cat\" or \"food on a table\". All of it happens on the phone; nothing is sent anywhere. Videos over 10 minutes are not part of this search."),
                 side, T.body, lines = 8,
             )
             when {
