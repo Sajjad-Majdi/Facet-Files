@@ -87,12 +87,13 @@ object Sense {
     val state: StateFlow<State> get() = _state
 
     /*
-     * GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models".
-     * The first address passes those files on through Cloudflare, for networks that do not reach GitHub.
+     * The model lies in parts of PIECE bytes (.00, .01, ...), the same ones at every address: a fetch goes on at the next one
+     * where the last one stopped. Hugging Face comes first because it can be reached from Iran without a VPN; workers.dev cannot.
      */
     private val MODEL_AT = listOf(
-        "https://facet-files-model.ource--ode.workers.dev/gemma.facet",
+        "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/gemma.facet",
         "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/gemma.facet",
+        "https://facet-files-model.ource--ode.workers.dev/gemma.facet",
     )
     private const val PIECE = 90_000_000L
     const val SIZE = SENSE_SIZE
@@ -276,7 +277,7 @@ object Sense {
                     try {
                         val c = URL(MODEL_AT[source] + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
                         try {
-                            c.connectTimeout = 20_000
+                            c.connectTimeout = 12_000
                             c.readTimeout = 60_000
                             if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
                             val code = c.responseCode
