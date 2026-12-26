@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Size
 import com.sm.ganjeh.core.Core
+import com.sm.ganjeh.core.Io
 import com.sm.ganjeh.core.Pic
 import com.sm.ganjeh.core.Pref
 import com.sm.ganjeh.core.warn
@@ -45,8 +46,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -101,6 +105,8 @@ object Sense {
     private const val SHA = SENSE_SHA
     private const val ASSET = "gemma.facet"
     private const val FORMAT = 4
+    /** higher when kinds.bin or the rule of [SenseKinds] changes: all is sorted anew */
+    private const val KINDS_FORMAT = 1
 
     private val fetched by lazy { File(Core.app.noBackupFilesDir, "gemma.facet") }
     private val index by lazy { File(Core.app.noBackupFilesDir, "sense.idx") }
@@ -113,6 +119,45 @@ object Sense {
 
     private val seen = HashMap<Long, Seen>()
     private var loaded = false
+
+    /** What a photo shows, for the albums of [Finds]: a kind of [SenseKinds], and the time of the photo it holds for. */
+    class Kind(val modified: Long, val kind: Int)
+
+    private val sorter by lazy { SenseKinds(Core.app.assets.open("kinds.bin").use { it.readBytes() }) }
+    private val kindsFile by lazy { File(Core.app.noBackupFilesDir, "sense.kinds") }
+    private val sorted = java.util.concurrent.ConcurrentHashMap<Long, Kind>()
+    private val _kinds = MutableStateFlow<Map<Long, Kind>>(emptyMap())
+    private var sortedLoaded = false
+
+    /** What the model said of every photo it read; it stays when the model is taken away. */
+    val kinds: Flow<Map<Long, Kind>> = flow { withContext(Io.disk) { loadKinds() }; emitAll(_kinds) }
+
+    /** From its own small file. The first time from the numbers of the photos, one after the other, so they need no room in the memory. */
+    private fun loadKinds() = synchronized(sorted) {
+        if (sortedLoaded) return@synchronized
+        sortedLoaded = true
+        runCatching {
+            if (kindsFile.exists()) DataInputStream(kindsFile.inputStream().buffered()).use { s ->
+                if (s.readInt() == KINDS_FORMAT) repeat(s.readInt()) { sorted.putIfAbsent(s.readLong(), Kind(s.readLong(), s.readByte().toInt())) }
+            }
+            if (sorted.isEmpty() && index.exists()) {
+                eachKept { id, m, _, v -> if (v.size == 1) sorted.putIfAbsent(id, Kind(m, sorter.of(v[0]))) }
+                saveKinds()
+            }
+        }.onFailure { warn("photo kinds", it) }
+        _kinds.value = HashMap(sorted)
+    }
+
+    private fun saveKinds() = runCatching {
+        val new = File(kindsFile.path + ".new")
+        val all = sorted.entries.map { it.key to it.value }
+        DataOutputStream(new.outputStream().buffered()).use { s ->
+            s.writeInt(KINDS_FORMAT)
+            s.writeInt(all.size)
+            for ((id, k) in all) { s.writeLong(id); s.writeLong(k.modified); s.writeByte(k.kind) }
+        }
+        check(new.renameTo(kindsFile))
+    }.onFailure { warn("photo kinds", it) }
 
     private val quiet = Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND); r.run() }, "sense") }.asCoroutineDispatcher()
     private val asking = Executors.newSingleThreadExecutor { r -> Thread(r, "sense-ask") }.asCoroutineDispatcher()
@@ -355,6 +400,7 @@ object Sense {
 
     private suspend fun read(pics: List<Pic>, awake: () -> Any) {
         load()
+        loadKinds()
         val l = pics.filter { it.id > 0 && it.dur <= SenseFrames.LONGEST }
         // photos first, then the videos
         val todo = l.filter { p -> synchronized(seen) { seen[p.id]?.modified != p.modified } }.sortedBy { it.isVideo }
@@ -370,6 +416,7 @@ object Sense {
             var photos = 0
             var one = each.value
             var saved = SystemClock.elapsedRealtime()
+            var told = saved
             val job = currentCoroutineContext()
             for (p in todo) {
                 job.ensureActive()
@@ -401,6 +448,8 @@ object Sense {
                 // the last ones count most: what is shown is how fast it is now
                 if (!p.isVideo) (SystemClock.elapsedRealtime() - from).let { one = if (photos++ == 0) it else (one * 9 + it) / 10 }
                 synchronized(seen) { seen[p.id] = Seen(p.modified, at.toIntArray(), got.toTypedArray()) }
+                if (!p.isVideo && got.size == 1) sorted[p.id] = Kind(p.modified, sorter.of(got[0]))
+                if (SystemClock.elapsedRealtime() - told > 5_000) { _kinds.value = HashMap(sorted); told = SystemClock.elapsedRealtime() }
                 done++
                 _state.value = State(done = done, all = l.size, each = one)
                 if (SystemClock.elapsedRealtime() - saved > 30_000) { save(); each.value = one; saved = SystemClock.elapsedRealtime() }
@@ -410,6 +459,7 @@ object Sense {
         } finally {
             net.close()
             if (synchronized(seen) { seen.isNotEmpty() }) save()
+            _kinds.value = HashMap(sorted)
         }
     }
 
@@ -432,24 +482,24 @@ object Sense {
     private fun load() = synchronized(seen) {
         if (loaded) return@synchronized
         loaded = true
-        runCatching {
-            DataInputStream(index.inputStream().buffered()).use { s ->
-                if (s.readInt() != FORMAT) return@use
-                val bytes = ByteArray(SenseNet.WIDE * 2)
-                repeat(s.readInt()) {
-                    val id = s.readLong()
-                    val m = s.readLong()
-                    val n = s.readInt()
-                    val at = IntArray(n)
-                    val v = Array(n) { i ->
-                        at[i] = s.readInt()
-                        s.readFully(bytes)
-                        ShortArray(SenseNet.WIDE).also { ByteBuffer.wrap(bytes).asShortBuffer().get(it) }
-                    }
-                    seen[id] = Seen(m, at, v)
-                }
+        runCatching { eachKept { id, m, at, v -> seen[id] = Seen(m, at, v) } }.onFailure { if (index.exists()) warn("photo search cache", it) }
+    }
+
+    private inline fun eachKept(one: (Long, Long, IntArray, Array<ShortArray>) -> Unit) = DataInputStream(index.inputStream().buffered()).use { s ->
+        if (s.readInt() != FORMAT) return@use
+        val bytes = ByteArray(SenseNet.WIDE * 2)
+        repeat(s.readInt()) {
+            val id = s.readLong()
+            val m = s.readLong()
+            val n = s.readInt()
+            val at = IntArray(n)
+            val v = Array(n) { i ->
+                at[i] = s.readInt()
+                s.readFully(bytes)
+                ShortArray(SenseNet.WIDE).also { ByteBuffer.wrap(bytes).asShortBuffer().get(it) }
             }
-        }.onFailure { if (index.exists()) warn("photo search cache", it) }
+            one(id, m, at, v)
+        }
     }
 
     private fun save() = runCatching {
@@ -465,6 +515,7 @@ object Sense {
             }
         }
         check(new.renameTo(index))
+        saveKinds()
     }.onFailure { warn("photo search cache", it) }
 
     /* ---- answering ---- */

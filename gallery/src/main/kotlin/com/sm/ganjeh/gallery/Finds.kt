@@ -80,6 +80,9 @@ internal object Finds {
     private var loaded = false
     private var job: Job? = null
 
+    /** what the search model said of the photos it read */
+    @Volatile private var meant: Map<Long, Sense.Kind> = emptyMap()
+
     /** The photos that are there now; screenshots and videos are no matter. */
     @Volatile private var wanted = emptyList<Pic>()
 
@@ -94,6 +97,9 @@ internal object Finds {
         Core.scope.launch(quiet) {
             val js = c.getSystemService(JobScheduler::class.java)
             if (js.getPendingJob(FindJob.WATCH_A) == null && js.getPendingJob(FindJob.WATCH_B) == null) watch(c, FindJob.WATCH_A)
+            launch {
+                Sense.kinds.collect { meant = it; if (loaded) _found.value.let { k -> publish(k.seen, k.of) } }
+            }
             Index.pics.collect { l ->
                 if (l.isNullOrEmpty()) return@collect
                 // the first seconds belong to the first page
@@ -176,8 +182,16 @@ internal object Finds {
         val faces = HashSet<Long>()
         val docs = HashSet<Long>()
         for ((id, s) in seen) {
-            if (s.flags and FACE != 0) faces.add(id)
-            if (s.flags and DOC != 0) docs.add(id)
+            // the search model knows better what a photo shows, as soon as it has read it
+            val flags = when (meant[id]?.takeIf { it.modified == s.modified }?.kind) {
+                null -> s.flags
+                SenseKinds.DOC -> DOC
+                SenseKinds.PEOPLE -> FACE
+                SenseKinds.MAYBE -> s.flags and FACE
+                else -> 0
+            }
+            if (flags and FACE != 0) faces.add(id)
+            if (flags and DOC != 0) docs.add(id)
         }
         _found.value = Kept(faces, docs, done, of)
     }
