@@ -86,8 +86,14 @@ object Sense {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
-    /* GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models" */
-    private const val URL_OF_MODEL = "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/gemma.facet"
+    /*
+     * GitHub takes no file over 100 MB: the model lies in parts of PIECE bytes (.00, .01, ...) on the branch "models".
+     * The first address passes those files on through Cloudflare, for networks that do not reach GitHub.
+     */
+    private val MODEL_AT = listOf(
+        "https://facet-files-model.ource--ode.workers.dev/gemma.facet",
+        "https://raw.githubusercontent.com/Sajjad-Majdi/Facet-Files/models/gemma.facet",
+    )
     private const val PIECE = 90_000_000L
     const val SIZE = SENSE_SIZE
     private const val SHA = SENSE_SHA
@@ -251,44 +257,56 @@ object Sense {
             var told = SystemClock.elapsedRealtime()
             var then = have
             var speed = 0L
+            var source = 0
+            var failed = 0
             java.io.RandomAccessFile(part, "rw").use { to ->
                 // one part after the other; what is there already is not asked for again
                 while (have < SIZE) {
                     val number = have / PIECE
                     var from = have % PIECE
                     val before = have
-                    val c = URL(URL_OF_MODEL + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
                     try {
-                        c.connectTimeout = 30_000
-                        c.readTimeout = 60_000
-                        if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
-                        val code = c.responseCode
-                        check(code == 200 || code == 206) { "HTTP $code" }
-                        if (code == 200) from = 0 // the whole part comes again
-                        have = number * PIECE + from
-                        to.seek(have)
-                        c.inputStream.use { stream ->
-                            val b = ByteArray(1 shl 16)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val n = stream.read(b)
-                                currentCoroutineContext().ensureActive() // stopped while it waited
-                                if (n < 0) break
-                                to.write(b, 0, n)
-                                have += n
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - told >= 1000) {
-                                    val last = (have - then).coerceAtLeast(0) * 1000 / (now - told)
-                                    speed = if (speed == 0L) last else (speed * 7 + last * 3) / 10
-                                    told = now
-                                    then = have
-                                    _state.value = State(fetching = true, bytes = have, speed = speed)
+                        val c = URL(MODEL_AT[source] + "." + number.toString().padStart(2, '0')).openConnection() as HttpURLConnection
+                        try {
+                            c.connectTimeout = 20_000
+                            c.readTimeout = 60_000
+                            if (from > 0) c.setRequestProperty("Range", "bytes=$from-")
+                            val code = c.responseCode
+                            check(code == 200 || code == 206) { "HTTP $code" }
+                            if (code == 200) from = 0 // the whole part comes again
+                            have = number * PIECE + from
+                            to.seek(have)
+                            c.inputStream.use { stream ->
+                                val b = ByteArray(1 shl 16)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val n = stream.read(b)
+                                    currentCoroutineContext().ensureActive() // stopped while it waited
+                                    if (n < 0) break
+                                    to.write(b, 0, n)
+                                    have += n
+                                    val now = SystemClock.elapsedRealtime()
+                                    if (now - told >= 1000) {
+                                        val last = (have - then).coerceAtLeast(0) * 1000 / (now - told)
+                                        speed = if (speed == 0L) last else (speed * 7 + last * 3) / 10
+                                        told = now
+                                        then = have
+                                        _state.value = State(fetching = true, bytes = have, speed = speed)
+                                    }
                                 }
                             }
-                        }
-                        to.setLength(have)
-                    } finally { c.disconnect() }
-                    check(have > before) { "not complete" }
+                            to.setLength(have)
+                        } finally { c.disconnect() }
+                        check(have > before) { "not complete" }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // the other address is tried; the fetch ends when each of them gave nothing twice in a row
+                        failed = if (have > before) 0 else failed + 1
+                        if (failed >= 2 * MODEL_AT.size) throw e
+                        warn("photo search model", e)
+                        source = (source + 1) % MODEL_AT.size
+                    }
                 }
             }
         }
