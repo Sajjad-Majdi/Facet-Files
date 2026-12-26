@@ -1,7 +1,7 @@
-"""Makes sense.sns, the file of the photo search: SigLIP 2 B/16 (Google, Apache 2.0) with 8-bit weights and
+"""Makes siglip2.facet, the file of the photo search: SigLIP 2 B/16 (Google, Apache 2.0) with 8-bit weights and
 only the words that English and Persian need.
 
-usage: python3 sense_model.py siglip2_b16_224.npz gemma_tokenizer.model sense.sns     (needs numpy, sentencepiece, wordfreq)
+usage: python3 sense_model.py siglip2_b16_224.npz gemma_tokenizer.model siglip2.facet     (needs numpy, sentencepiece, wordfreq)
   https://storage.googleapis.com/big_vision/siglip2/siglip2_b16_224.npz
   https://storage.googleapis.com/big_vision/gemma_tokenizer.model
 

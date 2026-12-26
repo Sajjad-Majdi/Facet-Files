@@ -58,7 +58,7 @@ android {
         dex.useLegacyPackaging = true // compressed: less than half of the size, no difference after the install
         resources.excludes += listOf("META-INF/**", "kotlin/**", "**.kotlin_builtins", "DebugProbesKt.bin")
     }
-    androidResources.noCompress += "sns" // the model of the photo search is mapped where it lies
+    androidResources.noCompress += "facet" // the model of the photo search is mapped where it lies
     lint { checkReleaseBuilds = false; abortOnError = false }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
 }

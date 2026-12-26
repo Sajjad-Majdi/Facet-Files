@@ -78,13 +78,13 @@ object Sense {
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> get() = _state
 
-    private const val URL_OF_MODEL = "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/sense.sns"
+    private const val URL_OF_MODEL = "https://huggingface.co/SajjadMajdi/facet-files-search/resolve/main/siglip2.facet"
     const val SIZE = SENSE_SIZE
     private const val SHA = SENSE_SHA
-    private const val ASSET = "sense.sns"
+    private const val ASSET = "siglip2.facet"
     private const val FORMAT = 2
 
-    private val fetched by lazy { File(Core.app.noBackupFilesDir, "sense.sns") }
+    private val fetched by lazy { File(Core.app.noBackupFilesDir, "siglip2.facet") }
     private val index by lazy { File(Core.app.noBackupFilesDir, "sense.idx") }
 
     private class Seen(val modified: Long, val v: ShortArray)
