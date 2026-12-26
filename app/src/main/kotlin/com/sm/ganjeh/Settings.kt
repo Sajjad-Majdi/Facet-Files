@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sm.ganjeh.core.Core
+import com.sm.ganjeh.core.Index
+import com.sm.ganjeh.gallery.Sense
 import com.sm.ganjeh.core.Prefs
 import com.sm.ganjeh.core.text.Fmt
 import com.sm.ganjeh.design.C
@@ -104,9 +106,37 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
             Tabs(keep.map { if (it == 0) tr("همیشه", "Always") else Fmt.count(it, "روز", "day", "days") }, keep.indexOf(days).coerceAtLeast(0)) { Prefs.trashDays.value = keep[it] }
             Line(tr("فایل‌های پنهان", "Hidden files"), Modifier.padding(top = 8.dp), Ic.eye, end = { Switch(hidden, onChange = null) }) { Prefs.showHidden.value = !hidden }
             ShotOffer()
+            SenseOffer()
             Head(tr("آیکون جدا روی صفحه اصلی", "Own icon on the home screen"))
             for (i in 0..3) Line(paneName(i), icon = paneIcon(i), end = { com.sm.ganjeh.design.Glyph(Ic.plus, color = C.accent) }) { pin(i) }
             Txt(tr("فایل‌نما", "Facet Files") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
+        }
+    }
+}
+
+/** The switch of [Sense]: search of the photos by what is in them. */
+@Composable
+private fun SenseOffer() {
+    val c = LocalContext.current
+    val on by Sense.on.flow.collectAsStateWithLifecycle()
+    val state by Sense.state.collectAsStateWithLifecycle()
+    // the reading goes on without the notification too
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val size = Fmt.num((Sense.SIZE / 1_000_000).toInt())
+    Head(tr("جستجو", "Search"))
+    Line(
+        tr("جستجوی هوشمند عکس", "Smart photo search"), icon = Ic.search, lines = 2,
+        sub = (if (on) Sense.says(state) else null) ?: if (Sense.hasModel) tr("عکس را از روی محتوایش پیدا می‌کند", "Finds photos by what is in them")
+        else tr("یک بار $size مگابایت دانلود می‌شود", "Downloads $size MB once"),
+        end = { Switch(on, onChange = null) },
+    ) {
+        if (on && state.failed != null) Sense.wake(c, Index.pics.value.orEmpty())
+        else {
+            Sense.on.value = !on
+            if (on) Sense.stop() else {
+                if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) ask.launch(Manifest.permission.POST_NOTIFICATIONS)
+                Sense.wake(c, Index.pics.value.orEmpty())
+            }
         }
     }
 }

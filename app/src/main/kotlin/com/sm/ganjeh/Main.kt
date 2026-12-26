@@ -192,6 +192,11 @@ fun Main(activity: MainActivity, first: Int) {
         answer(i, go, ::show)
     }
 
+    // the smart search reads new photos whenever the app is open
+    val sense by com.sm.ganjeh.gallery.Sense.on.flow.collectAsStateWithLifecycle()
+    val photos by Index.pics.collectAsStateWithLifecycle()
+    LaunchedEffect(sense, photos) { if (sense) photos?.let { com.sm.ganjeh.gallery.Sense.wake(activity, it) } }
+
     val now by Music.now.collectAsStateWithLifecycle()
     WarmCover(now?.song)
     val bad by Music.error.collectAsStateWithLifecycle()

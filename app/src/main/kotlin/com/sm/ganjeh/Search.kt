@@ -129,6 +129,7 @@ import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.placeName
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
+import com.sm.ganjeh.gallery.Sense
 import com.sm.ganjeh.files.FilesDoor
 import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
@@ -187,6 +188,9 @@ internal class Seek {
     val list = LazyListState()
     val chipRow = LazyListState()
     var hits by mutableStateOf<Hits?>(null)
+
+    /** photos that show what was asked for, whatever their names */
+    var meant by mutableStateOf<List<Pic>>(emptyList())
 
     /** the question [hits] answer */
     var asked = ""
@@ -276,6 +280,10 @@ internal fun Modifier.goesOn(seek: () -> Seek) = pointerInput(Unit) {
     }
 }
 
+/** Whether a photo passes the filters of date, size and folder. */
+private fun fits(p: Pic, s: Sieve) = !p.isVideo && p.size >= s.minSize && (s.since == 0L || p.modified >= s.since) && (s.until == 0L || p.modified < s.until) &&
+    (s.inside.isEmpty() || p.dir == s.inside || p.dir.startsWith(s.inside + "/"))
+
 private suspend fun look(q: String, sieve: Sieve, seek: Seek): Hits = coroutineScope {
     val query = SearchText.Query(q)
     val job = coroutineContext
@@ -346,6 +354,16 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
             if (question != seek.asked) { seek.asked = question; seek.wide = false; seek.list.scrollToItem(0) }
         }
     }
+    val smart by Sense.on.flow.collectAsStateWithLifecycle()
+    // the model takes a moment for a question: it is asked when the typing rests
+    LaunchedEffect(sieve, library, smart) {
+        snapshotFlow { state.text.toString() }.collectLatest { t ->
+            seek.meant = emptyList()
+            if (!smart || t.isBlank() || seek.kind >= 0 && seek.kind != PHOTOS) return@collectLatest
+            delay(450)
+            seek.meant = Sense.find(t, library.orEmpty().filter { fits(it, sieve) })
+        }
+    }
     fun keep() { remember(q); keys?.hide() }
     // the bar below with the keyboard: the results stand on it
     var bar by remember { mutableIntStateOf(0) }
@@ -358,14 +376,16 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
         val cell = with(density) { (window.width.toDp() - 32.dp - 3.dp * (columns - 1)) / columns }
         Page(tr("جستجو", "Search"), onBack = LocalClose.current, bare = tight) { pad ->
             val h = seek.hits
+            val meant = seek.meant
             val rows = remember(h, columns) { h?.pics.orEmpty().chunked(columns) }
+            val seenRows = remember(h, meant, columns) { val named = h?.pics.orEmpty().mapTo(HashSet()) { it.path }; meant.filter { it.path !in named } }
             LazyColumn(Modifier.fillMaxSize(), seek.list, contentPadding = PaddingValues(top = pad.calculateTopPadding(), bottom = with(density) { bar.toDp() }), verticalArrangement = Arrangement.Bottom) {
                 if (h == null) {
                     val old = recentRaw.split('\n').filter { it.isNotEmpty() }
                     items(old, { "r$it" }) { r ->
                         Line(r, Modifier.animateItem(), Ic.clock, end = { IconBtn(Ic.close, tr("حذف", "Remove"), size = 17.dp) { recent.value = old.filter { it != r }.joinToString("\n") } }) { state.setTextAndPlaceCursorAtEnd(r) }
                     }
-                } else if (h.none) item(key = "none") {
+                } else if (h.none && seenRows.isEmpty()) item(key = "none") {
                     if (busy) Loading() else Empty(
                         Ic.search, tr("چیزی پیدا نشد", "Nothing found"), Modifier.animateItem(),
                         action = if (filtered || here) tr("حذف فیلترها", "Remove filters") else null,
@@ -391,6 +411,27 @@ internal fun SearchPage(inside: String, seek: Seek, onClose: () -> Unit) = FullP
                                     if (x == null) Spacer(Modifier.weight(1f)) else key(x.path) {
                                         val at = remember { Origin() }
                                         Thumb(x.thumb(), Modifier.weight(1f).aspectRatio(1f).origin(at).tap(S.small, label = x.name) { keep(); go.photos(h.pics, i * columns + j, at.rect) }, cell, S.shapeSmall, Kind.IMAGE)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (seenRows.isNotEmpty()) {
+                        val all = seek.kind == PHOTOS || seek.wide
+                        val lines = seenRows.chunked(columns)
+                        item("hm") {
+                            Group(
+                                Pane.GALLERY, tr("توی عکس‌ها", "Seen in photos"), seenRows.size, Modifier.animateItem(),
+                                end = if (seek.kind == PHOTOS || lines.size <= 3) null else ({ Chip(if (seek.wide) tr("کمتر", "Less") else tr("همه", "All"), on = seek.wide) { seek.wide = !seek.wide } }),
+                            )
+                        }
+                        itemsIndexed(if (all) lines else lines.take(3), { _, r -> "m${r[0].path}" }) { i, row ->
+                            Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.5.dp), Arrangement.spacedBy(3.dp)) {
+                                for (j in 0 until columns) {
+                                    val x = row.getOrNull(j)
+                                    if (x == null) Spacer(Modifier.weight(1f)) else key(x.path) {
+                                        val at = remember { Origin() }
+                                        Thumb(x.thumb(), Modifier.weight(1f).aspectRatio(1f).origin(at).tap(S.small, label = x.name) { keep(); go.photos(seenRows, i * columns + j, at.rect) }, cell, S.shapeSmall, Kind.IMAGE)
                                     }
                                 }
                             }

@@ -43,6 +43,6 @@ Without your own key in `android/key.properties` the release build is signed wit
 
 Copyright (C) 2026 Sajjad Majdi. Free software under the [GNU General Public License, version 3 or later](LICENSE). It comes without any warranty.
 
-It uses [AndroidX Media3](https://github.com/androidx/media) and Jetpack Compose (Apache 2.0), the BlazeFace model of [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0, run by the small engine in `gallery/src/main/jni`), [FFmpeg](https://ffmpeg.org) through [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media) (GPLv3) and the [Estedad](https://github.com/aminabedi68/Estedad) font (SIL Open Font License 1.1).
+It uses [AndroidX Media3](https://github.com/androidx/media) and Jetpack Compose (Apache 2.0), the BlazeFace model of [MediaPipe](https://github.com/google-ai-edge/mediapipe) (Apache 2.0, run by the small engine in `gallery/src/main/jni`), Google's [SigLIP 2](https://huggingface.co/google/siglip2-base-patch16-224) model for smart photo search (Apache 2.0, downloaded only when the search is switched on), [FFmpeg](https://ffmpeg.org) through [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media) (GPLv3) and the [Estedad](https://github.com/aminabedi68/Estedad) font (SIL Open Font License 1.1).
 
 The films in the pictures (Tears of Steel, Sintel, Big Buck Bunny, Cosmos Laundromat) are by the Blender Foundation, CC BY.
