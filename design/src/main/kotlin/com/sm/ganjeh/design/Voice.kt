@@ -99,7 +99,7 @@ class Voice(
     private fun fail(why: Miss) {
         when {
             // the phone itself cannot do it: the usual recogniser takes over, nobody notices
-            local && spare && !any && (why == Miss.LANGUAGE || why == Miss.OTHER) -> {
+            local && spare && !any && why != Miss.NOTHING && why != Miss.PERMISSION -> {
                 local = false
                 open()
             }
