@@ -126,6 +126,7 @@ internal object Finds {
         private val side = FaceNet.SIDE
         private val net = FaceNet.open(Core.app.assets.open("face.net").use { it.readBytes() }).also { check(it != 0L) { "face.net" } }
         private val square = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+        private val canvas = Canvas(square)
         private val px = IntArray(side * side)
         private val out = FloatArray(32 * 5)
         private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -133,7 +134,7 @@ internal object Finds {
         fun look(p: Pic): Int {
             val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, p.id)
             val got = Core.app.contentResolver.loadThumbnail(uri, Size(512, 512), null)
-            val b = if (got.config == Bitmap.Config.ARGB_8888) got else got.copy(Bitmap.Config.ARGB_8888, false).also { got.recycle() }
+            val b = if (got.config == Bitmap.Config.ARGB_8888) got else (got.copy(Bitmap.Config.ARGB_8888, false).also { got.recycle() } ?: return 0)
             try {
                 val all = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
                 // what a computer drew is neither a person nor a paper; a camera signs its photos
@@ -182,7 +183,7 @@ internal object Finds {
             val h = max(1, (part.height() * k).roundToInt())
             val left = (side - w) / 2
             val top = (side - h) / 2
-            Canvas(square).run {
+            canvas.run {
                 drawColor(Color.BLACK)
                 drawBitmap(b, part, Rect(left, top, left + w, top + h), paint)
             }

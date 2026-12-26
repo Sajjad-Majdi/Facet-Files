@@ -9,11 +9,11 @@ object Jalali {
     private const val EPOCH = 1948320 - 2440588
 
     fun fromEpochDay(epochDay: Int): Int {
-        val d = epochDay - EPOCH
+        val d = epochDay.coerceIn(-492_000, 1_000_000) - EPOCH
         val y = 1 + Math.floorDiv(33L * d + 3, 12053L).toInt()
-        val n = d - firstDay(y)
-        val m = if (n < 216) n / 31 else (n - 6) / 30
-        return pack(y, m + 1, n - (if (m <= 6) m * 31 else m * 30 + 6) + 1)
+        val n = (d - firstDay(y)).coerceIn(0, 365)
+        val m = (if (n < 216) n / 31 else (n - 6) / 30).coerceIn(0, 11)
+        return pack(y, m + 1, (n - (if (m <= 6) m * 31 else m * 30 + 6) + 1).coerceIn(1, 31))
     }
 
     fun toEpochDay(year: Int, month: Int, day: Int): Int =

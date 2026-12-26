@@ -1,6 +1,11 @@
 package com.sm.ganjeh.gallery
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,8 +56,13 @@ import com.sm.ganjeh.design.tr
 /** A picture or video in the trash. [Pic.id] is below zero: it is not in the library of the phone. Its time is the day it was deleted. */
 internal class Binned(val item: TrashItem, val pic: Pic)
 
-internal suspend fun binned(): List<Binned> = FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
-    Binned(it, Pic(-(it.id.hashCode().toLong() and 0xFFFFFFFFL) - 2, it.path.substringBeforeLast('/'), it.path.substringAfterLast('/'), it.trashed, it.trashed, it.size, 0, 0, if (Kinds.of(it.name) == Kind.VIDEO) 0 else -1, false))
+internal suspend fun binned(): List<Binned> {
+    val used = HashSet<Long>()
+    return FileOps.trashItems().filter { !it.isDir && Kinds.of(it.name).let { k -> k == Kind.IMAGE || k == Kind.VIDEO } }.map {
+        var id = -((("${it.volume}/${it.id}").hashCode().toLong() and 0xFFFFFFFFL) + 2)
+        while (!used.add(id)) id--
+        Binned(it, Pic(id, it.path.substringBeforeLast('/'), it.path.substringAfterLast('/'), it.trashed, it.trashed, it.size, 0, 0, if (Kinds.of(it.name) == Kind.VIDEO) 0 else -1, false))
+    }
 }
 
 /** How many days a deleted thing still has, null = it stays. */
@@ -98,11 +108,18 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
             }
         },
         under = if (items.isNullOrEmpty()) null else ({
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Chip(tr("عکس", "Photos"), on = kind == 1, icon = Ic.image) { kind = if (kind == 1) 0 else 1 }
-                Chip(tr("ویدیو", "Videos"), on = kind == 2, icon = Ic.video) { kind = if (kind == 2) 0 else 2 }
-                Spacer(Modifier.weight(1f))
-                LevelSwitch(wall)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).padding(horizontal = 16.dp, vertical = 4.dp),
+                    Arrangement.SpaceBetween, Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Chip(tr("عکس", "Photos"), on = kind == 1, icon = Ic.image) { kind = if (kind == 1) 0 else 1 }
+                        Chip(tr("ویدیو", "Videos"), on = kind == 2, icon = Ic.video) { kind = if (kind == 2) 0 else 2 }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    LevelSwitch(wall)
+                }
             }
         }),
     ) { pad ->

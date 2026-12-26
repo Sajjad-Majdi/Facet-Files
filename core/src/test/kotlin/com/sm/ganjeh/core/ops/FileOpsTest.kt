@@ -559,6 +559,23 @@ class FileOpsTest {
         assertEquals(0, r.trash().size)
     }
 
+    @Test fun corruptAndExtremeTrashBoxes() {
+        assertEquals(0L, Trash.timeOf("zzzzzzzzzzzz-1"))
+        assertEquals(0L, Trash.timeOf("not-a-time"))
+        assertEquals(0L, Trash.timeOf("0-1"))
+        val now = System.currentTimeMillis()
+        assertEquals(now, Trash.timeOf("${now.toString(36)}-1"))
+        val weird = File("$a/.ganjeh-trash/zzzzzzzzzzzz-1").also { it.mkdirs() }
+        File(weird, "photo.jpg").writeBytes(byteArrayOf(1, 2, 3))
+        val bad = File("$a/.ganjeh-trash/bad-box").also { it.mkdirs() }
+        File(bad, "clip.mp4").writeBytes(byteArrayOf(4, 5))
+        r.fs.hook = { what, p -> if (what == "list" && p.endsWith("bad-box")) throw SecurityException("denied") }
+        val items = r.trash()
+        assertEquals(1, items.size)
+        assertEquals("photo.jpg", items.single().name)
+        assertEquals(0L, items.single().trashed)
+    }
+
     @Test fun noTrashNeverDeletes() {
         val x = r.file("$a/x.txt")
         r.fs.hook = { what, p -> if (what == "mkdir" && Trash.DIR in p) throw IOException("EACCES (Permission denied)") }

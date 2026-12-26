@@ -85,7 +85,7 @@ fun SensePage(onClose: () -> Unit) = FullPage(onClose) {
                     )
                     state.failed?.let { Txt(tr("دانلود نشد: ", "The download failed: ") + it, side, T.small, C.danger, lines = 4) }
                     if (kept > 0) Txt(tr("دانلودشده: ", "Fetched: ") + Sense.amount(kept), side, T.small, C.dim)
-                    Btn(if (kept > 0) tr("ادامه‌ی دانلود", "Go on with the download") else tr("دانلود ($size MB)", "Download ($size MB)"), ::start, side, Ic.download)
+                    Btn(if (kept > 0) tr("ادامه‌ی دانلود", "Go on with the download") else tr("دانلود ($size مگابایت)", "Download ($size MB)"), ::start, side, Ic.download)
                 }
                 else -> {
                     Line(tr("روشن", "On"), icon = Ic.search, end = { Switch(on, onChange = null) }) {
@@ -96,7 +96,7 @@ fun SensePage(onClose: () -> Unit) = FullPage(onClose) {
                         Sense.says(state)?.let { Txt(it, side, T.small, C.dim, lines = 4) }
                         if (state.failed != null) Btn(tr("دوباره", "Try again"), ::start, side, kind = BtnKind.SOFT)
                     }
-                    if (Sense.fetchedModel) Line(tr("حذف مدل", "Remove the model"), icon = Ic.trash, sub = "$size MB", danger = true) { removing = true }
+                    if (Sense.fetchedModel) Line(tr("حذف مدل", "Remove the model"), icon = Ic.trash, sub = tr("$size مگابایت", "$size MB"), danger = true) { removing = true }
                 }
             }
         }

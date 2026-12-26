@@ -166,7 +166,7 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
                     if (v.width > 0 && v.height > 0) seen = IntSize((v.width * v.pixelWidthHeightRatio).roundToInt(), v.height)
                 }
                 override fun onPlaybackStateChanged(s: Int) { if (s == Player.STATE_READY && duration > 0 && duration != length) {
-                    if (take.to == length) take = take.copy(to = duration)
+                    if (take.to == length || take.to > duration) take = take.copy(from = take.from.coerceAtMost(duration), to = duration)
                     length = duration
                 } }
             })
@@ -174,7 +174,8 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
             playWhenReady = true
         }
     }
-    DisposableEffect(Unit) { onDispose { writer[0]?.cancel(); player.release() } }
+    val released = remember { booleanArrayOf(false) }
+    DisposableEffect(Unit) { onDispose { released[0] = true; writer[0]?.cancel(); player.release() } }
     LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player.pause() }
     LaunchedEffect(take.mute) { player.volume = if (take.mute) 0f else 1f }
     // only the part that stays is played, round and round
@@ -191,9 +192,10 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
             runCatching {
                 MediaMetadataRetriever().use { r ->
                     r.setDataSource(pic.path)
+                    val span = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 } ?: whole
                     val got = ArrayList<Bitmap>()
                     for (i in 0 until FRAMES) {
-                        r.getScaledFrameAtTime(whole * 1000 * (2 * i + 1) / (2 * FRAMES), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)?.let(got::add)
+                        r.getScaledFrameAtTime(span * 1000 * (2 * i + 1) / (2 * FRAMES), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 160, 160)?.let(got::add)
                         value = got.toList()
                     }
                 }
@@ -275,7 +277,7 @@ internal fun VideoEditor(pic: Pic, onClose: () -> Unit, onSaved: (Pic) -> Unit) 
             left = { IconBtn(Ic.close, tr("بستن", "Close")) { if (saving) stop() else leave() } },
             hand = { Btn(tr("ذخیره", "Save"), ::save, enabled = changed && !saving, busy = saving) },
         ) {}
-        Picture(player, seen, take.turns, take.window, Modifier.weight(1f).fillMaxWidth(), saving, on || saving) { take = take.copy(window = it) }
+        Picture(player, released, seen, take.turns, take.window, Modifier.weight(1f).fillMaxWidth(), saving, on || saving) { take = take.copy(window = it) }
         if (saving) Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
             Txt(tr("در حال ساختن ویدیو… ", "Writing the video… ") + Fmt.num((done * 100).toInt()) + tr("٪", "%"), style = T.strong)
             Bar(done, height = 6.dp)
@@ -317,10 +319,11 @@ private fun effects(t: Take): List<Effect> = buildList {
 
 /** The running video, turned as wanted, with the frame that crops it. */
 @Composable
-private fun Picture(player: ExoPlayer, seen: IntSize, turns: Int, window: Window, modifier: Modifier, locked: Boolean, awake: Boolean, onWindow: (Window) -> Unit) {
+private fun Picture(player: ExoPlayer, released: BooleanArray, seen: IntSize, turns: Int, window: Window, modifier: Modifier, locked: Boolean, awake: Boolean, onWindow: (Window) -> Unit) {
     val p = C
     val surface = remember { arrayOfNulls<Surface>(1) }
     BoxWithConstraints(modifier.padding(22.dp), Alignment.Center) {
+        if (maxWidth <= 0.dp || maxHeight <= 0.dp) return@BoxWithConstraints
         val side = turns % 2 == 1
         val wide = if (side) seen.height.toFloat() / seen.width else seen.width.toFloat() / seen.height
         val w = if (maxWidth / maxHeight > wide) maxHeight * wide else maxWidth
@@ -329,9 +332,9 @@ private fun Picture(player: ExoPlayer, seen: IntSize, turns: Int, window: Window
             { ctx ->
                 TextureView(ctx).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                        override fun onSurfaceTextureAvailable(t: SurfaceTexture, width: Int, height: Int) { surface[0] = Surface(t).also(player::setVideoSurface) }
+                        override fun onSurfaceTextureAvailable(t: SurfaceTexture, width: Int, height: Int) { if (!released[0]) surface[0] = Surface(t).also(player::setVideoSurface) }
                         override fun onSurfaceTextureSizeChanged(t: SurfaceTexture, width: Int, height: Int) = Unit
-                        override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { player.setVideoSurface(null); surface[0]?.release(); surface[0] = null; return true }
+                        override fun onSurfaceTextureDestroyed(t: SurfaceTexture): Boolean { if (!released[0]) player.setVideoSurface(null); surface[0]?.release(); surface[0] = null; return true }
                         override fun onSurfaceTextureUpdated(t: SurfaceTexture) = Unit
                     }
                 }
@@ -420,6 +423,7 @@ private fun Line(strip: List<Bitmap>, length: Long, from: Long, to: Long, at: Lo
                         val d = awaitFirstDown()
                         d.consume()
                         val wide = size.width - 2 * handle
+                        if (wide <= 0f || all <= 0L) return@awaitEachGesture
                         fun time(x: Float) = ((x - handle) / wide * all).toLong().coerceIn(0, all)
                         val xa = handle + a.toFloat() / all * wide
                         val xb = handle + b.toFloat() / all * wide
@@ -451,6 +455,7 @@ private fun Line(strip: List<Bitmap>, length: Long, from: Long, to: Long, at: Lo
                 }
                 .drawBehind {
                     val wide = size.width - 2 * handle
+                    if (wide <= 0f || length <= 0L) return@drawBehind
                     val xa = handle + from.toFloat() / length * wide
                     val xb = handle + to.toFloat() / length * wide
                     drawRect(p.soft, Offset(handle, 0f), Size(wide, size.height))

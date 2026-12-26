@@ -140,6 +140,12 @@ class FmtTest {
         assertEquals("December 2024", Fmt.monthTitle(at("2024-12-03T12:00:00"), now, tehran))
         assertEquals("December", Fmt.monthTitle(at("2025-12-03T12:00:00"), now, tehran))
         assertEquals("2025", Fmt.yearTitle(now, tehran))
+        Fmt.fa = true
+        for (ms in listOf(Long.MIN_VALUE, -1_000_000_000_000_000L, 0L, 1_000_000_000_000_000L, Long.MAX_VALUE)) {
+            assertTrue(Fmt.dayTitle(ms, now, tehran).isNotEmpty())
+            assertTrue(Fmt.monthTitle(ms, now, tehran).isNotEmpty())
+            assertTrue(Fmt.date(ms, tehran).isNotEmpty())
+        }
     }
 
     @Test fun speed() {

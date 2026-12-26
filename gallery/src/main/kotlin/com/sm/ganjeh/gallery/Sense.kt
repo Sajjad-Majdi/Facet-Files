@@ -114,8 +114,16 @@ object Sense {
     /** takes the model off the phone again; what was read of the photos stays */
     fun remove() {
         on.value = false
-        stop()
-        Core.scope.launch(asking) { asker?.close(); asker = null; fetched.delete(); part.delete() }
+        val running = synchronized(this) { job.also { job = null } }
+        running?.cancel()
+        _state.value = State()
+        Core.scope.launch(asking) {
+            running?.join()
+            asker?.close()
+            asker = null
+            fetched.delete()
+            part.delete()
+        }
     }
 
     /** whether [remove] has something to take away */
@@ -202,13 +210,13 @@ object Sense {
     }
 
     /** "12 of 245 MB" */
-    fun amount(bytes: Long) = Fmt.num((bytes / 1_000_000).toInt()) + tr(" از ", " of ") + Fmt.num((SIZE / 1_000_000).toInt()) + " MB"
+    fun amount(bytes: Long) = Fmt.num((bytes / 1_000_000).toInt()) + tr(" از ", " of ") + Fmt.num((SIZE / 1_000_000).toInt()) + tr(" مگابایت", " MB")
 
     /** how fast the model comes and how long it will still take; null before it is known */
     fun pace(s: State): String? {
         if (s.speed <= 0) return null
-        val fast = if (s.speed >= 1_000_000) Fmt.num((s.speed / 1_000_000).toInt()) + tr("٫", ".") + Fmt.num((s.speed % 1_000_000 / 100_000).toInt()) + " MB/s"
-        else Fmt.num((s.speed / 1000).toInt()) + " KB/s"
+        val fast = "\u2066" + if (s.speed >= 1_000_000) Fmt.num((s.speed / 1_000_000).toInt()) + tr("٫", ".") + Fmt.num((s.speed % 1_000_000 / 100_000).toInt()) + " MB/s\u2069"
+        else Fmt.num((s.speed / 1000).toInt()) + " KB/s\u2069"
         val left = (SIZE - s.bytes).coerceAtLeast(0) / s.speed
         val time = if (left >= 90) Fmt.num(((left + 30) / 60).toInt()) + tr(" دقیقه", " min") else Fmt.num(left.toInt().coerceAtLeast(1)) + tr(" ثانیه", " s")
         return fast + tr(" · حدود ", " · about ") + time + tr(" مانده", " left")
@@ -313,11 +321,12 @@ object Sense {
     private fun look(net: Net, p: Pic, v: FloatArray): ShortArray {
         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, p.id)
         val got = Core.app.contentResolver.loadThumbnail(uri, Size(448, 448), null)
-        val b = if (got.config == Bitmap.Config.ARGB_8888) got else got.copy(Bitmap.Config.ARGB_8888, false).also { got.recycle() }
-        val px = IntArray(b.width * b.height)
-        b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-        SenseNet.image(net.handle, px, b.width, b.height, v)
-        b.recycle()
+        val b = if (got.config == Bitmap.Config.ARGB_8888) got else (got.copy(Bitmap.Config.ARGB_8888, false).also { got.recycle() } ?: error("copy"))
+        try {
+            val px = IntArray(b.width * b.height)
+            b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+            SenseNet.image(net.handle, px, b.width, b.height, v)
+        } finally { b.recycle() }
         return ShortArray(SenseNet.WIDE) { (v[it] * SCALE).roundToInt().coerceIn(-32767, 32767).toShort() }
     }
 

@@ -43,7 +43,7 @@ internal object Trash {
         return if (!within(base, path)) null else path.substring(base.length).trimStart('/').substringBefore('/')
     }
 
-    fun timeOf(id: String): Long = id.substringBefore('-').toLongOrNull(36) ?: 0
+    fun timeOf(id: String): Long = id.substringBefore('-').toLongOrNull(36)?.takeIf { it in 946_684_800_000L..4_102_444_800_000L } ?: 0
 
     fun ensure(fs: Fs, root: String) {
         val base = base(root)
@@ -85,7 +85,7 @@ internal object Trash {
     /** [from] = its old place, for one who knows it without the record. */
     fun item(fs: Fs, root: String, id: String, from: String? = null): TrashItem? {
         val box = "${base(root)}/$id"
-        val e = try { fs.list(box).firstOrNull { !it.name.startsWith(INFO) } } catch (_: IOException) { null } ?: return null
+        val e = try { fs.list(box).firstOrNull { !it.name.startsWith(INFO) } } catch (_: IOException) { null } catch (_: RuntimeException) { null } ?: return null
         val info = read(fs, box, root) ?: Info(from ?: "", timeOf(id), if (e.isDir) -1 else e.size)
         return TrashItem(id, nameOf(info.original).ifEmpty { e.name }, e.path, info.original, e.isDir, info.size, info.time, root)
     }
@@ -95,11 +95,11 @@ internal object Trash {
      * the record says where a thing came from, and it is never written twice, moved or taken away while the thing lies here.
      */
     fun list(fs: Fs, roots: List<String>): List<TrashItem> = roots.flatMap { root ->
-        val boxes = try { fs.list(base(root)) } catch (_: IOException) { emptyList() }
+        val boxes = try { fs.list(base(root)) } catch (_: IOException) { emptyList() } catch (_: RuntimeException) { emptyList() }
         boxes.mapNotNull { b ->
             val t = (if (b.isDir) item(fs, root, b.name) else null) ?: return@mapNotNull null
             if (t.size >= 0) return@mapNotNull t
-            val known = try { readText(fs, "${b.path}/$SIZE") } catch (_: IOException) { "" }
+            val known = try { readText(fs, "${b.path}/$SIZE") } catch (_: IOException) { "" } catch (_: RuntimeException) { "" }
             // the line end tells that it was written to its end
             if (known.endsWith('\n')) known.trim().toLongOrNull()?.let { return@mapNotNull t.copy(size = it) }
             val size = size(fs, t.path)
@@ -107,14 +107,14 @@ internal object Trash {
                 try {
                     if (known.isNotEmpty()) fs.delete("${b.path}/$SIZE")
                     if (fs.stat(t.path) != null) fs.create("${b.path}/$SIZE").use { it.write(ByteBuffer.wrap("$size\n".toByteArray())) }
-                } catch (_: IOException) { } // somebody else was quicker, or the thing is on its way back
+                } catch (_: IOException) { } catch (_: RuntimeException) { } // somebody else was quicker, or the thing is on its way back
             }
             t.copy(size = size)
         }
     }.sortedByDescending { it.trashed }
 
     private fun size(fs: Fs, dir: String): Long =
-        try { fs.list(dir).sumOf { if (it.isDir) size(fs, it.path) else it.size.coerceAtLeast(0) } } catch (_: IOException) { 0 }
+        try { fs.list(dir).sumOf { if (it.isDir) size(fs, it.path) else it.size.coerceAtLeast(0) } } catch (_: IOException) { 0 } catch (_: RuntimeException) { 0 }
 }
 
 /**
