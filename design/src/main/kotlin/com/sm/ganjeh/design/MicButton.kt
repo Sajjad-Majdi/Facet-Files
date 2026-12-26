@@ -123,7 +123,7 @@ fun MicButton(state: TextFieldState) {
         r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { typed.mark(); typed.say(it) }
     }
     fun press() {
-        if (voice.state != Hearing.IDLE) return voice.stop()
+        if (voice.state != Hearing.IDLE) return voice.end()
         // the keyboard would hide the results; a tap on the field brings it back
         focus.clearFocus()
         keys?.hide()
@@ -197,12 +197,17 @@ private fun refused(c: Context, forGood: Boolean) =
 
 /** What a recogniser is asked; one that does not know an extra passes over it. */
 private fun speechIntent(pkg: String, tag: String, local: Boolean, mixed: Boolean = true) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
     .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, pkg)
+    // time to think between two words
+    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
     .apply {
+        // every word as it was said
+        if (Build.VERSION.SDK_INT >= 33) putExtra(RecognizerIntent.EXTRA_MASK_OFFENSIVE_WORDS, false)
         if (local) putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         // English words inside Persian
         if (mixed && Build.VERSION.SDK_INT >= 34 && sameLanguage(tag, "fa")) {

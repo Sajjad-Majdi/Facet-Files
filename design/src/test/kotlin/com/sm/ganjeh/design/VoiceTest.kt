@@ -104,7 +104,22 @@ class VoiceTest {
     }
 
     @Test
-    fun secondTapStopsAtOnce() {
+    fun secondTapWaitsForTheLastWords() {
+        voice.start(onDevice = false, normal = true)
+        run.to.ready()
+        run.to.words("my cat", false)
+        voice.end()
+        assertEquals(true, run.finished)
+        run.to.ended()
+        assertEquals(Voice.LAST, timer!!.first)
+        run.to.words("cat black", true)
+        assertEquals("my cat black", written.last())
+        assertEquals(Hearing.IDLE, voice.state)
+        assertEquals(emptyList<Miss>(), told)
+    }
+
+    @Test
+    fun stopIsAtOnce() {
         voice.start(onDevice = false, normal = true)
         val to = run.to
         voice.stop()

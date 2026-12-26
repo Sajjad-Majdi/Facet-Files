@@ -34,7 +34,13 @@ class Voice(
     private val changed: (Hearing) -> Unit,
     private val loud: (Float) -> Unit,
     private val tell: (Miss) -> Unit,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
+    private val heard = Transcript()
+    private var spoke = 0L
+    /** the person has said that this is all */
+    private var enough = false
+
     var state = Hearing.IDLE
         private set
     private var run: Ears? = null
@@ -52,7 +58,18 @@ class Voice(
         spare = onDevice && normal
         any = false
         again = false
+        enough = false
+        heard.clear()
         open()
+    }
+
+    /** The microphone closes; the last words that are still on their way come yet. */
+    fun end() {
+        if (state != Hearing.LISTENING) return stop()
+        enough = true
+        run?.finish()
+        move(Hearing.ENDING)
+        limit(LAST, ::stop)
     }
 
     /** At once; the words that came stay. */
@@ -111,7 +128,7 @@ class Voice(
             }
             else -> {
                 stop()
-                if (!(any && why == Miss.NOTHING)) tell(why)
+                if (!enough && !(any && why == Miss.NOTHING)) tell(why)
             }
         }
     }
@@ -133,11 +150,13 @@ class Voice(
             if (!live) return
             if (text.isNotBlank()) {
                 any = true
-                write(text)
+                val now = clock()
+                write(heard.hear(text, now - spoke > REST))
+                spoke = now
             }
             if (last) {
                 stop()
-                if (!any) tell(Miss.NOTHING)
+                if (!any && !enough) tell(Miss.NOTHING)
             } else if (text.isNotBlank() && state != Hearing.ENDING) {
                 move(Hearing.LISTENING)
                 limit(PAUSE) { run?.finish(); closing() }
@@ -145,7 +164,7 @@ class Voice(
         }
 
         override fun ended() {
-            if (live) closing()
+            if (live && !enough) closing()
         }
 
         override fun failed(why: Miss) {
@@ -159,6 +178,9 @@ class Voice(
         const val PAUSE = 6_000L
         const val END = 5_000L
         const val RETRY = 400L
+        const val LAST = 2_000L
+        /** a pause in speaking */
+        const val REST = 1_200L
     }
 }
 

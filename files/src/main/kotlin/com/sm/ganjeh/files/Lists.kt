@@ -198,6 +198,8 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
     var all by remember { mutableStateOf<List<TrashItem>?>(null) }
     // ids to bring back together
     var back by remember { mutableStateOf<List<String>?>(null) }
+    // ids to delete for good; an empty list stands for the whole trash
+    var ask by remember { mutableStateOf<List<String>?>(null) }
     var look by remember { mutableStateOf<TrashItem?>(null) }
     var one by remember { mutableStateOf<TrashItem?>(null) }
     val keep by Prefs.trashDays.flow.collectAsStateWithLifecycle()
@@ -223,9 +225,8 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
         actions = { AnimatedVisibility(!items.isNullOrEmpty() && !sel.active, enter = M.popIn, exit = M.popOut) {
             // with a filter only what is seen goes; without a filter the whole trash goes
             Wipe(tr("خالی کردن", "Empty"), {
-                if (bins == 0) FileOps.emptyTrash().tell() else shown().map { it.id }.takeIf { it.isNotEmpty() }?.let { FileOps.deleteFromTrash(it).tell() }
-                sel.clear()
-            }, Modifier.padding(horizontal = 8.dp), height = 40.dp)
+                if (bins == 0) ask = emptyList() else shown().map { it.id }.takeIf { it.isNotEmpty() }?.let { ask = it }
+            }, Modifier.padding(horizontal = 8.dp), hold = false, height = 40.dp)
         } },
         under = {
             AnimatedVisibility(!whole.isNullOrEmpty(), enter = M.growIn, exit = M.growOut) {
@@ -259,6 +260,13 @@ fun TrashPage(onBack: () -> Unit, root: () -> Unit, show: (String, String) -> Un
                 ) { x, _ -> one = byPath[x.path] }
             }
         }
+    }
+    ask?.let { l ->
+        val n = Fmt.count(if (l.isEmpty()) all.orEmpty().size else l.size, "مورد", "item", "items")
+        Ask(
+            if (l.isEmpty()) tr("سطل زباله خالی شود؟", "Empty the trash?") else tr("$n برای همیشه حذف شود؟", "Delete $n forever?"), tr("خالی کردن", "Empty"), { ask = null },
+            text = if (l.isEmpty()) tr("$n برای همیشه حذف می‌شود", "$n will be gone for good") else tr("فقط همین‌ها که دیده می‌شوند حذف می‌شوند و بقیه می‌مانند", "Only what is shown now goes, the rest stays"),
+        ) { (if (l.isEmpty()) FileOps.emptyTrash() else FileOps.deleteFromTrash(l)).tell(); sel.clear() }
     }
     one?.let { t -> TrashSheet(t, keep, { FileOps.deleteFromTrash(listOf(t.id)).tell() }, { restore(listOf(t.id), show) }, { look = t }) { one = null } }
     look?.let { t -> BigLook(t.path, Kinds.of(t.name)) { look = null } }

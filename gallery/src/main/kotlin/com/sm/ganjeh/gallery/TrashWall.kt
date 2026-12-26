@@ -89,6 +89,7 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
     val sel = remember { Selection<Long>() }
     val keep by Prefs.trashDays.flow.collectAsStateWithLifecycle()
     var back by remember { mutableStateOf<List<String>?>(null) }
+    var wipe by remember { mutableStateOf<List<String>?>(null) }
     fun chosen() = seen.orEmpty().filter { it.pic.id in sel }.map { it.item.id }
     fun count(l: List<String>) = Fmt.count(l.size, "مورد", "item", "items")
     LaunchedEffect(pics) { pics?.let { l -> sel.keep(l.map { it.id }) } }
@@ -106,7 +107,7 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
         tr("سطل زباله", "Trash"), onBack = { stack.pop() },
         actions = {
             AnimatedVisibility(!pics.isNullOrEmpty(), enter = M.popIn, exit = M.popOut) {
-                Wipe(tr("خالی کردن", "Empty"), { seen.orEmpty().map { it.item.id }.takeIf { it.isNotEmpty() }?.let { FileOps.deleteFromTrash(it).tell(); sel.clear() } }, Modifier.padding(horizontal = 8.dp), height = 40.dp)
+                Wipe(tr("خالی کردن", "Empty"), { wipe = seen.orEmpty().map { it.item.id }.takeIf { it.isNotEmpty() } }, Modifier.padding(horizontal = 8.dp), hold = false, height = 40.dp)
             }
         },
         under = if (items.isNullOrEmpty()) null else ({
@@ -141,6 +142,13 @@ internal fun TrashWall(active: Boolean, stack: Stack<String>) {
                 }
             }) { n, r -> go.photos(pics, n, r) }
         }
+    }
+    val part = kind != 0
+    wipe?.let { l ->
+        Ask(
+            tr("${count(l)} برای همیشه حذف شود؟", "Delete ${count(l)} forever?"), tr("حذف", "Delete"), { wipe = null },
+            text = if (part) tr("فقط همین‌ها که دیده می‌شوند حذف می‌شوند", "Only what is shown now goes") else tr("فایل‌های دیگر سطل زباله می‌مانند", "Other files in the trash stay"),
+        ) { FileOps.deleteFromTrash(l).tell(); sel.clear() }
     }
     back?.let { l ->
         Ask(tr("${count(l)} به جای پیشین برگردد؟", "Restore ${count(l)} to where they were?"), tr("برگرداندن", "Restore"), { back = null }, danger = false) { FileOps.restore(l).tell(); sel.clear() }
