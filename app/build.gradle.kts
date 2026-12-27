@@ -12,10 +12,16 @@ android {
         applicationId = "com.sm.ganjeh"
         minSdk = 30
         targetSdk = 36
-        versionCode = 18
-        versionName = "1.2"
+        versionCode = (project.findProperty("code") as String?)?.toInt() ?: 19
+        versionName = (project.findProperty("ver") as String?) ?: "1.2" // -Pver and -Pcode: a newer test copy for the updater
         androidResources.localeFilters += listOf("fa", "en")
         ndk { abiFilters += "arm64-v8a" } // every phone with Android 11+ that matters is 64-bit
+    }
+    // site: the copy of Sajjad Store, with its own updater (src/site). store: for app stores, which forbid one.
+    flavorDimensions += "from"
+    productFlavors {
+        create("site") { dimension = "from" }
+        create("store") { dimension = "from" }
     }
     // The release key lives in android/ (never in git) and is never made again.
     val keyProps = Properties().apply {

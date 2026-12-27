@@ -26,7 +26,7 @@ The app needs the "all files access" permission, because it is a file manager. I
 Needs JDK 17 or newer and the Android SDK (platform 37).
 
 ```sh
-./gradlew :app:assembleRelease
+./gradlew :app:assembleSiteRelease   # :app:assembleStoreRelease for app stores: without the updater
 ./gradlew testDebugUnitTest
 ```
 

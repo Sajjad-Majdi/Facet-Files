@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The copy of Sajjad Store brings its own updates. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application>
+        <!-- hands the one checked file to the system's installer, read only -->
+        <provider android:name="com.sm.update.ApkFile" android:authorities="${applicationId}.update" android:exported="false" android:grantUriPermissions="true" />
+    </application>
+</manifest>

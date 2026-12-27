@@ -186,6 +186,8 @@ fun Main(activity: MainActivity, first: Int) {
         }
     }
 
+    if (UPDATES) LaunchedEffect(Unit) { kotlinx.coroutines.delay(3000); lookForUpdate(activity) }
+
     LaunchedEffect(activity.asked) {
         val i = activity.asked ?: return@LaunchedEffect
         activity.asked = null
@@ -216,6 +218,7 @@ fun Main(activity: MainActivity, first: Int) {
             CompositionLocalProvider(LocalPalette provides Palette.mix(glass[turn.from], glass[turn.to], turn.part), LocalOnScreen provides (started && !covered)) {
                 Dock(shell, pane, ::show, now, { go.nowPlaying(it.rect) }, { go.search(null) }, Modifier.align(Alignment.BottomCenter).absolutePadding(right = if (side) RAIL else 0.dp)) {
                     ToastStrip()
+                    UpdateStrip()
                     OpStrip()
                     TrayStrip(pane)
                 }

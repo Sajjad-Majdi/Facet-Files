@@ -112,7 +112,7 @@ fun SettingsPage(show: (Int) -> Unit, onClose: () -> Unit) = FullPage(onClose) {
             SenseOffer()
             Head(tr("آیکون جدا روی صفحه اصلی", "Own icon on the home screen"))
             for (i in 0..3) Line(paneName(i), icon = paneIcon(i), end = { com.sm.ganjeh.design.Glyph(Ic.plus, color = C.accent) }) { pin(i) }
-            Txt(tr("فایل‌نما", "Facet Files") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
+            if (UPDATES) { UpdateSettings(); Spacer(Modifier.size(20.dp)) } else Txt(tr("فایل‌نما", "Facet Files") + " " + Fmt.digits(BuildConfig.VERSION_NAME), Modifier.padding(20.dp), T.small, C.faint)
         }
     }
 }
