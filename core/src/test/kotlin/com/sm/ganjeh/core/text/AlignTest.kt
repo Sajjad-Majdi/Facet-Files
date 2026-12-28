@@ -145,4 +145,112 @@ class AlignTest {
         assertEquals("a line without a length is gone, the rest is in order", listOf("three", "one"), r.text.toList())
         assertEquals(listOf(7000, 9000), r.start.toList())
     }
+
+    // ---- fast probe-based sync ----
+
+    private fun sliceProbes(fullSpeech: FloatArray, centers: DoubleArray, windowSec: Double = 30.0): List<SpeechWindow> =
+        centers.toList().mapNotNull { c ->
+            val startBin = max(0, ((c - windowSec * 0.5) / Align.BIN).toInt())
+            val endBin = minOf(fullSpeech.size, startBin + (windowSec / Align.BIN).toInt())
+            if (endBin - startBin < 100) null else SpeechWindow(startBin * Align.BIN, fullSpeech.copyOfRange(startBin, endBin))
+        }
+
+    @Test fun probe_sync_finds_small_and_large_offsets() {
+        val truth = film(1600, 71)
+        val fullSpeech = speech(truth, 31)
+        val dur = fullSpeech.size * Align.BIN
+        val spoken = BooleanArray(truth.size) { true }
+
+        for (shift in doubleArrayOf(2.5, -14.2, 185.0)) {
+            val sub = truth.moved { _, t -> t - shift }
+            val centers = Align.pickProbeWindows(sub.a, sub.b, spoken, dur, 30.0, 3)
+            assertEquals(3, centers.size)
+            val probes = sliceProbes(fullSpeech, centers, 30.0)
+            val o = Align.runProbes(sub.a, sub.b, spoken, probes, dur)
+            assertEquals("shift=$shift status=${o.status}", Align.ProbeStatus.MATCH, o.status)
+            val r = o.result!!
+            assertEquals(1.0, r.ratio, 0.0)
+            assertEquals(0, r.splits)
+            assertEquals("shift=$shift got=${r.shift}", shift, r.shift, 0.08)
+            assertTrue("${r.confidence}", r.confidence >= Align.SAFE)
+        }
+    }
+
+    @Test fun probe_sync_handles_frame_rate_drift() {
+        val truth = film(1600, 83)
+        val fullSpeech = speech(truth, 43)
+        val dur = fullSpeech.size * Align.BIN
+        val spoken = BooleanArray(truth.size) { true }
+        val k = 25 / 23.976
+        val sub = truth.moved { _, t -> t / k + 4 }
+        val centers = Align.pickProbeWindows(sub.a, sub.b, spoken, dur, 30.0, 3)
+        val o = Align.runProbes(sub.a, sub.b, spoken, sliceProbes(fullSpeech, centers, 30.0), dur)
+        assertEquals("status=${o.status}", Align.ProbeStatus.MATCH, o.status)
+        val r = o.result!!
+        assertEquals(k, r.ratio, 1e-6)
+        assertTrue("${worst(r, truth)}", worst(r, truth) < .15)
+    }
+
+    @Test fun probe_sync_detects_cut_or_added_scene_as_split() {
+        val sub = film(1200, 21)
+        val truth = Lines(DoubleArray(1200) { sub.a[it] + if (it < 450) 0 else 42 }, DoubleArray(1200) { sub.b[it] + if (it < 450) 0 else 42 })
+        val fullSpeech = speech(truth, 9)
+        val dur = fullSpeech.size * Align.BIN
+        val spoken = BooleanArray(sub.size) { true }
+        val centers = Align.pickProbeWindows(sub.a, sub.b, spoken, dur, 30.0, 3)
+        val o = Align.runProbes(sub.a, sub.b, spoken, sliceProbes(fullSpeech, centers, 30.0), dur)
+        assertEquals("added scene must trigger SPLIT fallback", Align.ProbeStatus.SPLIT, o.status)
+    }
+
+    @Test fun probe_sync_rejects_wrong_film() {
+        for (s in 1L..5L) {
+            val sub = film(1200, 200 + s)
+            val fullSpeech = speech(film(1200, 600 + s), s)
+            val dur = fullSpeech.size * Align.BIN
+            val spoken = BooleanArray(sub.size) { true }
+            val centers = Align.pickProbeWindows(sub.a, sub.b, spoken, dur, 30.0, 3)
+            val o = Align.runProbes(sub.a, sub.b, spoken, sliceProbes(fullSpeech, centers, 30.0), dur)
+            assertTrue("seed=$s must not match wrong film, got ${o.status} conf=${o.result?.confidence}", o.status != Align.ProbeStatus.MATCH)
+        }
+    }
+
+    @Test fun probe_sync_is_fast_on_two_and_a_half_hour_movie() {
+        // Synthetic 2h 38m movie (~9500 s, ~2500 lines)
+        val truth = film(2500, 99)
+        val maxEnd = truth.b.max()
+        val dur = maxOf(9495.0, maxEnd + 30.0)
+        val fullSpeech = speech(truth, 55)
+        val padded = if (fullSpeech.size * Align.BIN < dur) fullSpeech.copyOf((dur / Align.BIN).toInt()) else fullSpeech
+        val sub = truth.moved { _, t -> t - 7.4 }
+        val spoken = BooleanArray(sub.size) { true }
+
+        val t0 = System.nanoTime()
+        val centers = Align.pickProbeWindows(sub.a, sub.b, spoken, dur, 25.0, 3)
+        val probes = sliceProbes(padded, centers, 25.0)
+        val o = Align.runProbes(sub.a, sub.b, spoken, probes, dur)
+        val ms = (System.nanoTime() - t0) / 1e6
+
+        assertEquals(Align.ProbeStatus.MATCH, o.status)
+        val res = o.result!!
+        assertEquals(7.4, res.shift, 0.08)
+        println("2.5h probe align took %.1f ms (shift=%.3f, conf=%.2f)".format(ms, res.shift, res.confidence))
+        assertTrue("expected probe sync under 500 ms, took $ms ms", ms < 500.0)
+    }
+
+    @Test fun probe_sync_handles_overlapping_lines_and_near_edge_probes() {
+        val truth = film(600, 123)
+        val fullSpeech = speech(truth, 67)
+        val dur = fullSpeech.size * Align.BIN
+        // Duplicate 80 lines with slight overlaps (dual/sign subtitles) and shift by -6.2 s.
+        val dupCount = truth.size + 80
+        val a = DoubleArray(dupCount) { if (it < truth.size) truth.a[it] + 6.2 else truth.a[it - truth.size] + 6.25 }
+        val b = DoubleArray(dupCount) { if (it < truth.size) truth.b[it] + 6.2 else truth.b[it - truth.size] + 6.35 }
+        val spoken = BooleanArray(dupCount) { true }
+        // Deliberately place probes near start and end so ±REACH lags extend well outside [0, dur].
+        val centers = doubleArrayOf(90.0, dur * 0.5, dur - 90.0)
+        val probes = sliceProbes(fullSpeech, centers, 25.0)
+        val o = Align.runProbes(a, b, spoken, probes, dur)
+        assertEquals("status=${o.status}", Align.ProbeStatus.MATCH, o.status)
+        assertEquals(-6.2, o.result!!.shift, 0.1)
+    }
 }

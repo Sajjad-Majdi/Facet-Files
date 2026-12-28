@@ -153,16 +153,65 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
         if (sub == null || timing != null) return
         val sound = cin.audios.indexOfFirst { it.on }.coerceAtLeast(0)
         val fps = cin.fps
+        val durSec = cin.dur / 1000.0
         timing = 0f
         time = scope.launch {
             try {
                 val r = withContext(quiet) {
                     val alive = { p: Float -> ensureActive(); scope.launch { if (timing != null && this@withContext.isActive) timing = p }; Unit }
                     val t = Subtitles.parse(sub.name, sub.readBytes(), fps)
-                    val speech = if (t.size < 5) null else Speech.of(film.path, sound) { alive(it * .85f) }
-                    if (speech == null) null else Align.run(
-                        DoubleArray(t.size) { t.start[it] / 1000.0 }, DoubleArray(t.size) { t.end[it] / 1000.0 }, BooleanArray(t.size) { Align.isSpoken(t.text[it]) }, speech,
-                    ) { alive(.85f + .15f * it) }?.takeIf { it.confidence >= Align.SAFE }?.also { a ->
+                    if (t.size < 5) return@withContext null
+                    val startSec = DoubleArray(t.size) { t.start[it] / 1000.0 }
+                    val endSec = DoubleArray(t.size) { t.end[it] / 1000.0 }
+                    val spoken = BooleanArray(t.size) { Align.isSpoken(t.text[it]) }
+
+                    var found: Align.Result? = null
+                    val effectiveDur = if (durSec > 0.0) durSec else (endSec.maxOrNull() ?: 0.0)
+                    // Fast path: probe 3 speech-rich 25 s windows via direct seek (with 3 backup centers in one open)
+                    // instead of decoding an entire multi-hour movie.
+                    if (effectiveDur > 150.0) {
+                        val primary = Align.pickProbeWindows(startSec, endSec, spoken, effectiveDur, windowSec = 25.0, maxWindows = 3)
+                        val backup = Align.pickProbeWindows(startSec, endSec, spoken, effectiveDur, windowSec = 25.0, maxWindows = 3, avoid = primary)
+                        val candidates = primary + backup
+                        val p1 = if (primary.size >= 2) try {
+                            Speech.probe(film.path, sound, candidates, targetWindows = 3, windowSec = 25.0, durationSec = effectiveDur) { alive(it * .55f) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            warn("probe sync of ${sub.name}", e)
+                            null
+                        } else null
+                        if (p1 != null && p1.size >= 2) {
+                            val o1 = Align.runProbes(startSec, endSec, spoken, p1, effectiveDur) { alive(.55f + .1f * it) }
+                            when (o1.status) {
+                                Align.ProbeStatus.MATCH -> found = o1.result
+                                Align.ProbeStatus.WEAK -> {
+                                    val tried = DoubleArray(p1.size) { p1[it].startSec + 12.5 }
+                                    val extra = Align.pickProbeWindows(startSec, endSec, spoken, effectiveDur, windowSec = 25.0, maxWindows = 3, avoid = tried)
+                                    val p2 = if (extra.isNotEmpty()) try {
+                                        Speech.probe(film.path, sound, extra, targetWindows = 3, windowSec = 25.0, durationSec = effectiveDur) { alive(.65f + .2f * it) }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        warn("probe sync 2 of ${sub.name}", e)
+                                        null
+                                    } else null
+                                    if (p2 != null && p2.isNotEmpty()) {
+                                        val o2 = Align.runProbes(startSec, endSec, spoken, p1 + p2, effectiveDur) { alive(.85f + .1f * it) }
+                                        if (o2.status == Align.ProbeStatus.MATCH) found = o2.result
+                                    }
+                                }
+                                // Strong disagreement between probes means a cut/added scene: fall through to full alignment.
+                                Align.ProbeStatus.SPLIT -> {}
+                            }
+                        }
+                    }
+
+                    val best = found ?: run {
+                        val speech = Speech.of(film.path, sound) { alive(it * .85f) }
+                        if (speech == null) null else Align.run(startSec, endSec, spoken, speech) { alive(.85f + .15f * it) }
+                    }
+                    best?.takeIf { it.confidence >= Align.SAFE }?.also { a ->
                         if (a.inTime) Synced.drop(film, sub) else Synced.save(film, sub, IntArray(t.size) { ms(a.start[it]) }, IntArray(t.size) { ms(a.end[it]) })
                     }
                 }
@@ -218,8 +267,8 @@ class Hunt(private val cin: Cinema, private val scope: CoroutineScope) {
         private fun langs() = if (Lang.fa) listOf("fa", "en") else listOf("en", "fa")
         private fun ms(s: Double) = (s * 1000).coerceIn(0.0, 1e9).roundToInt()
 
-        /** behind everything the film needs */
-        private val quiet by lazy { Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 4); r.run() }, "sync") }.asCoroutineDispatcher() }
+        /** slightly behind playback and UI so sync stays fast without stuttering the film */
+        private val quiet by lazy { Executors.newSingleThreadExecutor { r -> Thread({ Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT + 1); r.run() }, "sync") }.asCoroutineDispatcher() }
 
         /** Its name is only a number: the player shows its date instead, and that is nothing to search for. */
         internal fun isNameless(path: String) = Shelves.isNumber(VideoNames.clean(path.substringAfterLast('/'), path.substringBeforeLast('/')).title)

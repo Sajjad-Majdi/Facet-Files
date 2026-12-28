@@ -113,7 +113,6 @@ import com.sm.ganjeh.design.SwapText
 import com.sm.ganjeh.design.T
 import com.sm.ganjeh.design.Txt
 import com.sm.ganjeh.design.cover
-import com.sm.ganjeh.design.fromRight
 import com.sm.ganjeh.design.parts
 import com.sm.ganjeh.design.tap
 import com.sm.ganjeh.design.tr
@@ -173,12 +172,12 @@ internal fun Shade(up: Float, line: Float) {
 
 // ---- top ----
 
-/** The way back and the name, at the other end what the film says and sounds like, and the rest. Persian from the right edge, English from the left. */
+/** The way back and the name on the left, sound, subtitles and the rest on the right — always left-to-right to match the bottom controls. */
 @Composable
-internal fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Reads {
+internal fun Top(act: PlayerActivity, cin: Cinema, desk: Desk) = Hands {
     Column(Modifier.fillMaxWidth().windowInsetsPadding(safe).padding(horizontal = 14.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-            Key(Ic.arrowLeft, tr("بازگشت", "Back"), desk, mirror = fromRight) { act.finish() }
+            Key(Ic.arrowLeft, tr("بازگشت", "Back"), desk) { act.finish() }
             Column(Modifier.weight(1f)) {
                 val n = cin.name
                 SwapText(n.title, style = T.strong.lit())
